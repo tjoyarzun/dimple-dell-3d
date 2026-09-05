@@ -1,0 +1,227 @@
+/**
+ * The contract between the plan set and the renderer.
+ *
+ * Every number here is in FEET and comes from a specific sheet of the permit
+ * set. Nothing is guessed — a value that has not been read off a drawing is
+ * `null`, and the geometry builders refuse to run until it is filled in.
+ *
+ * See agent-docs/adr-001-model-as-boundary.md for why this file exists.
+ */
+import { z } from "zod";
+
+/** A point in a frame's local coordinates, in feet. */
+export const Point = z.tuple([z.number(), z.number()]);
+
+/**
+ * Elevations use the architect's own datum, where the SECOND level floor is
+ * 0'-0" and the first level is negative. Keeping their datum means every value
+ * can be checked against sheet A301 without arithmetic. The renderer applies a
+ * single global offset so the model sits above y=0 in the scene.
+ *
+ * From A301 (page 14):
+ *   T.O. ROOF      23' - 8 7/8"
+ *   SECOND LEVEL    0' - 0"
+ *   FIRST LEVEL   -11' - 0"
+ *   T.O. FOOTING  -12' - 4"
+ */
+export const Level = z.object({
+  id: z.string(),
+  name: z.string(),
+  /** Floor elevation on the architect's datum, feet. */
+  elevation: z.number(),
+  /**
+   * Fallback ceiling height for rooms on this level that don't state their own.
+   * Ceiling height genuinely varies here — this house has several shed roofs at
+   * different heights, so A402 tags 11'-0" over the kitchen while A301 dimensions
+   * the primary bedroom at 8'-11". Prefer the per-room value.
+   */
+  defaultCeilingHeight: z.number().positive().nullable(),
+  /** Conditioned area stated on the sheet. The area test asserts against this. */
+  conditionedSF: z.number().positive(),
+});
+
+/**
+ * One of the building's two rectilinear blocks. The building is not
+ * axis-aligned to the page and the two blocks are 10.297 deg apart, so each is
+ * authored in its own local frame. See agent-docs/extraction.md.
+ */
+export const Frame = z.object({
+  id: z.string(),
+  /** Where this frame's origin sits in world coordinates, feet. */
+  origin: Point,
+  /** Rotation of the frame's local X axis, degrees counter-clockwise. */
+  rotationDeg: z.number(),
+});
+
+/**
+ * A door or window type, keyed by the architect's schedule mark from A501
+ * (page 20) — `D110`, `D217A`, window `B`. Sizes live here and nowhere else,
+ * so each entry maps one-to-one onto a row of the schedule and a typo is
+ * visible rather than buried inside a wall definition.
+ */
+export const Opening = z.object({
+  kind: z.enum(["door", "window"]),
+  width: z.number().positive(),
+  height: z.number().positive(),
+  /** Height of the sill above the floor. Doors are 0. */
+  sill: z.number().nonnegative(),
+  /** Verbatim from the schedule's DOOR TYPE / WINDOW TYPE column. */
+  type: z.string(),
+  exterior: z.boolean().default(false),
+});
+
+/** Placement of an opening within a wall, measured along the wall from `start`. */
+export const OpeningRef = z.object({
+  ref: z.string(),
+  /** Distance from the wall's `start` to the opening's near edge, feet. */
+  offset: z.number().nonnegative(),
+});
+
+export const WallKind = z.enum([
+  "exterior-2x6",
+  "interior-2x4",
+  "plumbing-2x6",
+  "foundation",
+  "garage",
+]);
+
+export const Wall = z.object({
+  id: z.string(),
+  level: z.string(),
+  frame: z.string(),
+  /** Centerline endpoints in the frame's local coordinates, feet. */
+  start: Point,
+  end: Point,
+  /** Feet. 4" interior and 6" exterior dominate — see extraction.md. */
+  thickness: z.number().positive(),
+  kind: WallKind,
+  /** Overrides the room/level ceiling height when this wall is taller. */
+  height: z.number().positive().nullable().default(null),
+  openings: z.array(OpeningRef).default([]),
+});
+
+/**
+ * A room from the A501 finish schedule. The polygon drives both the area test
+ * and the walkthrough's room-name HUD, and the list is the accessible
+ * equivalent of the 3D walkthrough.
+ */
+export const Room = z.object({
+  num: z.string(),
+  name: z.string(),
+  level: z.string(),
+  frame: z.string(),
+  polygon: z.array(Point).min(3),
+  floorFinish: z.string(),
+  /** From A401/A402 ceiling tags or an A301-A303 section dimension. */
+  ceilingHeight: z.number().positive().nullable().default(null),
+});
+
+export const RoofPlane = z.object({
+  id: z.string(),
+  frame: z.string(),
+  polygon: z.array(Point).min(3),
+  /** Elevations of the plane at its low and high edges, architect's datum. */
+  lowZ: z.number(),
+  highZ: z.number(),
+  material: z.enum(["standing-seam", "flat"]).default("standing-seam"),
+});
+
+export const Deck = z.object({
+  id: z.string(),
+  level: z.string(),
+  frame: z.string(),
+  polygon: z.array(Point).min(3),
+  railing: z.enum(["cable", "glass", "none"]).default("cable"),
+});
+
+export const Stair = z.object({
+  id: z.string(),
+  from: z.string(),
+  to: z.string(),
+  frame: z.string(),
+  /** Centre of the bottom and top treads, in frame-local feet. */
+  bottom: Point,
+  top: Point,
+  width: z.number().positive(),
+});
+
+export const HouseModel = z
+  .object({
+    units: z.literal("feet"),
+    project: z.object({
+      name: z.string(),
+      address: z.string(),
+      permit: z.string().optional(),
+    }),
+    levels: z.array(Level).min(1),
+    frames: z.array(Frame).min(1),
+    openings: z.record(z.string(), Opening),
+    walls: z.array(Wall),
+    rooms: z.array(Room),
+    roof: z.array(RoofPlane).default([]),
+    decks: z.array(Deck).default([]),
+    stairs: z.array(Stair).default([]),
+  })
+  // Referential integrity is part of parsing, not a later step. A dangling
+  // reference is a transcription mistake from A501 and must fail loudly.
+  .superRefine((m, ctx) => {
+    const levels = new Set(m.levels.map((l) => l.id));
+    const frames = new Set(m.frames.map((f) => f.id));
+    const fail = (path: (string | number)[], message: string): void => {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path, message });
+    };
+
+    m.walls.forEach((w, i) => {
+      if (!levels.has(w.level)) fail(["walls", i, "level"], `unknown level "${w.level}"`);
+      if (!frames.has(w.frame)) fail(["walls", i, "frame"], `unknown frame "${w.frame}"`);
+
+      const length = Math.hypot(w.end[0] - w.start[0], w.end[1] - w.start[1]);
+      w.openings.forEach((o, j) => {
+        const spec = m.openings[o.ref];
+        if (!spec) {
+          fail(["walls", i, "openings", j, "ref"], `unknown opening mark "${o.ref}"`);
+          return;
+        }
+        // The check most likely to catch a real mistake: an opening that does
+        // not fit the wall it is placed in.
+        if (o.offset + spec.width > length + 1e-6) {
+          fail(
+            ["walls", i, "openings", j],
+            `opening "${o.ref}" (${spec.width} ft at offset ${o.offset} ft) ` +
+              `overruns wall "${w.id}" of length ${length.toFixed(2)} ft`,
+          );
+        }
+      });
+    });
+
+    m.rooms.forEach((r, i) => {
+      if (!levels.has(r.level)) fail(["rooms", i, "level"], `unknown level "${r.level}"`);
+      if (!frames.has(r.frame)) fail(["rooms", i, "frame"], `unknown frame "${r.frame}"`);
+    });
+
+    for (const [key, list] of [
+      ["roof", m.roof],
+      ["decks", m.decks],
+      ["stairs", m.stairs],
+    ] as const) {
+      list.forEach((item, i) => {
+        if (!frames.has(item.frame)) fail([key, i, "frame"], `unknown frame "${item.frame}"`);
+      });
+    }
+
+    m.stairs.forEach((s, i) => {
+      if (!levels.has(s.from)) fail(["stairs", i, "from"], `unknown level "${s.from}"`);
+      if (!levels.has(s.to)) fail(["stairs", i, "to"], `unknown level "${s.to}"`);
+    });
+  });
+
+export type Point = z.infer<typeof Point>;
+export type Level = z.infer<typeof Level>;
+export type Frame = z.infer<typeof Frame>;
+export type Opening = z.infer<typeof Opening>;
+export type Wall = z.infer<typeof Wall>;
+export type Room = z.infer<typeof Room>;
+export type RoofPlane = z.infer<typeof RoofPlane>;
+export type Deck = z.infer<typeof Deck>;
+export type Stair = z.infer<typeof Stair>;
+export type HouseModel = z.infer<typeof HouseModel>;

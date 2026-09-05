@@ -126,10 +126,40 @@ and **74 (L2)** walls ≥ 4 ft, plausible for 20 rooms per level.
 | `MIN_OVERLAP_UNITS` | 36 (2 ft) | shorter co-runs are jamb details |
 | `SAME_LINE_UNITS` | 0.75 (0.5") | closer than this is one line drawn twice |
 
+## Heights, read off A301 (page 14)
+
+Nothing in a floor plan carries these. The building sections do, as level datums:
+
+| Marker | Elevation | Note |
+|---|---|---|
+| T.O. ROOF | `23' - 8 7/8"` | |
+| **SECOND LEVEL** | **`0' - 0"`** | the architect's datum |
+| FIRST LEVEL | `-11' - 0"` | |
+| T.O. FOOTING | `-12' - 4"` | |
+
+**Floor-to-floor is exactly 11'-0".** The model keeps this datum — second level at 0, first level
+negative — so every value is checkable against A301 without arithmetic. The renderer applies one
+global offset to lift the model above y=0.
+
+### Ceiling height varies by room — do not use one plate height per level
+
+This caught out the original plan, which assumed a single plate height per level.
+
+| Source | Room | Ceiling |
+|---|---|---|
+| A301 section dimension | Primary Bedroom 212 | `8' - 11"` |
+| A402 ceiling tag | Kitchen 203 / Pantry 220 / Bedroom #2 206 | `11' - 0"` |
+
+Both are on the second level. The house has several shed roofs at different heights, so a room's
+ceiling depends on which roof volume it sits under — the Living Room 202 is visibly taller than the
+Primary Bedroom in Section 1 and carries clerestory glazing above the main windows.
+
+The schema therefore carries `ceilingHeight` per **room**, with `defaultCeilingHeight` per level as
+a fallback. Ceiling tags are on A401 (first level, page 18) and A402 (second level, page 19); the
+sections cross-check them.
+
 ## What this does not solve
 
-- **Heights.** Nothing in a floor plan carries them. Floor-to-floor and plate heights must be read
-  off sections A301–A303 (pages 14–16), constrained by `T.O. ROOF 23'-8 7/8"` on A201.
 - **Openings.** Door and window positions are *not* derived from the linework. They come from the
   A501 schedules (44 doors, 24 window types, all with exact sizes) and are placed by hand against
   the plan. The schedule is authoritative and far more reliable than inferring gaps.
