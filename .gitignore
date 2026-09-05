@@ -15,3 +15,6 @@ coverage/
 # data in another shape. Neither is committed. See README > Privacy.
 *.pdf
 tools/out/
+
+# Local render captures — they are the floor plan, see Privacy
+screenshots/
