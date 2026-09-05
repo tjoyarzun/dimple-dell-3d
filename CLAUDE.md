@@ -17,8 +17,14 @@ Every number in the model comes from a specific sheet of the permit set. If you 
 it is `null` in the model and the work is blocked until it's read off the drawing — it is **not** a
 plausible-looking number.
 
-The permit set is at `~/Downloads/37542 combined plans-Reviewed-Approved (1).pdf` (not in this repo,
-see README > Privacy). The sheet index in the README maps what lives on which page.
+**The DWG set is the source of truth**: `~/Downloads/2113 Dimple Dell Residence - CAD Plans/`
+(AutoCAD 2018). Units are INCHES (`$INSUNITS = 1`) and geometry is layer-classified — `A-WALL`,
+`I-WALL`, `S-FNDN`, `A-DOOR`, `A-GLAZ`, `S-STRS`. Never infer a wall from lineweight; select it by
+layer.
+
+The approved permit PDF (`~/Downloads/37542 combined plans-Reviewed-Approved (1).pdf`) remains the
+reference for anything not in model space — level datums, ceiling tags, the A501 schedules. The
+sheet index in the README maps what lives on which page. Neither is in this repo (README > Privacy).
 
 To read a sheet:
 

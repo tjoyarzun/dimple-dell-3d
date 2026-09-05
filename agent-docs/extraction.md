@@ -1,4 +1,67 @@
-# Extracting geometry from the permit PDF
+# Extracting geometry from the plan set
+
+## The source is the DWG set, not the PDF
+
+```
+~/Downloads/2113 Dimple Dell Residence - CAD Plans/    (26 files, AutoCAD 2018 / AC1032)
+```
+
+Everything below the horizontal rule is the earlier PDF work. It is kept because the findings about
+the building itself (level datums, ceiling heights, the two rotated blocks) still hold and were
+independently confirmed by the DWG — but **the PDF pipeline is retired**. Do not build on it.
+
+### Why the DWG is better, point for point
+
+| Problem with the PDF | With the DWG |
+|---|---|
+| Scale had to be calibrated (garage area, roof frontage, wall-thickness quantum) | `$INSUNITS = 1` — **one unit is one inch**, exact by construction |
+| Walls inferred from stroke width, then parallel-paired out of furniture and hatch | Geometry is **layer-classified**: `A-WALL`, `I-WALL`, `S-FNDN`, `A-DOOR`, `A-GLAZ`, `S-STRS` |
+| Doors and windows unplaceable | `INSERT` entities carry position, rotation, and size **in the block name** |
+| Sheet border and title block had to be filtered out | Not present in model space |
+| Levels needed registering against each other | Both levels are in the **same model space** — X -583.4…-509.4 ft, Y 256…320 ft |
+
+Block names carry real sizes that match A501 exactly: `garage_door_216x96` is D217A (18'-0" x 8'-0"),
+`Door-Exterior-Single-Entry-...-Wood_Clad - 42_ x 96_` is D201 (3'-6" x 8'-0").
+
+### Converting
+
+```bash
+brew install libredwg
+pnpm dxf:convert     # tools/09-dwg-to-dxf.sh -> tools/out/*.dxf
+pnpm model:build     # tools/10-dxf-model.ts  -> src/model/house.model.json
+```
+
+LibreDWG's AC1032 (2018) support is partial and it prints errors on some sheets. Output is still
+usable, but `10-dxf-model.ts` reports face-segment and wall counts so a silent truncation shows up
+as numbers that do not match the drawing. If a sheet ever comes through visibly short, use the ODA
+File Converter instead — it handles 2018 properly.
+
+### The building has THREE rectilinear blocks, not two
+
+The PDF analysis found two. Pooling both levels' DWG wall layers finds three:
+
+| Frame | Rotation | Aligned wall length |
+|---|---|---|
+| `main` | 69.701 deg | 2,305 ft |
+| `wing` | 80.000 deg | 1,696 ft |
+| `third` | 10.162 deg | 83 ft |
+
+`main` and `wing` are **10.3 deg apart**, matching the PDF finding. The third is small but real.
+Frames are detected **once, pooled across both levels** — per-sheet detection lets the levels
+disagree by a fraction of a degree, which compounds across a 70 ft building into walls that no
+longer stack.
+
+### One bug worth remembering
+
+Pairing originally used a greedy "each face pairs at most once, take the nearest partner" rule. That
+silently dropped **the entire left half of the building**: a long exterior face was consumed by
+whichever parallel line happened to be nearest — often a furring line or a neighbouring wall's face
+— and could then never pair with its real partner. Emitting every valid pair and deduping afterwards
+fixed it. The lesson: a rule that makes output tidier is not the same as a rule that makes it right.
+
+---
+
+# Appendix: the retired PDF pipeline
 
 What worked, what didn't, and the numbers needed to redo it. Written during the Phase 1 spike
 (2026-09-05) so a re-extraction doesn't start from zero.

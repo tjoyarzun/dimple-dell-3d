@@ -43,8 +43,9 @@ function Viewer({ model }: { model: HouseModel }) {
 
   const allLevels = useMemo(() => model.levels.map((l) => l.id), [model]);
   const [visibleLevels, setVisibleLevels] = useState<string[]>(allLevels);
-  const [sunAzimuth, setSunAzimuth] = useState(145);
-  const [sunElevation, setSunElevation] = useState(38);
+  // Lights the faces the default camera looks at; 145 put the sun behind it.
+  const [sunAzimuth, setSunAzimuth] = useState(35);
+  const [sunElevation, setSunElevation] = useState(46);
   const [stats, setStats] = useState({ wallCount: 0, meshCount: 0 });
   const [showRooms, setShowRooms] = useState(false);
   const [view, setView] = useState(

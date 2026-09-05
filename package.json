@@ -12,11 +12,8 @@
     "format": "prettier --write .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "extract:svg": "bash tools/01-pdf-to-svg.sh",
-    "extract:segments": "tsx tools/02-extract-segments.ts",
-    "extract:walls": "tsx tools/03-detect-walls.ts",
-    "model:validate": "tsx tools/05-validate-model.ts",
-    "model:build": "tsx tools/04-build-model.ts"
+    "model:build": "tsx tools/10-dxf-model.ts",
+    "dxf:convert": "bash tools/09-dwg-to-dxf.sh"
   },
   "dependencies": {
     "@react-three/drei": "^9.114.0",

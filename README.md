@@ -28,7 +28,8 @@ URL for the perf overlay (frame rate, draw calls, triangles).
 | `pnpm test` | Vitest (model validation, area checks, collision) |
 | `pnpm typecheck` | `tsc --noEmit` |
 | `pnpm lint` | ESLint |
-| `pnpm model:validate` | Check `house.model.json` against the plan set's stated areas |
+| `pnpm dxf:convert` | DWG -> DXF (needs `brew install libredwg`) |
+| `pnpm model:build` | Rebuild `house.model.json` from the DXF |
 
 ## Privacy
 
@@ -48,18 +49,19 @@ Enforced where possible:
 - Third-party contact details from the plan set are not copied into this repo at all. The
   architect's name appears as attribution; their email and phone do not.
 
-The source PDF is **not** in this repo. It lives at:
+Neither the DWG set nor the PDF is in this repo. They live at:
 
 ```
-~/Downloads/37542 combined plans-Reviewed-Approved (1).pdf
+~/Downloads/2113 Dimple Dell Residence - CAD Plans/          <- the source of truth
+~/Downloads/37542 combined plans-Reviewed-Approved (1).pdf    <- the approved permit set
 ```
 
 ## How this works
 
-The app never reads the PDF. It renders from one hand-verified JSON file.
+The app never reads the CAD files. It renders from one hand-verified JSON file.
 
 ```
-PDF ──(tools/, run by hand, once)──► draft walls ──(hand-correct)──► src/model/house.model.json
+DWG ─(dxf:convert)─► DXF ─(model:build)─► draft walls ─(hand-correct)─► src/model/house.model.json
                                                                               │
                                                                     ┌─────────┴──────────┐
                                                               src/geometry/         src/scene/ + src/modes/
