@@ -10,8 +10,7 @@ Two ways to experience it:
 - **Orbit** — spin the exterior massing, toggle the roof off, isolate a level for a dollhouse read,
   drag the sun across the sky.
 - **Walk** — first-person WASD + mouse-look through the interior. Click to look, `WASD` to move,
-  `Shift` to run, `Esc` to exit. Stairs are not walkable yet, so pick the level from the Walk
-  buttons.
+  `Shift` to run, `Esc` to exit. Walk a stair to move between levels.
 
 ## Run it
 

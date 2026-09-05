@@ -57,6 +57,7 @@ function Viewer({ model }: { model: HouseModel }) {
 
   const onStats = useCallback((s: { wallCount: number; meshCount: number }) => setStats(s), []);
   const onExitWalk = useCallback(() => setWalkLevel(null), []);
+  const onWalkLevelChange = useCallback((id: string) => setWalkLevel(id), []);
   const onRoomChange = useCallback((r: string | null) => setCurrentRoom(r), []);
 
   const toggleLevel = (id: string): void =>
@@ -92,6 +93,7 @@ function Viewer({ model }: { model: HouseModel }) {
           showRoof={showRoof}
           walkLevel={walkLevel}
           onExitWalk={onExitWalk}
+          onWalkLevelChange={onWalkLevelChange}
           onRoomChange={onRoomChange}
           onStats={onStats}
         />
@@ -229,8 +231,7 @@ function Viewer({ model }: { model: HouseModel }) {
           </div>
           <div className="rounded bg-white/85 px-3 py-1 text-xs text-neutral-700">
             Click to look · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move ·{" "}
-            <kbd>Shift</kbd> run · <kbd>Esc</kbd> exit · stairs are not walkable yet, switch levels
-            above
+            <kbd>Shift</kbd> run · <kbd>Esc</kbd> exit · walk a stair to change level
           </div>
         </div>
       )}

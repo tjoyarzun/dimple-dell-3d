@@ -23,6 +23,7 @@ export interface SceneProps {
   /** Walk on this level, or null for orbit mode. */
   walkLevel: string | null;
   onExitWalk: () => void;
+  onWalkLevelChange: (levelId: string) => void;
   onRoomChange: (room: string | null) => void;
   onStats?: (s: { wallCount: number; meshCount: number }) => void;
 }
@@ -68,6 +69,7 @@ export function Scene({
   showRoof,
   walkLevel,
   onExitWalk,
+  onWalkLevelChange,
   onRoomChange,
   onStats,
 }: SceneProps) {
@@ -108,6 +110,7 @@ export function Scene({
           levelId={walkLevel}
           onExit={onExitWalk}
           onRoomChange={onRoomChange}
+          onLevelChange={onWalkLevelChange}
         />
       )}
 

@@ -15,6 +15,21 @@ export interface WalkModeProps {
   levelId: string;
   onExit: () => void;
   onRoomChange: (room: string | null) => void;
+  /** Called when the player walks a stair onto another level. */
+  onLevelChange: (levelId: string) => void;
+}
+
+interface StairZone {
+  fromLevel: string;
+  toLevel: string;
+  /** Foot and head of the climb, in world XZ. */
+  bx: number;
+  bz: number;
+  tx: number;
+  tz: number;
+  halfWidth: number;
+  bottomY: number;
+  topY: number;
 }
 
 /**
@@ -24,19 +39,44 @@ export interface WalkModeProps {
  * and no vertical collision — eye height is simply the level's elevation plus
  * 5'-6". Horizontal collision is the 2D solver in physics/collide.
  *
- * Stairs are not yet traversable (the S-STRS layer is not modelled), so the
- * level is switched from the UI rather than by walking. Said plainly in the
- * on-screen help rather than left for the user to discover.
+ * Stairs ARE traversable: walking into a stairwell interpolates height along
+ * the run and hands the player to the other level at the far end. The zones
+ * come from model.stairConnections, which pairs the same physical stair as it
+ * is drawn on both sheets.
  */
-export function WalkMode({ model, levelId, onExit, onRoomChange }: WalkModeProps) {
+export function WalkMode({ model, levelId, onExit, onRoomChange, onLevelChange }: WalkModeProps) {
   const camera = useThree((s) => s.camera);
   const keys = useRef<Record<string, boolean>>({});
   const lastRoom = useRef<string | null>(null);
+  // Spawn once per walk session. Re-running on level change would teleport the
+  // player to the middle of the upper floor the moment they reached the stair
+  // head, instead of leaving them where they arrived.
+  const spawned = useRef(false);
 
   const off = useMemo(() => planOffset(model), [model]);
   const barriers = useMemo(() => buildBarriers(model, levelId), [model, levelId]);
   const level = model.levels.find((l) => l.id === levelId);
   const floorY = (level?.elevation ?? 0) + off.y;
+
+  const zones = useMemo<StairZone[]>(() => {
+    const elev = (id: string): number =>
+      (model.levels.find((l) => l.id === id)?.elevation ?? 0) + off.y;
+    return model.stairConnections.map((c) => {
+      const [bx, bz] = planToWorldXZ(c.bottom, off);
+      const [tx, tz] = planToWorldXZ(c.top, off);
+      return {
+        fromLevel: c.fromLevel,
+        toLevel: c.toLevel,
+        bx,
+        bz,
+        tx,
+        tz,
+        halfWidth: c.widthFt / 2 + 0.5,
+        bottomY: elev(c.fromLevel),
+        topY: elev(c.toLevel),
+      };
+    });
+  }, [model.stairConnections, model.levels, off]);
 
   const rooms = useMemo(
     () =>
@@ -52,7 +92,8 @@ export function WalkMode({ model, levelId, onExit, onRoomChange }: WalkModeProps
   // Drop the player at the level's most central room rather than the origin,
   // which may be outside the building.
   useEffect(() => {
-    if (rooms.length === 0) return;
+    if (spawned.current || rooms.length === 0) return;
+    spawned.current = true;
     const cx = rooms.reduce((s, r) => s + r.x, 0) / rooms.length;
     const cz = rooms.reduce((s, r) => s + r.z, 0) / rooms.length;
     let best = rooms[0]!;
@@ -111,8 +152,37 @@ export function WalkMode({ model, levelId, onExit, onRoomChange }: WalkModeProps
       camera.position.z = safe.z;
     }
 
-    // Eye height is fixed to the level; the player never leaves the floor.
-    camera.position.y = floorY + EYE_HEIGHT_FT;
+    // Stairs: if standing in a stairwell, ride its slope and hand over to the
+    // other level at the far end.
+    let onStair = false;
+    for (const z of zones) {
+      if (z.fromLevel !== levelId && z.toLevel !== levelId) continue;
+      const dx = z.tx - z.bx;
+      const dz = z.tz - z.bz;
+      const len2 = dx * dx + dz * dz;
+      if (len2 < 1e-6) continue;
+
+      const t =
+        ((camera.position.x - z.bx) * dx + (camera.position.z - z.bz) * dz) / len2;
+      if (t < -0.15 || t > 1.15) continue;
+
+      const clamped = Math.max(0, Math.min(1, t));
+      const cx = z.bx + dx * clamped;
+      const cz = z.bz + dz * clamped;
+      if (Math.hypot(camera.position.x - cx, camera.position.z - cz) > z.halfWidth) continue;
+
+      onStair = true;
+      camera.position.y = z.bottomY + (z.topY - z.bottomY) * clamped + EYE_HEIGHT_FT;
+
+      // Hand over once past either end, so the player keeps walking rather than
+      // hitting an invisible floor change.
+      if (t > 0.95 && levelId === z.fromLevel) onLevelChange(z.toLevel);
+      else if (t < 0.05 && levelId === z.toLevel) onLevelChange(z.fromLevel);
+      break;
+    }
+
+    // Off the stairs the player never leaves the floor.
+    if (!onStair) camera.position.y = floorY + EYE_HEIGHT_FT;
 
     // Nearest room label names the space you are standing in. Without room
     // polygons this is an approximation, and it is labelled as one in the UI.

@@ -187,6 +187,26 @@ export const Stair = z.object({
   treads: z.array(z.tuple([z.number(), z.number(), z.number(), z.number()])).min(2),
 });
 
+/**
+ * A stairwell joining two levels, as a walkable transition zone.
+ *
+ * Derived by matching a run on the lower level to a run on the upper one whose
+ * footprint OVERLAPS it — the same physical stair, drawn on both sheets. That
+ * pairing is what identifies an inter-level stair: no single extracted run
+ * spans the 11 ft floor-to-floor, because the main stair is a switchback and
+ * the flights either side of its landing are separate runs.
+ */
+export const StairConnection = z.object({
+  id: z.string(),
+  fromLevel: z.string(),
+  toLevel: z.string(),
+  /** Foot of the climb, in PLAN coordinates. */
+  bottom: Point,
+  /** Head of the climb, in PLAN coordinates. */
+  top: Point,
+  widthFt: z.number().positive(),
+});
+
 export const HouseModel = z
   .object({
     units: z.literal("feet"),
@@ -203,6 +223,7 @@ export const HouseModel = z
     roof: z.array(Roof).default([]),
     railings: z.array(Railing).default([]),
     stairs: z.array(Stair).default([]),
+    stairConnections: z.array(StairConnection).default([]),
   })
   // Referential integrity is part of parsing, not a later step. A dangling
   // reference is a transcription mistake from A501 and must fail loudly.
@@ -250,6 +271,10 @@ export const HouseModel = z
     m.stairs.forEach((s, i) => {
       if (!levels.has(s.level)) fail(["stairs", i, "level"], `unknown level "${s.level}"`);
     });
+    m.stairConnections.forEach((c, i) => {
+      if (!levels.has(c.fromLevel)) fail(["stairConnections", i, "fromLevel"], `unknown level "${c.fromLevel}"`);
+      if (!levels.has(c.toLevel)) fail(["stairConnections", i, "toLevel"], `unknown level "${c.toLevel}"`);
+    });
   });
 
 export type Point = z.infer<typeof Point>;
@@ -261,4 +286,5 @@ export type Room = z.infer<typeof Room>;
 export type Roof = z.infer<typeof Roof>;
 export type Railing = z.infer<typeof Railing>;
 export type Stair = z.infer<typeof Stair>;
+export type StairConnection = z.infer<typeof StairConnection>;
 export type HouseModel = z.infer<typeof HouseModel>;

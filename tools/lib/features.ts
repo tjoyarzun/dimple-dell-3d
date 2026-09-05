@@ -135,15 +135,27 @@ export function extractStairs(segs: Seg[], minTreads = 3): StairRun[] {
     const rad = (bearing * Math.PI) / 180;
     const nx = -Math.sin(rad);
     const ny = Math.cos(rad);
-    const treads = group
+    const ordered = group
       .map((k) => cand[k]!)
       .map((s) => ({
         s,
         along: ((s.a[0] + s.b[0]) / 2) * nx + ((s.a[1] + s.b[1]) / 2) * ny,
       }))
-      .sort((p, q) => p.along - q.along)
-      .map(({ s }) => [s.a[0], s.a[1], s.b[0], s.b[1]] as [number, number, number, number]);
+      .sort((p, q) => p.along - q.along);
 
+    // S-STRS draws TWO lines per tread — the tread and its nosing, a couple of
+    // inches apart. Counting both doubles the tread count and halves the going,
+    // which showed up as a 20-tread stair only 8 ft long (5" per tread).
+    // Collapse lines that sit within half a tread of each other.
+    const treads: [number, number, number, number][] = [];
+    let lastAlong = -Infinity;
+    for (const { s, along } of ordered) {
+      if (along - lastAlong < 0.35) continue;
+      lastAlong = along;
+      treads.push([s.a[0], s.a[1], s.b[0], s.b[1]]);
+    }
+
+    if (treads.length < minTreads) continue;
     runs.push({ treads });
   }
 

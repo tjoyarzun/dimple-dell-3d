@@ -137,6 +137,15 @@ needed.
 | Stairs | `S-STRS` | A ladder of tread lines, grouped by parallel bearing and proximity. 13 runs. |
 | Roof | `A-ROOF-OTLN`, `A-ROOF` (A103) | Outline rasterised like a slab. 2,725 SF including overhangs. |
 
+**S-STRS draws TWO lines per tread** — the tread and its nosing, a couple of inches apart. Counting
+both doubles the tread count and halves the going, which showed up as a "20-tread" stair only 8 ft
+long: 5" per tread. After collapsing them, 10 treads over 8.2 ft = 10" going, which is a real stair.
+
+**No single run spans the 11 ft floor-to-floor** — the main stair is a switchback, and the flights
+either side of its landing group as separate runs. Inter-level stairwells are therefore identified
+by pairing a lower-level run with an upper-level run whose footprint OVERLAPS it: the same physical
+stair, drawn on both sheets. 3 connections found, and those are what the walkthrough traverses.
+
 **Stair direction is stated, not guessed.** `S-STRS-IDEN` carries `UP`/`DN` labels: "UP" sits where a
 climb starts, "DN" where a descent does, so the nearest label orients the run.
 

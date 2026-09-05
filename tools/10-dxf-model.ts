@@ -329,6 +329,56 @@ for (const { ents } of loaded) {
 }
 console.log(`   room label anchors: ${Object.keys(roomLabels).length} of ${ROOMS.length}`);
 
+/**
+ * Pair each lower-level run with an upper-level run whose footprint overlaps
+ * it: the same physical stair, drawn on both sheets. That pairing is what makes
+ * an inter-level stairwell identifiable — no single extracted run spans the
+ * 11 ft floor-to-floor, because the main stair is a switchback whose two
+ * flights are separate runs either side of the landing.
+ */
+const bbox = (treads: [number, number, number, number][]) => {
+  const xs = treads.flatMap((t) => [t[0], t[2]]);
+  const ys = treads.flatMap((t) => [t[1], t[3]]);
+  return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+};
+const midOf = (t: [number, number, number, number]): [number, number] => [
+  (t[0] + t[2]) / 2,
+  (t[1] + t[3]) / 2,
+];
+
+const stairConnections: {
+  id: string;
+  fromLevel: string;
+  toLevel: string;
+  bottom: [number, number];
+  top: [number, number];
+  widthFt: number;
+}[] = [];
+
+for (const lower of stairs.filter((s) => s.level === "L1")) {
+  const lb = bbox(lower.treads);
+  for (const upper of stairs.filter((s) => s.level === "L2")) {
+    const ub = bbox(upper.treads);
+    const overlapX = Math.min(lb.x1, ub.x1) - Math.max(lb.x0, ub.x0);
+    const overlapY = Math.min(lb.y1, ub.y1) - Math.max(lb.y0, ub.y0);
+    if (overlapX < 1 || overlapY < 1) continue;
+
+    const bottom = midOf(lower.treads[0]!);
+    const top = midOf(upper.treads[upper.treads.length - 1]!);
+    const t0 = lower.treads[0]!;
+    stairConnections.push({
+      id: `SC-${stairConnections.length + 1}`,
+      fromLevel: "L1",
+      toLevel: "L2",
+      bottom: [Number(bottom[0].toFixed(3)), Number(bottom[1].toFixed(3))],
+      top: [Number(top[0].toFixed(3)), Number(top[1].toFixed(3))],
+      widthFt: Number(Math.hypot(t0[2] - t0[0], t0[3] - t0[1]).toFixed(3)),
+    });
+    break;
+  }
+}
+console.log(`   stair connections L1<->L2: ${stairConnections.length}`);
+
 const model = {
   units: "feet",
   project: {
@@ -376,6 +426,7 @@ const model = {
   roof: roofPlanes,
   railings,
   stairs,
+  stairConnections,
 };
 
 if (existsSync(MODEL_PATH) && !force) {

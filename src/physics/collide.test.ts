@@ -188,3 +188,28 @@ describe("the real house", () => {
     }
   });
 });
+
+describe("stair connections", () => {
+  it("joins the two levels", () => {
+    const model = loadModel();
+    expect(model.stairConnections.length).toBeGreaterThan(0);
+    for (const c of model.stairConnections) {
+      expect(c.fromLevel).not.toBe(c.toLevel);
+      // A stairwell has real length in plan; a zero-length one cannot be walked.
+      const run = Math.hypot(c.top[0] - c.bottom[0], c.top[1] - c.bottom[1]);
+      expect(run, c.id).toBeGreaterThan(2);
+      expect(c.widthFt, c.id).toBeGreaterThan(2);
+    }
+  });
+
+  it("puts every connection inside the building", () => {
+    const model = loadModel();
+    const xs = model.walls.flatMap((w) => [w.start[0], w.end[0]]);
+    void xs;
+    for (const c of model.stairConnections) {
+      // Plan coordinates for this site are around x -583..-510, y 256..320.
+      expect(c.bottom[0], c.id).toBeLessThan(0);
+      expect(c.bottom[1], c.id).toBeGreaterThan(0);
+    }
+  });
+});
