@@ -1,0 +1,8 @@
+# pnpm 11 reads build-script approval from here, not package.json.
+# These three need postinstall to produce working binaries:
+#   esbuild + @swc/core -> vite dev/build
+#   lefthook            -> the pre-commit gate
+onlyBuiltDependencies:
+  - "@swc/core"
+  - esbuild
+  - lefthook

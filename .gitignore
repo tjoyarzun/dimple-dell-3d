@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.env
+.env.local
+.env.*.local
+*.log
+.DS_Store
+.vite/
+coverage/
+*.tsbuildinfo
+
+# ── Privacy: the source plan set and everything derived from it ──────────────
+# The permit PDF carries the home address, permit number, full interior floor
+# plans, and third-party contact details. Extraction intermediates are the same
+# data in another shape. Neither is committed. See README > Privacy.
+*.pdf
+tools/out/

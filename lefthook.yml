@@ -1,0 +1,20 @@
+# Local-only quality gate. There is no remote CI for this project by design —
+# see agent-docs/adr-001-model-as-boundary.md and the plan's testing section.
+pre-commit:
+  parallel: false
+  commands:
+    # Refuse to commit the source plan set or extraction intermediates. These carry
+    # a home address and full interior floor plans. See README > Privacy.
+    no-plan-set:
+      run: |
+        if git diff --cached --name-only | grep -qiE '\.pdf$|^tools/out/'; then
+          echo "BLOCKED: plan-set PDF or tools/out/ intermediate is staged."
+          echo "These contain the home address and interior floor plans. See README > Privacy."
+          exit 1
+        fi
+    typecheck:
+      run: pnpm typecheck
+    lint:
+      run: pnpm lint
+    test:
+      run: pnpm test
