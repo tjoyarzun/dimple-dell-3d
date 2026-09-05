@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 import { readDxf, segmentsOnLayers, type Seg } from "./lib/dxf.ts";
 import { detectFrames, detectWalls, joinCorners, dangling, type Wall } from "./lib/dxf-walls.ts";
 import { buildSlab, type SlabRect } from "./lib/slab.ts";
+import { readPlacements, attachOpenings, typeId, type Placement } from "./lib/openings.ts";
 import { DOORS, WINDOWS, ROOMS, parseFeetInches } from "./data/a501-schedules.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -48,6 +49,7 @@ const loaded = SHEETS.map((s) => {
   const ents = readDxf(p);
   return {
     ...s,
+    ents,
     segs: segmentsOnLayers(ents, WALL_LAYERS),
     slabSegs: segmentsOnLayers(ents, SLAB_LAYERS),
   };
@@ -85,51 +87,117 @@ function classify(w: Wall): string {
   return "interior-2x4";
 }
 
-const walls = loaded.flatMap(({ segs, level }) => {
-  const raw = detectWalls(segs, frames);
-  const found = joinCorners(raw);
-  const before = dangling(raw);
+/**
+ * Window sill heights are not in the plan geometry — a floor plan has no
+ * heights. Match each placed window to its A501 row by size and take the sill
+ * from there. Where A501 says `<varies>` (types A and W) or no row matches, the
+ * sill stays null and the wall is left unpunched: an unpunched wall is honest,
+ * an invented sill is not.
+ */
+const A501_WINDOWS = WINDOWS.map((w) => ({
+  mark: w.mark,
+  wIn: Math.round(parseFeetInches(w.width) * 12),
+  hIn: Math.round(parseFeetInches(w.height) * 12),
+  sill: w.sill === null ? null : parseFeetInches(w.sill),
+}));
+
+const A501_DOORS = DOORS.map((d) => ({
+  mark: d.mark,
+  wIn: Math.round(parseFeetInches(d.width) * 12),
+  hIn: Math.round(parseFeetInches(d.height) * 12),
+}));
+
+/**
+ * Sill height, plus the A501 row this size corresponds to.
+ *
+ * The mark is a cross-check, not an identity: several doors share a size, so
+ * this says "a door of these dimensions is scheduled", not "this is D105".
+ */
+function sillFor(p: Placement): { sill: number | null; mark: string | null } {
+  const wIn = Math.round(p.widthFt * 12);
+  const hIn = Math.round(p.heightFt * 12);
+  if (p.kind === "door") {
+    const row = A501_DOORS.find((r) => r.wIn === wIn && r.hIn === hIn);
+    return { sill: 0, mark: row?.mark ?? null };
+  }
+  const row = A501_WINDOWS.find((r) => r.wIn === wIn && r.hIn === hIn);
+  return { sill: row ? row.sill : null, mark: row?.mark ?? null };
+}
+
+const openings: Record<string, unknown> = {};
+const noSill = new Set<string>();
+const noA501 = new Set<string>();
+
+const walls = loaded.flatMap(({ segs, level, ents }) => {
+  const detected = detectWalls(segs, frames);
+  const { placements, unparsed } = readPlacements(ents);
+  const attached = attachOpenings(detected, placements, frames);
+  const found = joinCorners(attached.walls) as typeof attached.walls;
   const d = dangling(found);
+
   console.log(
     `   ${level}: ${segs.length} face segments -> ${found.length} walls ` +
       `(>=3 ft: ${found.filter((w) => w.lengthFt >= 3).length}), ` +
-      `dangling endpoints ${before.free} -> ${d.free} of ${d.total}`,
+      `dangling ${d.free}/${d.total}; ` +
+      `openings ${attached.placed}/${placements.length} placed` +
+      (unparsed.length ? `, ${unparsed.length} blocks without a parseable size` : ""),
   );
+
   return found
     .filter((w) => w.lengthFt >= 1.5)
-    .map((w, i) => ({
-      id: `W-${level}-${String(i + 1).padStart(3, "0")}`,
-      level,
-      frame: w.frame,
-      start: [Number(w.start[0].toFixed(4)), Number(w.start[1].toFixed(4))],
-      end: [Number(w.end[0].toFixed(4)), Number(w.end[1].toFixed(4))],
-      thickness: Number(w.thicknessFt.toFixed(4)),
-      kind: classify(w),
-      height: null,
-      openings: [],
-    }));
+    .map((w, i) => {
+      // Round the endpoints FIRST, then derive the length from them. Clamping
+      // an offset against the unrounded length and rounding afterwards leaves
+      // the opening a few thousandths past the wall end, which the schema's
+      // overrun check then rejects -- correctly.
+      const start: [number, number] = [Number(w.start[0].toFixed(4)), Number(w.start[1].toFixed(4))];
+      const end: [number, number] = [Number(w.end[0].toFixed(4)), Number(w.end[1].toFixed(4))];
+      const lengthFt = Math.hypot(end[0] - start[0], end[1] - start[1]);
+
+      const refs: { ref: string; offset: number }[] = [];
+      for (const o of w.openings) {
+        const id = typeId(o.placement);
+        const { sill, mark } = sillFor(o.placement);
+        if (!openings[id]) {
+          openings[id] = {
+            kind: o.placement.kind,
+            width: Number(o.placement.widthFt.toFixed(4)),
+            height: Number(o.placement.heightFt.toFixed(4)),
+            sill: sill === null ? null : Number(sill.toFixed(4)),
+            type: o.placement.type,
+            exterior: false,
+            a501Mark: mark,
+          };
+          if (!mark) noA501.add(id);
+          else if (o.placement.kind === "window" && sill === null) {
+            noSill.add(`${id} (A501 ${mark}: sill varies)`);
+          }
+        }
+        // Clamp: extension can leave an opening a hair past the wall end.
+        const maxOffset = Math.max(0, lengthFt - o.placement.widthFt);
+        const offset = Number(Math.min(o.offsetFt, maxOffset).toFixed(4));
+        refs.push({ ref: id, offset: Math.min(offset, maxOffset) });
+      }
+
+      return {
+        id: `W-${level}-${String(i + 1).padStart(3, "0")}`,
+        level,
+        frame: w.frame,
+        start,
+        end,
+        thickness: Number(w.thicknessFt.toFixed(4)),
+        kind: classify(w),
+        height: null,
+        openings: refs,
+      };
+    });
 });
 
-const openings: Record<string, unknown> = {};
-for (const d of DOORS) {
-  openings[d.mark] = {
-    kind: "door",
-    width: Number(parseFeetInches(d.width).toFixed(4)),
-    height: Number(parseFeetInches(d.height).toFixed(4)),
-    sill: 0,
-    type: d.type,
-    exterior: d.function === "Exterior",
-  };
+if (noA501.size > 0) {
+  console.log(`   ! sizes with no matching A501 row: ${[...noA501].join(", ")}`);
 }
-for (const w of WINDOWS) {
-  openings[w.mark] = {
-    kind: "window",
-    width: Number(parseFeetInches(w.width).toFixed(4)),
-    height: Number(parseFeetInches(w.height).toFixed(4)),
-    sill: w.sill === null ? null : Number(parseFeetInches(w.sill).toFixed(4)),
-    type: w.type,
-    exterior: true,
-  };
+if (noSill.size > 0) {
+  console.log(`   ! sill height varies, left unpunched: ${[...noSill].join(", ")}`);
 }
 
 const model = {
@@ -191,5 +259,5 @@ console.log(`\nWrote src/model/house.model.json`);
 console.log(
   `  walls:    ${walls.length}  (L1 ${walls.filter((w) => w.level === "L1").length}, L2 ${walls.filter((w) => w.level === "L2").length})`,
 );
-console.log(`  openings: ${DOORS.length} doors + ${WINDOWS.length} window types`);
+console.log(`  openings: ${Object.keys(openings).length} types, ${walls.reduce((n, w) => n + w.openings.length, 0)} placed`);
 console.log(`  rooms:    ${ROOMS.length} (polygons still to be authored)`);

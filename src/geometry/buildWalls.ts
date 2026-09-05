@@ -50,11 +50,16 @@ function wallShape(model: HouseModel, wall: Wall, length: number, height: number
     // than invent one — an unpunched wall is an honest placeholder.
     if (spec.sill === null) continue;
 
-    const x0 = o.offset;
-    const x1 = Math.min(o.offset + spec.width, length);
-    const y0 = spec.sill;
-    const y1 = Math.min(spec.sill + spec.height, height);
-    if (x1 <= x0 || y1 <= y0) continue;
+    // Keep a hair of material around every hole. A hole edge that lies exactly
+    // on the shape's boundary makes ExtrudeGeometry's triangulation degenerate
+    // -- in practice it hangs rather than throwing, so this is a hard
+    // requirement, not a nicety.
+    const EPS = 0.02;
+    const x0 = Math.max(EPS, o.offset);
+    const x1 = Math.min(o.offset + spec.width, length - EPS);
+    const y0 = Math.max(EPS, spec.sill);
+    const y1 = Math.min(spec.sill + spec.height, height - EPS);
+    if (x1 - x0 < 0.05 || y1 - y0 < 0.05) continue;
 
     const hole = new THREE.Path();
     hole.moveTo(x0, y0);

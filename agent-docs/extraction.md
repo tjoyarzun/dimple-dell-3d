@@ -88,6 +88,43 @@ It cannot split, needs no tie-breaking rule, and collapses ~24,000 cells into ~1
 The L1 shortfall is real and unexplained — likely walk-out areas whose enclosing walls sit on layers
 not in `SLAB_LAYERS`. Recorded rather than tuned away: the slab is a visual floor, not area truth.
 
+### Doors and windows
+
+`A-DOOR` / `A-GLAZ` INSERT entities carry an insertion point, a rotation, and their size inside the
+block name. Three name shapes appear, and a parser handling only the first drops the garage door:
+
+| Shape | Example | Size |
+|---|---|---|
+| imperial | `... - 32_ x 84_-2082405-2` | 32" x 84" |
+| metric | `... - 0650 x 2134mm-...` | 650 x 2134 mm |
+| bare | `garage_door_216x96-...` | 216" x 96" |
+
+The file has **no ATTRIB entities**, so the door tags do not carry their A501 mark. Opening types are
+therefore derived from the blocks and cross-checked against the transcribed schedule — a genuine
+two-source test, since the DWG blocks and the hand-typed A501 table are independent. 25 of 26 types
+match; `W-18x34` (1'-6" x 2'-10") is placed in the drawing but has no schedule row, and is recorded
+as a known discrepancy rather than allowed for in general.
+
+**The openings sit in the gaps they create.** A wall is drawn as two faces interrupted at every
+opening, so pairing yields stubs with the door's insertion point in the gap between them, belonging
+to neither. A first attempt required both flanking stubs plus a gap matching the opening width; it
+placed **7 of 62**. Attaching each opening to the single nearest collinear wall and extending that
+wall to cover it places **48 of 62** — the wall line is demonstrably real, so growing it by at most
+the opening's width invents nothing. Collinear walls are then merged, which also rejoins the stubs
+either side of a door into one wall with one hole.
+
+Window sills are not in plan geometry. They come from the A501 row matching the size. Where A501
+says `<varies>` (types A and W) or no row matches, the sill stays **null and the wall is left
+unpunched** — an unpunched wall is honest, an invented sill is not.
+
+Two traps in the geometry:
+
+- **A hole edge coincident with the shape boundary makes `ExtrudeGeometry` hang**, not throw. Every
+  hole is inset by 0.02 ft.
+- **Round wall endpoints before deriving the length from them.** Clamping an opening against the
+  unrounded length and rounding afterwards leaves it thousandths past the wall end, which the
+  schema's overrun check correctly rejects.
+
 ### One bug worth remembering
 
 Pairing originally used a greedy "each face pairs at most once, take the nearest partner" rule. That

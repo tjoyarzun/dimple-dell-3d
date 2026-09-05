@@ -1,0 +1,368 @@
+/**
+ * Door and window placements from the DWG.
+ *
+ * Each is an INSERT on A-DOOR / A-GLAZ carrying an insertion point, a rotation,
+ * and — usefully — its size inside the block name:
+ *
+ *   Door-Interior-Single-2_Panel-Wood - 32_ x 84_-2082405-2   -> 32" x 84"
+ *   garage_door_8590 large - ... - garage_door_216x96-...     -> 216" x 96"
+ *   Frameless_Glass_Door_13578 - 0650 x 2134mm-...            -> 650mm x 2134mm
+ *
+ * The door TAGS are separate blocks and the file has no ATTRIB entities, so the
+ * A501 mark (D101A, window B) cannot be read from the drawing. Opening types are
+ * therefore derived from the blocks themselves and cross-checked against the
+ * transcribed schedule — see the openings test, which asserts every size placed
+ * in the DWG appears in A501.
+ *
+ * All output in FEET.
+ */
+import type { DxfEntity } from "./dxf.ts";
+import { toFeet } from "./dxf.ts";
+
+export interface Placement {
+  kind: "door" | "window";
+  /** Insertion point in plan coordinates, feet. */
+  at: [number, number];
+  /** Rotation in degrees; matches one of the building's frame axes. */
+  rotationDeg: number;
+  widthFt: number;
+  heightFt: number;
+  /** Block name, trimmed of Revit's id suffixes. */
+  type: string;
+}
+
+const MM_TO_IN = 1 / 25.4;
+
+/**
+ * Pull a size out of a Revit block name. Three shapes appear in this set, and a
+ * parser that only handles the first silently drops the garage door.
+ */
+export function parseBlockSize(name: string): { wIn: number; hIn: number } | null {
+  // `32_ x 84_`  — imperial inches, Revit's underscore stands in for a quote
+  const imperial = /(\d+(?:\.\d+)?)_\s*x\s*(\d+(?:\.\d+)?)_/i.exec(name);
+  if (imperial) return { wIn: Number(imperial[1]), hIn: Number(imperial[2]) };
+
+  // `0650 x 2134mm` — metric
+  const metric = /(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)\s*mm/i.exec(name);
+  if (metric) return { wIn: Number(metric[1]) * MM_TO_IN, hIn: Number(metric[2]) * MM_TO_IN };
+
+  // `garage_door_216x96` — bare, no separators
+  const bare = /_(\d{2,4})x(\d{2,4})(?:\D|$)/.exec(name);
+  if (bare) return { wIn: Number(bare[1]), hIn: Number(bare[2]) };
+
+  return null;
+}
+
+/** Strip Revit's trailing `-<id>-<level>` and instance noise from a block name. */
+function cleanName(name: string): string {
+  return name
+    .split(" - ")
+    .slice(0, 2)
+    .join(" - ")
+    .replace(/-\d{4,}.*$/, "")
+    .trim();
+}
+
+const DOOR_LAYERS = new Set(["A-DOOR", "A-DOOR-FRAM"]);
+const GLAZ_LAYERS = new Set(["A-GLAZ"]);
+
+/** Blocks that are annotation, not building fabric. */
+const IS_TAG = /tag/i;
+
+export function readPlacements(entities: DxfEntity[]): {
+  placements: Placement[];
+  unparsed: string[];
+} {
+  const placements: Placement[] = [];
+  const unparsed: string[] = [];
+
+  for (const e of entities) {
+    if (e.type !== "INSERT" || !e.name || !e.at) continue;
+    if (IS_TAG.test(e.name)) continue;
+
+    const isDoor = DOOR_LAYERS.has(e.layer) || /door/i.test(e.name);
+    const isWindow = GLAZ_LAYERS.has(e.layer) || /^(fixed|casement|awning|window)/i.test(e.name);
+    if (!isDoor && !isWindow) continue;
+
+    const size = parseBlockSize(e.name);
+    if (!size) {
+      unparsed.push(e.name);
+      continue;
+    }
+
+    placements.push({
+      // A door block on a glazing layer is still a door; the name wins.
+      kind: /door/i.test(e.name) ? "door" : "window",
+      at: [toFeet(e.at[0]), toFeet(e.at[1])],
+      rotationDeg: (((e.rotation ?? 0) % 360) + 360) % 360,
+      widthFt: size.wIn / 12,
+      heightFt: size.hIn / 12,
+      type: cleanName(e.name),
+    });
+  }
+
+  return { placements, unparsed };
+}
+
+/**
+ * A stable id for an opening TYPE, so many placements of the same door share one
+ * catalogue entry: `D-32x84`, `W-48x21`.
+ */
+export function typeId(p: Placement): string {
+  const w = Math.round(p.widthFt * 12);
+  const h = Math.round(p.heightFt * 12);
+  return `${p.kind === "door" ? "D" : "W"}-${w}x${h}`;
+}
+
+// ── Assigning placements to walls ────────────────────────────────────────────
+
+export interface WallRef {
+  frame: string;
+  start: [number, number];
+  end: [number, number];
+  thicknessFt: number;
+}
+
+export interface Assignment {
+  wallIndex: number;
+  /** Distance from the wall's `start` to the opening's NEAR edge, feet. */
+  offsetFt: number;
+  placement: Placement;
+}
+
+const toLocal = (p: [number, number], deg: number): [number, number] => {
+  const t = (-deg * Math.PI) / 180;
+  const c = Math.cos(t);
+  const s = Math.sin(t);
+  return [p[0] * c - p[1] * s, p[0] * s + p[1] * c];
+};
+
+/** Smallest angle between two directions, treating 180 deg apart as identical. */
+function dirDelta(a: number, b: number): number {
+  const d = Math.abs(a - b) % 180;
+  return Math.min(d, 180 - d);
+}
+
+/**
+ * Place each opening on the wall it sits in.
+ *
+ * A placement is accepted only when it is close to the wall's centreline AND
+ * runs parallel to it AND fits within the wall's length. Requiring all three
+ * matters: doors cluster at corners, where two perpendicular walls both pass
+ * within inches of the insertion point, and distance alone picks the wrong one.
+ */
+export function assignToWalls(
+  placements: Placement[],
+  walls: WallRef[],
+  frames: { id: string; rotationDeg: number }[],
+  perpToleranceFt = 1.0,
+): { assignments: Assignment[]; unmatched: Placement[] } {
+  const frameRot = new Map(frames.map((f) => [f.id, f.rotationDeg]));
+  const assignments: Assignment[] = [];
+  const unmatched: Placement[] = [];
+
+  for (const p of placements) {
+    let best: Assignment | null = null;
+    let bestPerp = Infinity;
+
+    for (let i = 0; i < walls.length; i++) {
+      const w = walls[i]!;
+      const rot = frameRot.get(w.frame);
+      if (rot === undefined) continue;
+
+      const local = toLocal(p.at, rot);
+      const horiz = Math.abs(w.end[0] - w.start[0]) >= Math.abs(w.end[1] - w.start[1]);
+      const along = horiz ? local[0] : local[1];
+      const perp = horiz ? local[1] : local[0];
+      const off = horiz ? w.start[1] : w.start[0];
+      const lo = Math.min(horiz ? w.start[0] : w.start[1], horiz ? w.end[0] : w.end[1]);
+      const hi = Math.max(horiz ? w.start[0] : w.start[1], horiz ? w.end[0] : w.end[1]);
+
+      const dPerp = Math.abs(perp - off);
+      if (dPerp > w.thicknessFt / 2 + perpToleranceFt) continue;
+
+      // The opening must run along the wall, not across it.
+      const wallDir = rot + (horiz ? 0 : 90);
+      if (dirDelta(p.rotationDeg, wallDir) > 12) continue;
+
+      // ...and it must actually fit.
+      const near = along - p.widthFt / 2;
+      const far = along + p.widthFt / 2;
+      if (near < lo - 0.5 || far > hi + 0.5) continue;
+
+      if (dPerp < bestPerp) {
+        bestPerp = dPerp;
+        best = {
+          wallIndex: i,
+          offsetFt: Math.max(0, near - lo),
+          placement: p,
+        };
+      }
+    }
+
+    if (best) assignments.push(best);
+    else unmatched.push(p);
+  }
+
+  return { assignments, unmatched };
+}
+
+// ── Attaching openings to walls ──────────────────────────────────────────────
+
+export interface MergedWall extends WallRef {
+  lengthFt: number;
+  foundation: boolean;
+  openings: { placement: Placement; offsetFt: number }[];
+}
+
+/**
+ * Attach each opening to its wall, extending the wall to cover it.
+ *
+ * The DWG draws a wall as two faces interrupted at every opening, so pairing
+ * yields stubs with the door's insertion point sitting in the gap between them,
+ * belonging to neither. An earlier attempt required BOTH flanking stubs plus a
+ * gap matching the opening's width; it placed 7 of 62 openings, because often
+ * only one stub survives detection or the gap is not clean.
+ *
+ * Extending the single nearest collinear wall is far more robust. The wall line
+ * is real — the opening is demonstrably on it — so growing that wall by at most
+ * the opening's width invents nothing that was not already there.
+ *
+ * Afterwards, collinear walls that now overlap are merged, which also rejoins
+ * the two stubs either side of a door into one wall carrying one hole.
+ */
+export function attachOpenings(
+  walls: (WallRef & { lengthFt: number; foundation: boolean })[],
+  placements: Placement[],
+  frames: { id: string; rotationDeg: number }[],
+): { walls: MergedWall[]; placed: number; unmatched: Placement[] } {
+  const frameRot = new Map(frames.map((f) => [f.id, f.rotationDeg]));
+  const axisOf = (w: WallRef): boolean =>
+    Math.abs(w.end[0] - w.start[0]) >= Math.abs(w.end[1] - w.start[1]);
+
+  const out: MergedWall[] = walls.map((w) => ({
+    ...w,
+    start: [...w.start] as [number, number],
+    end: [...w.end] as [number, number],
+    openings: [],
+  }));
+
+  const unmatched: Placement[] = [];
+  let placed = 0;
+
+  for (const p of placements) {
+    let best = -1;
+    let bestScore = Infinity;
+    let bestAlong = 0;
+
+    for (let i = 0; i < out.length; i++) {
+      const w = out[i]!;
+      const rot = frameRot.get(w.frame);
+      if (rot === undefined) continue;
+
+      const horiz = axisOf(w);
+      const wallDir = rot + (horiz ? 0 : 90);
+      if (dirDelta(p.rotationDeg, wallDir) > 12) continue;
+
+      const local = toLocal(p.at, rot);
+      const j = horiz ? 1 : 0;
+      const i2 = horiz ? 0 : 1;
+      const dPerp = Math.abs(local[j] - w.start[j]!);
+      if (dPerp > w.thicknessFt / 2 + 0.75) continue;
+
+      const lo = Math.min(w.start[i2]!, w.end[i2]!);
+      const hi = Math.max(w.start[i2]!, w.end[i2]!);
+      const along = local[i2];
+      // Distance the wall would have to grow to swallow the opening.
+      const reach = Math.max(0, lo - (along - p.widthFt / 2), along + p.widthFt / 2 - hi);
+      // Prefer walls already covering it; break ties on centreline distance.
+      const score = reach * 4 + dPerp;
+      if (reach > p.widthFt + 1.5) continue;
+
+      if (score < bestScore) {
+        bestScore = score;
+        best = i;
+        bestAlong = along;
+      }
+    }
+
+    if (best < 0) {
+      unmatched.push(p);
+      continue;
+    }
+
+    const w = out[best]!;
+    const horiz = axisOf(w);
+    const i2 = horiz ? 0 : 1;
+    const near = bestAlong - p.widthFt / 2;
+    const far = bestAlong + p.widthFt / 2;
+
+    // Grow the wall to cover the opening.
+    if (w.start[i2]! <= w.end[i2]!) {
+      w.start[i2] = Math.min(w.start[i2]!, near);
+      w.end[i2] = Math.max(w.end[i2]!, far);
+    } else {
+      w.end[i2] = Math.min(w.end[i2]!, near);
+      w.start[i2] = Math.max(w.start[i2]!, far);
+    }
+    w.lengthFt = Math.abs(w.end[i2]! - w.start[i2]!);
+    w.openings.push({ placement: p, offsetFt: Math.abs(near - Math.min(w.start[i2]!, w.end[i2]!)) });
+    placed++;
+  }
+
+  return { walls: mergeCollinear(out, frameRot), placed, unmatched };
+}
+
+/** Merge collinear walls that now overlap, combining their openings. */
+function mergeCollinear(
+  walls: MergedWall[],
+  frameRot: Map<string, number>,
+): MergedWall[] {
+  const axisOf = (w: WallRef): boolean =>
+    Math.abs(w.end[0] - w.start[0]) >= Math.abs(w.end[1] - w.start[1]);
+
+  const out: MergedWall[] = [];
+  for (const w of walls) {
+    if (frameRot.get(w.frame) === undefined) continue;
+    const horiz = axisOf(w);
+    const i2 = horiz ? 0 : 1;
+    const j = horiz ? 1 : 0;
+    const lo = Math.min(w.start[i2]!, w.end[i2]!);
+    const hi = Math.max(w.start[i2]!, w.end[i2]!);
+
+    const hit = out.find((o) => {
+      if (o.frame !== w.frame || axisOf(o) !== horiz) return false;
+      if (Math.abs(o.start[j]! - w.start[j]!) > 0.35) return false;
+      const olo = Math.min(o.start[i2]!, o.end[i2]!);
+      const ohi = Math.max(o.start[i2]!, o.end[i2]!);
+      return Math.min(ohi, hi) - Math.max(olo, lo) > -0.4;
+    });
+
+    if (!hit) {
+      out.push(w);
+      continue;
+    }
+
+    const olo = Math.min(hit.start[i2]!, hit.end[i2]!);
+    const ohi = Math.max(hit.start[i2]!, hit.end[i2]!);
+    const nlo = Math.min(olo, lo);
+    const nhi = Math.max(ohi, hi);
+    // Offsets are measured from the run's start, which may have moved.
+    const shift = olo - nlo;
+    for (const o of hit.openings) o.offsetFt += shift;
+    for (const o of w.openings) o.offsetFt += lo - nlo;
+
+    if (hit.start[i2]! <= hit.end[i2]!) {
+      hit.start[i2] = nlo;
+      hit.end[i2] = nhi;
+    } else {
+      hit.end[i2] = nlo;
+      hit.start[i2] = nhi;
+    }
+    hit.lengthFt = nhi - nlo;
+    hit.thicknessFt = Math.max(hit.thicknessFt, w.thicknessFt);
+    hit.foundation ||= w.foundation;
+    hit.openings.push(...w.openings);
+  }
+  return out;
+}

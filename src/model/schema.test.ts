@@ -1,17 +1,51 @@
 import { describe, it, expect } from "vitest";
 import { loadModel, parseModel, ModelError } from "./loadModel";
-import { DOORS, WINDOWS, ROOMS } from "../../tools/data/a501-schedules";
+import { DOORS, WINDOWS, ROOMS, parseFeetInches } from "../../tools/data/a501-schedules";
 
 describe("house.model.json", () => {
   it("parses against the schema", () => {
     expect(() => loadModel()).not.toThrow();
   });
 
-  it("carries every door and window type from A501", () => {
+  /**
+   * The real cross-source check: opening types are derived from the DWG blocks,
+   * the schedule was transcribed by hand from the PDF, and the two are
+   * independent. Every size placed in the drawing should appear in the schedule.
+   */
+  it("every opening size placed in the DWG appears in the A501 schedule", () => {
     const model = loadModel();
-    for (const d of DOORS) expect(model.openings[d.mark], `door ${d.mark}`).toBeDefined();
-    for (const w of WINDOWS) expect(model.openings[w.mark], `window ${w.mark}`).toBeDefined();
-    expect(Object.keys(model.openings)).toHaveLength(DOORS.length + WINDOWS.length);
+    const inches = (ft: number): number => Math.round(ft * 12);
+    const scheduled = new Set<string>();
+    for (const d of DOORS) {
+      scheduled.add(`D-${inches(parseFeetInches(d.width))}x${inches(parseFeetInches(d.height))}`);
+    }
+    for (const w of WINDOWS) {
+      scheduled.add(`W-${inches(parseFeetInches(w.width))}x${inches(parseFeetInches(w.height))}`);
+    }
+
+    // W-18x34 (1'-6" x 2'-10") is placed in the DWG but has no A501 row. Real
+    // discrepancy between the two documents, not a parsing failure; recorded
+    // here so it cannot regress silently into a blanket allowance.
+    const KNOWN_UNSCHEDULED = new Set(["W-18x34"]);
+
+    const unmatched = Object.keys(model.openings).filter(
+      (id) => !scheduled.has(id) && !KNOWN_UNSCHEDULED.has(id),
+    );
+    expect(unmatched, `opening sizes absent from A501: ${unmatched.join(", ")}`).toEqual([]);
+  });
+
+  it("records the A501 row for every opening except the known unscheduled one", () => {
+    const model = loadModel();
+    const missing = Object.entries(model.openings)
+      .filter(([id, o]) => o.a501Mark === null && id !== "W-18x34")
+      .map(([id]) => id);
+    expect(missing).toEqual([]);
+  });
+
+  it("places openings on walls", () => {
+    const model = loadModel();
+    const placed = model.walls.reduce((n, w) => n + w.openings.length, 0);
+    expect(placed).toBeGreaterThan(40);
   });
 
   it("carries all 40 rooms from the finish schedule", () => {

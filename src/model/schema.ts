@@ -79,6 +79,8 @@ export const Opening = z.object({
   /** Verbatim from the schedule's DOOR TYPE / WINDOW TYPE column. */
   type: z.string(),
   exterior: z.boolean().default(false),
+  /** A501 schedule row this size matches, where one does. Cross-check only. */
+  a501Mark: z.string().nullable().default(null),
 });
 
 /** Placement of an opening within a wall, measured along the wall from `start`. */
