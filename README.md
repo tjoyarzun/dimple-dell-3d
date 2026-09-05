@@ -34,21 +34,51 @@ URL for the perf overlay (frame rate, draw calls, triangles).
 
 ## Privacy
 
-**Keep this repository private.**
+**Keep this repository private.** The rendered app is public; the source material is not.
 
-The source material is a residential permit set. It contains a home address, the permit number,
-complete interior floor plans, and third-party contact details for the architect and city plan
-reviewers. `src/model/house.model.json` *is* the floor plan, and carries the address.
+The source is a residential permit set: a home address, the permit number, complete interior floor
+plans, and third-party contact details for the architect and city plan reviewers.
 
-A public repo here would publish a searchable floor plan of an occupied home tied to its street
-address. Don't.
+The **floor plan is published on purpose** — it is the entire app. What is deliberately *not*
+published is the plan tied to a street address:
+
+- `house.model.json` carries `project.name` only. The address and permit number are **not emitted**
+  by `tools/10-dxf-model.ts`, because the model is bundled into the JS and is readable whether or
+  not the UI renders it. `src/model/publish.test.ts` fails the build if either comes back.
+- The header shows "Sandy, Utah", not the street address.
+- Third-party contact details are not copied into this repo at all. The architect's name appears as
+  attribution; their email and phone do not.
 
 Enforced where possible:
 
 - `.gitignore` blocks `*.pdf` and `tools/out/`.
 - A `lefthook` pre-commit hook refuses a commit that stages either.
-- Third-party contact details from the plan set are not copied into this repo at all. The
-  architect's name appears as attribution; their email and phone do not.
+
+## Deploying
+
+Vercel, from this repo. `vercel.json` sets the build; `vite.config.ts` sets `base: "./"` so the
+bundle resolves from any path.
+
+**Embedding.** `vercel.json` sends
+`Content-Security-Policy: frame-ancestors 'self' https://oyarzun.com https://www.oyarzun.com`, which
+permits that one site to frame the app and refuses everyone else. Note there is deliberately **no
+`X-Frame-Options` header**: it takes no allowlist, so `SAMEORIGIN` would block the cross-origin
+iframe and `DENY` would block every embed. `frame-ancestors` is the only header able to express
+"this site, nobody else", and browsers ignore `X-Frame-Options` when it is present.
+
+To embed, give the iframe a real height — the app fills its frame:
+
+```html
+<iframe
+  src="https://<project>.vercel.app/"
+  title="Dimple Dell Residence — interactive 3D"
+  loading="lazy"
+  style="width: 100%; height: 80vh; border: 0"
+></iframe>
+```
+
+**Mobile.** Orbit works by touch (drag to rotate, pinch to zoom). The walkthrough does not, and is
+hidden rather than shown broken — see Accessibility.
 
 Neither the DWG set nor the PDF is in this repo. They live at:
 

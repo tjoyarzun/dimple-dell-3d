@@ -224,9 +224,22 @@ export const StairConnection = z.object({
 export const HouseModel = z
   .object({
     units: z.literal("feet"),
+    /**
+     * Deliberately just a name.
+     *
+     * The street address and permit number used to live here, on the reasoning
+     * that the repo was private. That premise ended when the app was published
+     * to Vercel and embedded on a public site: anything in the model ships in
+     * the JS bundle, readable whether or not it is rendered.
+     *
+     * The floor plan itself is public by choice — it is the whole point of the
+     * app. Publishing it *tied to a street address* is the part worth avoiding,
+     * and the app never needed the address to work.
+     */
     project: z.object({
       name: z.string(),
-      address: z.string(),
+      /** Optional and omitted from the published model. See above. */
+      address: z.string().optional(),
       permit: z.string().optional(),
     }),
     levels: z.array(Level).min(1),

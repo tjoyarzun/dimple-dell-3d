@@ -3,7 +3,12 @@ import { loadModel } from "./model/loadModel";
 import type { HouseModel } from "./model/schema";
 import { Scene } from "./scene/Scene";
 import { RoomList } from "./ui/RoomList";
-import { usePrefersReducedMotion, useWebGL2Support, useDebugFlag } from "./ui/hooks";
+import {
+  usePrefersReducedMotion,
+  useWebGL2Support,
+  useDebugFlag,
+  useWalkSupported,
+} from "./ui/hooks";
 import { CAMERA_PRESETS } from "./scene/cameraPresets";
 
 /**
@@ -40,6 +45,7 @@ function Viewer({ model }: { model: HouseModel }) {
   const reducedMotion = usePrefersReducedMotion();
   const webgl2 = useWebGL2Support();
   const debug = useDebugFlag();
+  const walkSupported = useWalkSupported();
 
   const allLevels = useMemo(() => model.levels.map((l) => l.id), [model]);
   const [visibleLevels, setVisibleLevels] = useState<string[]>(allLevels);
@@ -80,7 +86,7 @@ function Viewer({ model }: { model: HouseModel }) {
   }
 
   return (
-    <div className="relative h-screen w-screen overflow-hidden bg-neutral-200">
+    <div className="relative h-dvh w-full overflow-hidden bg-neutral-200">
       {webgl2 === true && (
         <Scene
           model={model}
@@ -104,11 +110,11 @@ function Viewer({ model }: { model: HouseModel }) {
         <h1 className="text-lg font-semibold tracking-tight text-neutral-900 drop-shadow-sm">
           {model.project.name}
         </h1>
-        <p className="text-xs text-neutral-700 drop-shadow-sm">{model.project.address}</p>
+        <p className="text-xs text-neutral-700 drop-shadow-sm">Sandy, Utah</p>
       </header>
 
       {/* Controls */}
-      <div className="absolute bottom-0 left-0 right-0 flex flex-wrap items-center gap-5 bg-white/85 px-5 py-3 text-sm backdrop-blur">
+      <div className="absolute inset-x-0 bottom-0 flex max-h-[45dvh] flex-wrap items-center gap-x-5 gap-y-2 overflow-y-auto bg-white/85 px-4 py-2 text-sm backdrop-blur sm:px-5 sm:py-3">
         <fieldset className="flex items-center gap-2">
           <legend className="sr-only">Visible levels</legend>
           <span className="text-xs font-medium uppercase tracking-wide text-neutral-500">
@@ -183,28 +189,44 @@ function Viewer({ model }: { model: HouseModel }) {
           Roof
         </button>
 
-        <fieldset className="flex items-center gap-1">
-          <legend className="sr-only">Walk through a level</legend>
-          <span className="text-xs font-medium uppercase tracking-wide text-neutral-500">Walk</span>
-          {model.levels.map((l) => (
-            <button
-              key={l.id}
-              type="button"
-              onClick={() => {
-                const next = walkLevel === l.id ? null : l.id;
-                setWalkLevel(next);
-                // Inside the house the roof only blocks the light.
-                if (next !== null) setShowRoof(false);
-              }}
-              aria-pressed={walkLevel === l.id}
-              className={`rounded px-2 py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 ${
-                walkLevel === l.id ? "bg-emerald-700 text-white" : "bg-neutral-200 text-neutral-700"
-              }`}
-            >
-              {l.id}
-            </button>
-          ))}
-        </fieldset>
+        {walkSupported ? (
+          <fieldset className="flex items-center gap-1">
+            <legend className="sr-only">Walk through a level</legend>
+            <span className="text-xs font-medium uppercase tracking-wide text-neutral-500">
+              Walk
+            </span>
+            {model.levels.map((l) => (
+              <button
+                key={l.id}
+                type="button"
+                onClick={() => {
+                  const next = walkLevel === l.id ? null : l.id;
+                  setWalkLevel(next);
+                  // Inside the house the roof only blocks the light.
+                  if (next !== null) setShowRoof(false);
+                }}
+                aria-pressed={walkLevel === l.id}
+                className={`rounded px-2 py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 ${
+                  walkLevel === l.id
+                    ? "bg-emerald-700 text-white"
+                    : "bg-neutral-200 text-neutral-700"
+                }`}
+              >
+                {l.id}
+              </button>
+            ))}
+          </fieldset>
+        ) : (
+          /*
+           * Say what is missing and why, rather than showing a button that does
+           * nothing. Orbit still works here by touch, so this is a partial
+           * experience, not a dead end.
+           */
+          <p className="text-xs text-neutral-600">
+            <span className="font-medium text-neutral-800">Walkthrough needs a mouse.</span> Drag to
+            orbit, pinch to zoom — open on a desktop to walk inside.
+          </p>
+        )}
 
         <button
           type="button"

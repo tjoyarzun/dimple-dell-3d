@@ -48,3 +48,54 @@ export function useWebGL2Support(): boolean | null {
 export function useDebugFlag(): boolean {
   return typeof window !== "undefined" && new URLSearchParams(window.location.search).has("debug");
 }
+
+/**
+ * Can this device drive the first-person walkthrough?
+ *
+ * The gate is Pointer Lock, not screen width. Walk mode is mouse-look: it
+ * captures the cursor and turns raw mouse deltas into camera rotation. A touch
+ * screen has no cursor to capture, so the mode does not degrade on a phone — it
+ * simply does nothing, leaving a canvas that looks broken.
+ *
+ * Two conditions, both required:
+ *   - `requestPointerLock` exists. iOS Safari has no Pointer Lock at all.
+ *   - The primary input is fine (a mouse or trackpad). Android Chrome DOES
+ *     expose `requestPointerLock`, so the API check alone would offer walk mode
+ *     on a phone that cannot use it.
+ *
+ * Orbit mode needs neither and is left enabled everywhere: OrbitControls
+ * handles touch natively (one finger rotates, two pinch and pan).
+ */
+export function useWalkSupported(): boolean {
+  const [supported, setSupported] = useState(true);
+
+  useEffect(() => {
+    const hasPointerLock = typeof document.body.requestPointerLock === "function";
+    const finePointer =
+      typeof window.matchMedia === "function"
+        ? window.matchMedia("(pointer: fine)").matches
+        : true;
+    setSupported(hasPointerLock && finePointer);
+  }, []);
+
+  return supported;
+}
+
+/**
+ * Is the app running inside an iframe?
+ *
+ * Only used to soften the layout for the embed on oyarzun.com, where the frame
+ * is smaller than a full window. Reading `window.top` cross-origin throws, and
+ * that throw is itself the answer.
+ */
+export function useEmbedded(): boolean {
+  const [embedded, setEmbedded] = useState(false);
+  useEffect(() => {
+    try {
+      setEmbedded(window.self !== window.top);
+    } catch {
+      setEmbedded(true);
+    }
+  }, []);
+  return embedded;
+}

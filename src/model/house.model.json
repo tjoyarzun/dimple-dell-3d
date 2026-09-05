@@ -1,9 +1,7 @@
 {
   "units": "feet",
   "project": {
-    "name": "Dimple Dell Residence",
-    "address": "2113 Dimple Dell Rd, Sandy, UT 84092",
-    "permit": "RES08252025-037452"
+    "name": "Dimple Dell Residence"
   },
   "levels": [
     {

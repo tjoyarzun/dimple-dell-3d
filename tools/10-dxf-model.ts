@@ -656,10 +656,10 @@ for (const [level, planFile, rcpFile] of [
 
 const model = {
   units: "feet",
+  // Name only. The address and permit number are deliberately NOT emitted --
+  // the model ships inside a public JS bundle. See schema.ts.
   project: {
     name: "Dimple Dell Residence",
-    address: "2113 Dimple Dell Rd, Sandy, UT 84092",
-    permit: "RES08252025-037452",
   },
   levels: [
     {
