@@ -157,12 +157,18 @@ export const Room = z.object({
  * Roof, as axis-aligned rectangles in PLAN coordinates plus the height of its
  * top surface above the level's floor.
  *
- * Pitch is NOT modelled. A103 carries no slope callouts, and it cites the code's
- * "low slope roof provisions ... from 2 units vertical in 12" — so these are
- * shallow sheds, and a flat plane at the right height is a close approximation
- * rather than a crude one. What it does not capture is the stepping between
- * roof areas that gives the house its character; that needs eave and ridge
- * heights read off elevations A201/A202.
+ * Pitch is NOT modelled, but the roof does STEP: this is an array, one entry per
+ * height. A103 carries six "1" / 1'-0"" slope arrows, so the planes are 1:12 —
+ * shallow enough (A301: "STANDING SEAM METAL ROOFING APPROVED FOR LOW-SLOPE ROOF
+ * CONDITIONS") that a flat plane at the right height is a close approximation.
+ *
+ * The stepping here is a LOWER BOUND. A step appears only where a wall had to
+ * grow past the flat ceiling to contain its own window, which is derivable; the
+ * rest is not. A201/A202 put the roof between 8'-0" and 23'-8 7/8", but assigning
+ * those heights back to plan positions needs the elevation views registered onto
+ * the plan, and every window on an elevation lies in the one wall being viewed —
+ * so the mark tags are collinear and cannot fix the view's bearing. See
+ * agent-docs/extraction.md.
  */
 export const Roof = z.object({
   level: z.string(),

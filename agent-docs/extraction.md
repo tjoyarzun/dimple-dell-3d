@@ -251,6 +251,82 @@ What worked, what didn't, and the numbers needed to redo it. Written during the 
 Source: `~/Downloads/37542 combined plans-Reviewed-Approved (1).pdf` — 37 pages, Sandy City permit
 `RES08252025-037452`, approved 12-29-2025. Not in this repo (README > Privacy).
 
+## Ceiling heights: register the RCP, not the elevations
+
+Sheets A401/A402 are reflected ceiling plans. Being plan views of the same
+building, they need no projection maths — once the view is registered, a callout
+at (x, y) is the ceiling height at that point.
+
+**Registration is one number.** Revit lays the RCP out on the sheet offset from
+the model origin, but it offsets **X only**: `a102` and `a402` wall extents share
+their Y bound to 13 decimal places (`320.0068545282499`). Vote on the X delta
+over wall segments agreeing in length, bearing and Y:
+
+| Pair | dx (ft) | Matches | Spread |
+|---|---|---|---|
+| a101 → a401 | 603.482 | 42 | 0.107 ft |
+| a102 → a402 | **611.109** | 44 | 0.161 ft |
+
+Every callout then lands inside a room, the worst 8.9 ft from its room tag:
+
+- **A402 (L2): six `11'-0"` callouts, one `9'-0"`** (storage). So the main level's
+  flat ceiling is **11 ft — the model had been standing every L2 wall at 9 ft.**
+- **A401 (L1): none.** Not a gap. The sheet note reads "...WHERE CEILING HEIGHT IS
+  NOTED", so untagged rooms take the level default.
+
+Both sheets carry the note **"VAULTED CEILING TO MATCH ROOF SLOPE ABOVE - SEE
+SECTIONS"**, but it sits in the general-notes block with no leader, so it says
+vaulted spaces exist without saying which.
+
+## Why the elevations do NOT register (the collinearity trap)
+
+A201/A202 look like the better source for roof heights, and two facts make them
+tempting:
+
+1. **`A-FLOR-LEVL` label Y positions are true elevations** — the datum lines read
+   `-11`, `0`, `23.738`, exactly the model's own datum. No Y calibration needed,
+   on elevations *and* sections.
+2. **`A-GLAZ-IDEN` / `A-DOOR-IDEN` carry mark tags on the opening centre.** Mark J
+   tags at y=8.18 and spans 3→13 (centre 8.0); `D217A` tags at 4.17 and spans
+   0→8 (centre 4.0).
+
+Fitting bearing + offset through those anchors gives **0.027 ft RMS**. It is
+worthless. **An elevation shows one face, so its windows are collinear in plan** —
+the perpendicular spread of a202 view 1's three anchors is **0.00 ft**. Any
+bearing fits. Checking anchor *spacing* against plan spacing confirms the fit is
+loose anyway: differences of 0.25–0.92 ft where they should be zero.
+
+**Test any registration for degeneracy before believing its residual.**
+
+What the elevations do give, reliably:
+
+- Roof spans **8.00 → 23.74 ft** above the L2 datum.
+- The a201 profile gradient over viewX 94→110 is 1.33 ft / 16 ft = **1:12.03**,
+  independently matching A103's six `1" / 1'-0"` slope arrows.
+- A301 shows roof planes as horizontal cuts at 12.4, 13.5, 15.8, 16.6, 17.3,
+  18.1, 18.7, 20.5 and 23.0 ft — a **stepped low-slope** roof, not gables.
+
+## Stepping the roof from the openings
+
+With plan↔elevation registration unsolved, the roof steps only where the drawing
+*forces* it. Window mark **J** is 2'-6" × 10'-0" on a 3'-0" sill — head at
+**13'-0"**, two feet above A402's 11'-0" ceiling. The DWG block name
+(`Fixed - 30_ x 120_`) and the hand-transcribed A501 row agree exactly, so the
+window is right and a uniform ceiling is wrong. That is proof of a vault needing
+no interpretation.
+
+So: a wall is raised to `sill + height + header` where an opening exceeds the flat
+ceiling, and the roof over the room that wall encloses steps up to match. The room
+comes from probing 2 ft off the wall's midpoint along each normal and asking which
+flood-filled region that lands in.
+
+Result: **89 roof rects at +11.99 ft, 37 at +14.99 ft.** The elevations say the
+real vault reaches ~19–20 ft there, so **this is a lower bound, deliberately**.
+
+⚠️ Roof rects are 0.5–0.8 ft × 40.8 ft strips from the greedy mesher, so a
+rect-centre proximity test is meaningless — a strip's centre can be 20 ft from a
+wall it sits on. Test against the room footprint, not the strip.
+
 ## Dead end: text extraction
 
 `pdftotext` recovers **almost no dimension strings** from the plan sheets. The CAD text is flattened

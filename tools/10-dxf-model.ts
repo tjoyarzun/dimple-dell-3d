@@ -16,9 +16,16 @@ import { fileURLToPath } from "node:url";
 import { readDxf, segmentsOnLayers, clipToExtent, extentOf, toFeet, type Seg } from "./lib/dxf.ts";
 import { detectFrames, detectWalls, joinCorners, dangling, type Wall } from "./lib/dxf-walls.ts";
 import { buildSlab, buildDifference, buildRooms, type SlabRect } from "./lib/slab.ts";
-import { readPlacements, attachOpenings, openingSeals, typeId, type Placement } from "./lib/openings.ts";
+import {
+  readPlacements,
+  attachOpenings,
+  openingSeals,
+  typeId,
+  type Placement,
+} from "./lib/openings.ts";
 import { extractRailings, extractStairs, resolveRun, type DirectionLabel } from "./lib/features.ts";
 import { DOORS, WINDOWS, ROOMS, parseFeetInches } from "./data/a501-schedules.ts";
+import { registerRcp, ceilingCallouts, assignCeilings } from "./lib/rcp.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, "out");
@@ -49,8 +56,9 @@ const ROOF_LAYERS = new Set(["A-ROOF-OTLN", "A-ROOF"]);
  * + 11 7/8"   TJI/210 rafter depth, from the structural general notes
  * = 11.99 ft
  *
- * Note this is NOT A201's "T.O. ROOF 23'-8 7/8"", which is the top of the tall
- * clerestory-and-chimney mass, not the typical roof plane.
+ * This is the TYPICAL plane only. A201's "T.O. ROOF 23'-8 7/8"" is the top of
+ * the tall vaulted mass; the step up to it is applied below, per wall, from the
+ * openings that prove a flat ceiling cannot be right.
  */
 const ROOF_TOP_FT = 11 + 11.875 / 12;
 const ROOF_THICKNESS_FT = 11.875 / 12;
@@ -154,8 +162,7 @@ for (const { level, slabSegs, ents, clip, ext } of loaded) {
       direction: r.direction,
       riseFt: Number(r.riseFt.toFixed(4)),
       treads: r.treads.map(
-        (t) =>
-          t.map((v) => Number(v.toFixed(3))) as [number, number, number, number],
+        (t) => t.map((v) => Number(v.toFixed(3))) as [number, number, number, number],
       ),
     });
   });
@@ -175,7 +182,9 @@ for (const { level, slabSegs, ents, clip, ext } of loaded) {
         thicknessFt: Number(ROOF_THICKNESS_FT.toFixed(4)),
         rects: roof.rects,
       });
-      console.log(`   roof: ${roof.areaSF.toFixed(0)} SF in ${roof.rects.length} rects at +${ROOF_TOP_FT.toFixed(2)} ft`);
+      console.log(
+        `   roof: ${roof.areaSF.toFixed(0)} SF in ${roof.rects.length} rects at +${ROOF_TOP_FT.toFixed(2)} ft`,
+      );
     }
   }
 
@@ -229,9 +238,65 @@ function sillFor(p: Placement): { sill: number | null; mark: string | null } {
   return { sill: row ? row.sill : null, mark: row?.mark ?? null };
 }
 
-const openings: Record<string, unknown> = {};
+interface OpeningSpec {
+  kind: string;
+  width: number;
+  height: number;
+  sill: number | null;
+  type: string;
+  exterior: boolean;
+  a501Mark: string | null;
+}
+const openings: Record<string, OpeningSpec> = {};
 const noSill = new Set<string>();
 const noA501 = new Set<string>();
+
+/**
+ * Flat ceiling height per level, from the reflected ceiling plans.
+ *
+ * L2 is 11'-0" — six callouts on A402 agree, and none dissents. L1 is untagged
+ * on A401 and takes 11'-0" floor-to-floor less a ~2'-0" floor assembly.
+ */
+const LEVEL_CEILING_FT: Record<string, number> = { L1: 9.0, L2: 11.0 };
+
+/**
+ * Framing above an opening head: a doubled 2x10 header plus its plate.
+ * Structural general notes; used only as the clearance a wall must add above
+ * its tallest opening.
+ */
+const HEADER_FT = 1.0;
+
+/**
+ * How tall this wall has to be.
+ *
+ * Normally the level's ceiling. But a wall must physically contain the openings
+ * cut into it, and on this house one does not: window mark J is 2'-6" x 10'-0"
+ * on a 3'-0" sill, so its head is at 13'-0" — two feet above the 11'-0" ceiling
+ * A402 states for the flat-ceilinged rooms. Both sources for J agree exactly
+ * (the DWG block name "Fixed - 30_ x 120_" and the hand-transcribed A501 row),
+ * so the window is right and a uniform ceiling is wrong.
+ *
+ * That is the proof that the space is vaulted, and it needs no guesswork: the
+ * sheet note "VAULTED CEILING TO MATCH ROOF SLOPE ABOVE" says such spaces
+ * exist, and an opening taller than the flat ceiling identifies WHICH ones
+ * without having to interpret a leader or a room tag.
+ *
+ * The height returned is the MINIMUM the drawing forces, not the true vault.
+ * A201 shows the roof over that bay near 19-20 ft; assigning those heights back
+ * to plan regions is not solved (see agent-docs/extraction.md), so this stops
+ * at what is derivable and leaves the rest visibly conservative.
+ */
+function wallHeightFor(level: string, refs: { ref: string; offset: number }[]): number | null {
+  const flat = LEVEL_CEILING_FT[level];
+  if (flat === undefined) return null;
+  let needed = 0;
+  for (const r of refs) {
+    const o = openings[r.ref];
+    if (!o || o.sill === null) continue;
+    needed = Math.max(needed, o.sill + o.height + HEADER_FT);
+  }
+  return needed > flat ? Number(needed.toFixed(4)) : null;
+}
 
 const walls = loaded.flatMap(({ segs, level, ents }) => {
   const detected = detectWalls(segs, frames);
@@ -255,7 +320,10 @@ const walls = loaded.flatMap(({ segs, level, ents }) => {
       // an offset against the unrounded length and rounding afterwards leaves
       // the opening a few thousandths past the wall end, which the schema's
       // overrun check then rejects -- correctly.
-      const start: [number, number] = [Number(w.start[0].toFixed(4)), Number(w.start[1].toFixed(4))];
+      const start: [number, number] = [
+        Number(w.start[0].toFixed(4)),
+        Number(w.start[1].toFixed(4)),
+      ];
       const end: [number, number] = [Number(w.end[0].toFixed(4)), Number(w.end[1].toFixed(4))];
       const lengthFt = Math.hypot(end[0] - start[0], end[1] - start[1]);
 
@@ -292,7 +360,7 @@ const walls = loaded.flatMap(({ segs, level, ents }) => {
         end,
         thickness: Number(w.thicknessFt.toFixed(4)),
         kind: classify(w),
-        height: null,
+        height: wallHeightFor(level, refs),
         openings: refs,
       };
     });
@@ -448,6 +516,144 @@ for (const { level, ents, slabSegs } of loaded) {
   );
 }
 
+/**
+ * Step the roof to follow the walls beneath it.
+ *
+ * The roof was built as one flat plane, which is wrong in a way the model can
+ * now detect: where a wall had to grow to contain its own windows, a roof at
+ * the typical height would cut through them. So each roof rectangle takes the
+ * tallest wall it sits on, and rectangles are regrouped into one plane per
+ * distinct height.
+ *
+ * This is a LOWER BOUND on the real roof, not a reconstruction of it. A201
+ * shows the roof reaching 23'-8 7/8" and stepping in six 1:12 planes; only the
+ * steps forced by an opening are reproduced here. The rest needs the elevation
+ * views registered onto the plan, which is unsolved — see extraction.md.
+ */
+if (roofPlanes.length > 0) {
+  const plane = roofPlanes[0]!;
+  const byFrame = new Map(frames.map((f) => [f.id, f]));
+
+  /** Tall walls, in PLAN coordinates. */
+  const tall: { a: [number, number]; b: [number, number]; top: number }[] = [];
+  for (const w of walls) {
+    if (w.level !== plane.level || w.height === null) continue;
+    const f = byFrame.get(w.frame);
+    if (!f) continue;
+    const rad = (f.rotationDeg * Math.PI) / 180;
+    const toPlan = (p: readonly [number, number]): [number, number] => [
+      p[0] * Math.cos(rad) - p[1] * Math.sin(rad),
+      p[0] * Math.sin(rad) + p[1] * Math.cos(rad),
+    ];
+    tall.push({ a: toPlan(w.start), b: toPlan(w.end), top: w.height + ROOF_THICKNESS_FT });
+  }
+
+  /** Distance from a point to an axis-aligned rectangle, feet. 0 when inside. */
+  const distToRect = (p: [number, number], r: SlabRect): number => {
+    const dx = Math.max(r[0] - p[0], 0, p[0] - (r[0] + r[2]));
+    const dy = Math.max(r[1] - p[1], 0, p[1] - (r[1] + r[3]));
+    return Math.hypot(dx, dy);
+  };
+
+  /**
+   * The room a tall wall encloses, found by probing inward.
+   *
+   * A wall bounds a space on one side; stepping a couple of feet off its
+   * midpoint along each normal and asking which flood-filled region that lands
+   * in identifies the room without needing the wall-to-room adjacency that the
+   * extraction never builds.
+   */
+  const vaultRegions = new Set<number>();
+  for (const s of tall) {
+    const mid: [number, number] = [(s.a[0] + s.b[0]) / 2, (s.a[1] + s.b[1]) / 2];
+    const dx = s.b[0] - s.a[0];
+    const dy = s.b[1] - s.a[1];
+    const L = Math.hypot(dx, dy) || 1;
+    for (const sign of [1, -1]) {
+      const probe: [number, number] = [mid[0] + (sign * -dy * 2) / L, mid[1] + (sign * dx * 2) / L];
+      let best: { idx: number; d: number } | undefined;
+      roomRegions.forEach((rects, idx) => {
+        for (const r of rects) {
+          const d = distToRect(probe, r);
+          if (best === undefined || d < best.d) best = { idx, d };
+        }
+      });
+      if (best && best.d < 1) vaultRegions.add(best.idx);
+    }
+  }
+
+  const vaultTop = Math.max(...tall.map((s) => s.top));
+  if (vaultRegions.size > 0) {
+    /** Eave overhang beyond the wall line, from A103's 1'-7" and 2'-1" dims. */
+    const EAVE_FT = 2.5;
+    const footprint = [...vaultRegions].flatMap((i) => roomRegions[i] ?? []);
+    const overlaps = (r: SlabRect): boolean =>
+      footprint.some(
+        (v) =>
+          r[0] < v[0] + v[2] + EAVE_FT &&
+          r[0] + r[2] > v[0] - EAVE_FT &&
+          r[1] < v[1] + v[3] + EAVE_FT &&
+          r[1] + r[3] > v[1] - EAVE_FT,
+      );
+
+    const raised = plane.rects.filter(overlaps);
+    const rest = plane.rects.filter((r) => !overlaps(r));
+    roofPlanes.length = 0;
+    if (rest.length > 0) roofPlanes.push({ ...plane, rects: rest });
+    if (raised.length > 0) {
+      roofPlanes.push({ ...plane, topFt: Number(vaultTop.toFixed(4)), rects: raised });
+    }
+    console.log(
+      `   roof stepped over ${vaultRegions.size} vaulted region(s) by ${tall.length} tall wall(s): ` +
+        roofPlanes.map((p) => `+${p.topFt.toFixed(2)}ft x${p.rects.length}`).join(", "),
+    );
+  } else if (tall.length > 0) {
+    console.log(`   ! ${tall.length} tall wall(s) but no room region to step the roof over`);
+  }
+}
+
+/**
+ * Ceiling heights, from the reflected ceiling plans.
+ *
+ * A402 states 11'-0" over the main level's flat-ceilinged rooms and 9'-0" over
+ * the storage bay. A401 states nothing at all, which is not a gap: the sheet
+ * note reads "...WHERE CEILING HEIGHT IS NOTED", so an untagged room takes the
+ * level default.
+ *
+ * A room left untagged on the TOP level is a different matter — it is a
+ * candidate for the sheet's other note, "VAULTED CEILING TO MATCH ROOF SLOPE
+ * ABOVE - SEE SECTIONS". This does not try to guess which; see the wall-height
+ * derivation below, which settles the question per wall from hard evidence
+ * instead.
+ */
+const ceilingOf: Record<string, number> = {};
+for (const [level, planFile, rcpFile] of [
+  ["L1", "a101", "a401"],
+  ["L2", "a102", "a402"],
+] as const) {
+  const rcpPath = join(OUT, `${rcpFile}.dxf`);
+  if (!existsSync(rcpPath)) {
+    console.log(`   ${level} ceilings: ${rcpFile}.dxf not converted — skipping`);
+    continue;
+  }
+  const reg = registerRcp(join(OUT, `${planFile}.dxf`), rcpPath);
+  if (!reg) {
+    console.log(`   ${level} ceilings: could not register ${rcpFile} onto ${planFile}`);
+    continue;
+  }
+  const labels = ROOMS.filter(
+    (r) => (r.num.startsWith("1") ? "L1" : "L2") === level && roomLabels[r.num],
+  ).map((r) => ({ num: r.num, at: roomLabels[r.num]! }));
+  const found = assignCeilings(ceilingCallouts(readDxf(rcpPath), reg.dx), labels);
+  for (const [num, h] of found) ceilingOf[num] = h;
+  console.log(
+    `   ${level} ceilings: ${rcpFile} registered dx=${reg.dx.toFixed(3)} ft ` +
+      `(${reg.matches} matches, spread ${reg.spreadFt.toFixed(3)} ft); ` +
+      `${found.size} rooms tagged` +
+      (found.size ? ` [${[...found].map(([n, h]) => `${n}:${h.toFixed(2)}`).join(" ")}]` : ""),
+  );
+}
+
 const model = {
   units: "feet",
   project: {
@@ -460,7 +666,7 @@ const model = {
       id: "L1",
       name: "First Level",
       elevation: -11.0, // A301 level datum
-      defaultCeilingHeight: 9.0, // 11'-0" floor-to-floor less a ~2'-0" truss assembly
+      defaultCeilingHeight: LEVEL_CEILING_FT.L1!, // A401 tags none; floor-to-floor less the floor assembly
       conditionedSF: 1755, // stated on A101
       slab: slabs.L1 ?? [],
       deck: decks.L1 ?? [],
@@ -469,7 +675,7 @@ const model = {
       id: "L2",
       name: "Second Level",
       elevation: 0.0, // the architect's datum
-      defaultCeilingHeight: 9.0, // varies 8'-11" (A301) to 11'-0" (A402); per-room overrides
+      defaultCeilingHeight: LEVEL_CEILING_FT.L2!, // six 11'-0" callouts on A402 agree
       conditionedSF: 1245, // stated on A102
       slab: slabs.L2 ?? [],
       deck: decks.L2 ?? [],
@@ -492,7 +698,7 @@ const model = {
     labelAt: roomLabels[r.num] ?? null,
     regionIndex: regionOf[r.num] ?? null,
     floorFinish: r.floorFinish,
-    ceilingHeight: null,
+    ceilingHeight: ceilingOf[r.num] ?? null,
   })),
   roof: roofPlanes,
   railings,
@@ -513,6 +719,8 @@ console.log(`\nWrote src/model/house.model.json`);
 console.log(
   `  walls:    ${walls.length}  (L1 ${walls.filter((w) => w.level === "L1").length}, L2 ${walls.filter((w) => w.level === "L2").length})`,
 );
-console.log(`  openings: ${Object.keys(openings).length} types, ${walls.reduce((n, w) => n + w.openings.length, 0)} placed`);
+console.log(
+  `  openings: ${Object.keys(openings).length} types, ${walls.reduce((n, w) => n + w.openings.length, 0)} placed`,
+);
 console.log(`  rooms:    ${ROOMS.length} (polygons still to be authored)`);
 console.log(`  railings: ${railings.length}   stairs: ${stairs.length} runs`);

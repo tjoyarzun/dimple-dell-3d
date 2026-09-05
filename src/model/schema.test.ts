@@ -162,3 +162,56 @@ describe("room regions", () => {
     }
   });
 });
+
+/**
+ * Heights, from the reflected ceiling plans and the opening schedule.
+ *
+ * These guard a bug that shipped: every L2 wall stood at 9 ft while A402 tags
+ * 11'-0", and window mark J (2'-6" x 10'-0" on a 3'-0" sill, head at 13'-0")
+ * was drawn poking out through the roof.
+ */
+describe("ceiling and wall heights", () => {
+  it("every opening fits inside the wall it is cut into", () => {
+    const model = loadModel();
+    const offenders: string[] = [];
+    for (const wall of model.walls) {
+      const level = model.levels.find((l) => l.id === wall.level);
+      const height = wall.height ?? level?.defaultCeilingHeight;
+      if (height == null) continue;
+      for (const o of wall.openings) {
+        const spec = model.openings[o.ref];
+        if (!spec || spec.sill === null) continue;
+        const head = spec.sill + spec.height;
+        if (head > height + 1e-9) {
+          offenders.push(`${wall.id}/${o.ref}: head ${head.toFixed(2)} > wall ${height}`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it("takes L2's ceiling from A402 rather than assuming L1's", () => {
+    const model = loadModel();
+    const l2 = model.levels.find((l) => l.id === "L2");
+    // Six 11'-0" callouts on A402 agree; nothing on the sheet dissents.
+    expect(l2?.defaultCeilingHeight).toBe(11);
+  });
+
+  it("carries the per-room ceiling heights the RCP states", () => {
+    const model = loadModel();
+    const tagged = model.rooms.filter((r) => r.ceilingHeight !== null);
+    expect(tagged.length).toBeGreaterThan(0);
+    // A402's only sub-11 ft tag is the storage bay at 9'-0".
+    for (const r of tagged) expect([9, 11]).toContain(r.ceilingHeight);
+  });
+
+  it("steps the roof wherever a wall had to grow past the flat ceiling", () => {
+    const model = loadModel();
+    const tall = model.walls.filter((w) => w.height !== null);
+    if (tall.length === 0) return;
+    const tops = new Set(model.roof.map((r) => r.topFt));
+    expect(tops.size).toBeGreaterThan(1);
+    // The raised plane clears the tallest wall that forced it.
+    expect(Math.max(...tops)).toBeGreaterThanOrEqual(Math.max(...tall.map((w) => w.height!)));
+  });
+});
