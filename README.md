@@ -88,7 +88,7 @@ The pages of the permit set that matter, by PDF page number:
 | A201–A202 Elevations | 12–13 | Heights — `T.O. ROOF 23'-8 7/8"` |
 | A301–A303 Sections | 14–16 | Floor-to-floor and plate heights |
 | A401–A402 Ceiling Plans | 18–19 | Ceiling heights and soffits |
-| **A501 Schedules** | **20** | **40 rooms, 44 doors, 24 window types — the model's source of truth** |
+| **A501 Schedules** | **20** | **40 rooms, 42 doors, 24 window types — the model's source of truth** |
 | A601–A602 Interior Elevations | 21–22 | Reference only (interior is modeled empty) |
 | A901 Interior 3D | 23 | Material reference |
 | A902 Exterior 3D | 24 | Material + massing reference; source of the camera presets |

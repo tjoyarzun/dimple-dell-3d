@@ -1,0 +1,3982 @@
+{
+  "units": "feet",
+  "project": {
+    "name": "Dimple Dell Residence",
+    "address": "2113 Dimple Dell Rd, Sandy, UT 84092",
+    "permit": "RES08252025-037452"
+  },
+  "levels": [
+    {
+      "id": "L1",
+      "name": "First Level",
+      "elevation": -11,
+      "defaultCeilingHeight": 9,
+      "conditionedSF": 1755
+    },
+    {
+      "id": "L2",
+      "name": "Second Level",
+      "elevation": 0,
+      "defaultCeilingHeight": 9,
+      "conditionedSF": 1245
+    }
+  ],
+  "frames": [
+    {
+      "id": "main",
+      "origin": [
+        0,
+        0
+      ],
+      "rotationDeg": 20.29862622946726
+    },
+    {
+      "id": "wing",
+      "origin": [
+        0,
+        0
+      ],
+      "rotationDeg": 10.00533477806899
+    }
+  ],
+  "openings": {
+    "D101A": {
+      "kind": "door",
+      "width": 3,
+      "height": 7,
+      "sill": 0,
+      "type": "SINGLE - SWINGING FULL-LITE",
+      "exterior": true
+    },
+    "D101B": {
+      "kind": "door",
+      "width": 2.6667,
+      "height": 7,
+      "sill": 0,
+      "type": "SINGLE - SWINGING FULL-LITE",
+      "exterior": true
+    },
+    "D102": {
+      "kind": "door",
+      "width": 4,
+      "height": 7,
+      "sill": 0,
+      "type": "BYPASS SLIDING CLOSET",
+      "exterior": false
+    },
+    "D103": {
+      "kind": "door",
+      "width": 2.8333,
+      "height": 7,
+      "sill": 0,
+      "type": "SINGLE - SWINGING",
+      "exterior": false
+    },
+    "D104": {
+      "kind": "door",
+      "width": 4,
+      "height": 7,
+      "sill": 0,
+      "type": "BYPASS SLIDING CLOSET",
+      "exterior": false
+    },
+    "D105": {
+      "kind": "door",
+      "width": 2.6667,
+      "height": 7,
+      "sill": 0,
+      "type": "SINGLE - SWINGING",
+      "exterior": false
+    },
+    "D106A": {
+      "kind": "door",
+      "width": 2.6667,
+      "height": 7,
+      "sill": 0,
+      "type": "SINGLE - SWINGING",
+      "exterior": false
+    },
+    "D106B": {
+      "kind": "door",
+      "width": 2,
+      "height": 7,
+      "sill": 0,
+      "type": "SINGLE - SWINGING - GLASS SHOWER",
+      "exterior": false
+    },
+    "D107": {
+      "kind": "door",
+      "width": 2.3333,
+      "height": 7,
+      "sill": 0,
+      "type": "SINGLE - SWINGING",
+      "exterior": false
+    },
+    "D108": {
+      "kind": "door",
+      "width": 5.6667,
+      "height": 7,
+      "sill": 0,
+      "type": "BYPASS SLIDING CLOSET",
+      "exterior": false
+    },
+    "D110": {
+      "kind": "door",
+      "width": 6,
+      "height": 8,
+      "sill": 0,
+      "type": "DOUBLE - SLIDING GLASS",
+      "exterior": true
+    },
+    "D111": {
+      "kind": "door",
+      "width": 2.6667,
+      "height": 7,
+      "sill": 0,
+      "type": "SINGLE - SWINGING",
+      "exterior": false
+    },
+    "D112": {
+      "kind": "door",
+      "width": 3.5,
+      "height": 7,
+      "sill": 0,
+      "type": "BYPASS SLIDING CLOSET",
+      "exterior": false
+    },
+    "D113": {
+      "kind": "door",
+      "width": 2.6667,
+      "height": 7,
+      "sill": 0,
+      "type": "SINGLE - SWINGING",
+      "exterior": false
+    },
+    "D114A": {
+      "kind": "door",
+      "width": 2.6667,
+      "height": 7,
+      "sill": 0,
+      "type": "SINGLE - SWINGING",
+      "exterior": false
+    },
+    "D114B": {
+      "kind": "door",
+      "width": 2,
+      "height": 7,
+      "sill": 0,
+      "type": "SINGLE - SWINGING - GLASS SHOWER",
+      "exterior": false
+    },
+    "D115": {
+      "kind": "door",
+      "width": 3,
+      "height": 7,
+      "sill": 0,
+      "type": "SINGLE - SWINGING FULL-LITE",
+      "exterior": true
+    },
+    "D117A": {
+      "kind": "door",
+      "width": 2.6667,
+      "height": 7,
+      "sill": 0,
+      "type": "SINGLE - SWINGING",
+      "exterior": false
+    },
+    "D117B": {
+      "kind": "door",
+      "width": 2,
+      "height": 7,
+      "sill": 0,
+      "type": "SINGLE - SWINGING - GLASS SHOWER",
+      "exterior": false
+    },
+    "D118": {
+      "kind": "door",
+      "width": 2.8333,
+      "height": 7,
+      "sill": 0,
+      "type": "SINGLE - SWINGING",
+      "exterior": false
+    },
+    "D119": {
+      "kind": "door",
+      "width": 5.6667,
+      "height": 7,
+      "sill": 0,
+      "type": "BYPASS SLIDING CLOSET",
+      "exterior": false
+    },
+    "D120": {
+      "kind": "door",
+      "width": 2,
+      "height": 7,
+      "sill": 0,
+      "type": "SINGLE - SWINGING",
+      "exterior": false
+    },
+    "D201": {
+      "kind": "door",
+      "width": 3.5,
+      "height": 8,
+      "sill": 0,
+      "type": "WOOD-CLAD, INSULATED W/ PARTIAL GLAZING",
+      "exterior": true
+    },
+    "D202": {
+      "kind": "door",
+      "width": 12,
+      "height": 8.3333,
+      "sill": 0,
+      "type": "BI-FOLD EXTERIOR OUTSWING 4-PANEL DOOR W/ SINGLE SWINGING PANEL",
+      "exterior": true
+    },
+    "D206": {
+      "kind": "door",
+      "width": 2.6667,
+      "height": 7,
+      "sill": 0,
+      "type": "SINGLE - SWINGING",
+      "exterior": false
+    },
+    "D207": {
+      "kind": "door",
+      "width": 5.6667,
+      "height": 7,
+      "sill": 0,
+      "type": "BYPASS SLIDING CLOSET",
+      "exterior": false
+    },
+    "D208A": {
+      "kind": "door",
+      "width": 2.6667,
+      "height": 7,
+      "sill": 0,
+      "type": "SINGLE - SWINGING",
+      "exterior": false
+    },
+    "D208B": {
+      "kind": "door",
+      "width": 2,
+      "height": 7,
+      "sill": 0,
+      "type": "SINGLE - SWINGING - GLASS SHOWER",
+      "exterior": false
+    },
+    "D210": {
+      "kind": "door",
+      "width": 2,
+      "height": 7,
+      "sill": 0,
+      "type": "SINGLE - SWINGING",
+      "exterior": false
+    },
+    "D211": {
+      "kind": "door",
+      "width": 5,
+      "height": 7,
+      "sill": 0,
+      "type": "BI-FOLD CLOSET",
+      "exterior": false
+    },
+    "D212A": {
+      "kind": "door",
+      "width": 2.6667,
+      "height": 7,
+      "sill": 0,
+      "type": "SINGLE - SWINGING",
+      "exterior": false
+    },
+    "D213A": {
+      "kind": "door",
+      "width": 2.6667,
+      "height": 7,
+      "sill": 0,
+      "type": "SINGLE - SWINGING",
+      "exterior": false
+    },
+    "D213B": {
+      "kind": "door",
+      "width": 2,
+      "height": 7,
+      "sill": 0,
+      "type": "SINGLE - SWINGING - GLASS SHOWER",
+      "exterior": false
+    },
+    "D214": {
+      "kind": "door",
+      "width": 2.5,
+      "height": 7,
+      "sill": 0,
+      "type": "SINGLE - SWINGING",
+      "exterior": false
+    },
+    "D215": {
+      "kind": "door",
+      "width": 2,
+      "height": 7,
+      "sill": 0,
+      "type": "SINGLE - SWINGING",
+      "exterior": false
+    },
+    "D216": {
+      "kind": "door",
+      "width": 2.6667,
+      "height": 7,
+      "sill": 0,
+      "type": "SINGLE - SWINGING FULL-LITE",
+      "exterior": true
+    },
+    "D217A": {
+      "kind": "door",
+      "width": 18,
+      "height": 8,
+      "sill": 0,
+      "type": "INSULATED METAL OVERHEAD",
+      "exterior": true
+    },
+    "D217B": {
+      "kind": "door",
+      "width": 3,
+      "height": 7,
+      "sill": 0,
+      "type": "WOOD-CLAD, INSULATED",
+      "exterior": false
+    },
+    "D218A": {
+      "kind": "door",
+      "width": 5,
+      "height": 7,
+      "sill": 0,
+      "type": "BYPASS SLIDING CLOSET",
+      "exterior": false
+    },
+    "D218B": {
+      "kind": "door",
+      "width": 5,
+      "height": 7,
+      "sill": 0,
+      "type": "BYPASS SLIDING CLOSET",
+      "exterior": false
+    },
+    "D219": {
+      "kind": "door",
+      "width": 4,
+      "height": 7,
+      "sill": 0,
+      "type": "BYPASS SLIDING CLOSET",
+      "exterior": false
+    },
+    "D220": {
+      "kind": "door",
+      "width": 2.6667,
+      "height": 7,
+      "sill": 0,
+      "type": "SINGLE - SWINGING",
+      "exterior": false
+    },
+    "A": {
+      "kind": "window",
+      "width": 3.5,
+      "height": 1.5,
+      "sill": null,
+      "type": "FIXED",
+      "exterior": true
+    },
+    "B": {
+      "kind": "window",
+      "width": 10.75,
+      "height": 5,
+      "sill": 15.8958,
+      "type": "FIXED",
+      "exterior": true
+    },
+    "D": {
+      "kind": "window",
+      "width": 1.5,
+      "height": 7,
+      "sill": 7.0625,
+      "type": "FIXED",
+      "exterior": true
+    },
+    "E": {
+      "kind": "window",
+      "width": 2,
+      "height": 5,
+      "sill": 3,
+      "type": "CASEMENT",
+      "exterior": true
+    },
+    "F": {
+      "kind": "window",
+      "width": 7,
+      "height": 7,
+      "sill": 3,
+      "type": "FIXED",
+      "exterior": true
+    },
+    "G": {
+      "kind": "window",
+      "width": 3,
+      "height": 2.5,
+      "sill": 0.1667,
+      "type": "AWNING",
+      "exterior": true
+    },
+    "H": {
+      "kind": "window",
+      "width": 3.3333,
+      "height": 2.5,
+      "sill": 0.1667,
+      "type": "AWNING",
+      "exterior": true
+    },
+    "I": {
+      "kind": "window",
+      "width": 7,
+      "height": 5,
+      "sill": 3,
+      "type": "FIXED",
+      "exterior": true
+    },
+    "J": {
+      "kind": "window",
+      "width": 2.5,
+      "height": 10,
+      "sill": 3,
+      "type": "FIXED",
+      "exterior": true
+    },
+    "K": {
+      "kind": "window",
+      "width": 2.5,
+      "height": 5,
+      "sill": 3,
+      "type": "CASEMENT",
+      "exterior": true
+    },
+    "L": {
+      "kind": "window",
+      "width": 3,
+      "height": 4.5,
+      "sill": 8.5833,
+      "type": "FIXED",
+      "exterior": true
+    },
+    "M": {
+      "kind": "window",
+      "width": 3,
+      "height": 5,
+      "sill": 3,
+      "type": "FIXED",
+      "exterior": true
+    },
+    "N": {
+      "kind": "window",
+      "width": 5.3333,
+      "height": 4.5,
+      "sill": 3.5833,
+      "type": "FIXED",
+      "exterior": true
+    },
+    "O": {
+      "kind": "window",
+      "width": 5.3333,
+      "height": 5,
+      "sill": 3,
+      "type": "FIXED",
+      "exterior": true
+    },
+    "P": {
+      "kind": "window",
+      "width": 5.3333,
+      "height": 2.5,
+      "sill": 0.1667,
+      "type": "FIXED",
+      "exterior": true
+    },
+    "Q": {
+      "kind": "window",
+      "width": 2.5,
+      "height": 7,
+      "sill": 3,
+      "type": "CASEMENT",
+      "exterior": true
+    },
+    "R": {
+      "kind": "window",
+      "width": 4.5,
+      "height": 7,
+      "sill": 3,
+      "type": "FIXED",
+      "exterior": true
+    },
+    "S": {
+      "kind": "window",
+      "width": 3.5,
+      "height": 6,
+      "sill": 3,
+      "type": "FIXED",
+      "exterior": true
+    },
+    "T": {
+      "kind": "window",
+      "width": 3.5,
+      "height": 5,
+      "sill": 3,
+      "type": "FIXED",
+      "exterior": true
+    },
+    "U": {
+      "kind": "window",
+      "width": 4,
+      "height": 6,
+      "sill": 3,
+      "type": "FIXED",
+      "exterior": true
+    },
+    "V": {
+      "kind": "window",
+      "width": 2,
+      "height": 6,
+      "sill": 3,
+      "type": "CASEMENT",
+      "exterior": true
+    },
+    "W": {
+      "kind": "window",
+      "width": 4,
+      "height": 1.75,
+      "sill": null,
+      "type": "FIXED",
+      "exterior": true
+    },
+    "ZA": {
+      "kind": "window",
+      "width": 7,
+      "height": 2,
+      "sill": 18.75,
+      "type": "METAL LOUVERED WINDOW SYSTEM",
+      "exterior": true
+    },
+    "ZB": {
+      "kind": "window",
+      "width": 2.8333,
+      "height": 1.5,
+      "sill": 7.1667,
+      "type": "METAL LOUVERED WINDOW SYSTEM",
+      "exterior": true
+    }
+  },
+  "walls": [
+    {
+      "id": "W-L1-001",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        85.03410046254561,
+        -0.7700212736017211
+      ],
+      "end": [
+        89.9468192269472,
+        -0.7700212736017211
+      ],
+      "thickness": 0.4175,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-002",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        106.11339882420059,
+        3.202178572399079
+      ],
+      "end": [
+        111.372839546644,
+        3.202178572399079
+      ],
+      "thickness": 0.5395,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-003",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        97.43826835932481,
+        3.2445031141871663
+      ],
+      "end": [
+        104.01298731130248,
+        3.2445031141871663
+      ],
+      "thickness": 0.4548,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-004",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        106.12125645931386,
+        7.014436491775324
+      ],
+      "end": [
+        109.92434112083423,
+        7.014436491775324
+      ],
+      "thickness": 0.3683,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-005",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        106.07742607477849,
+        7.699529672257118
+      ],
+      "end": [
+        109.92673837231605,
+        7.699529672257118
+      ],
+      "thickness": 0.3229,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-006",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        106.07631802363856,
+        8.684022212574394
+      ],
+      "end": [
+        109.92775544564395,
+        8.684022212574394
+      ],
+      "thickness": 0.3469,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-007",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        64.57556512070022,
+        8.75345097429014
+      ],
+      "end": [
+        68.61274090120715,
+        8.75345097429014
+      ],
+      "thickness": 0.4707,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-008",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        106.07487297881747,
+        9.694660675469578
+      ],
+      "end": [
+        109.92638048259685,
+        9.694660675469578
+      ],
+      "thickness": 0.3345,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-009",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        106.12185076768995,
+        10.688209238295563
+      ],
+      "end": [
+        109.92493543152312,
+        10.688209238295563
+      ],
+      "thickness": 0.3464,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-010",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        68.90532759202065,
+        11.379384742604152
+      ],
+      "end": [
+        74.98228987471657,
+        11.379384742604152
+      ],
+      "thickness": 0.3473,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-011",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        106.12294312933327,
+        11.706776295501474
+      ],
+      "end": [
+        109.92595250485101,
+        11.706776295501474
+      ],
+      "thickness": 0.3506,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-012",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        106.12375666921626,
+        12.700894113846386
+      ],
+      "end": [
+        111.33621149840538,
+        12.700894113846386
+      ],
+      "thickness": 0.3264,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-013",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        95.76241550720562,
+        14.29590848446724
+      ],
+      "end": [
+        102.67026495665556,
+        14.29590848446724
+      ],
+      "thickness": 0.7209,
+      "kind": "foundation",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-014",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        106.12340397747305,
+        14.358623570089755
+      ],
+      "end": [
+        109.17734867397458,
+        14.358623570089755
+      ],
+      "thickness": 0.3321,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-015",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        111.97367142764675,
+        14.802803701575897
+      ],
+      "end": [
+        115.74094730179705,
+        14.802803701575897
+      ],
+      "thickness": 0.2929,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-016",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        106.0757280025508,
+        15.254795434195172
+      ],
+      "end": [
+        111.40958492030664,
+        15.254795434195172
+      ],
+      "thickness": 0.3666,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-017",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        95.80669673785951,
+        17.177302336872444
+      ],
+      "end": [
+        101.17417204078887,
+        17.177302336872444
+      ],
+      "thickness": 0.4372,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-018",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        95.75978092637924,
+        17.678287067633693
+      ],
+      "end": [
+        100.79486208182465,
+        17.678287067633693
+      ],
+      "thickness": 0.355,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-019",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        106.07383548107613,
+        20.288059190962095
+      ],
+      "end": [
+        114.95103429033867,
+        20.288059190962095
+      ],
+      "thickness": 0.5281,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-020",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        81.14200831415877,
+        23.543095240256076
+      ],
+      "end": [
+        89.03446762238515,
+        23.543095240256076
+      ],
+      "thickness": 0.6939,
+      "kind": "foundation",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-021",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        81.14447564510183,
+        24.07452517394891
+      ],
+      "end": [
+        87.89752285999712,
+        24.07452517394891
+      ],
+      "thickness": 0.369,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-022",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        122.57431145254694,
+        24.919390649563425
+      ],
+      "end": [
+        129.4174800532661,
+        24.919390649563425
+      ],
+      "thickness": 0.6668,
+      "kind": "foundation",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-023",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        100.27934946037334,
+        26.935231434067592
+      ],
+      "end": [
+        105.07930963647374,
+        26.935231434067592
+      ],
+      "thickness": 0.3194,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-024",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        97.010988889511,
+        27.43666248611488
+      ],
+      "end": [
+        105.0776558431009,
+        27.43666248611488
+      ],
+      "thickness": 0.6834,
+      "kind": "foundation",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-025",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        105.74173543698339,
+        28.255378578622658
+      ],
+      "end": [
+        117.58028403337046,
+        28.255378578622658
+      ],
+      "thickness": 0.6576,
+      "kind": "foundation",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-026",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        118.24271983984116,
+        28.255378578622658
+      ],
+      "end": [
+        128.89528273163947,
+        28.255378578622658
+      ],
+      "thickness": 0.6576,
+      "kind": "foundation",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-027",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        64.35416370402716,
+        16.102334624358328
+      ],
+      "end": [
+        64.35416370402716,
+        20.092594587132314
+      ],
+      "thickness": 0.5073,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-028",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        64.39935249931386,
+        12.479915901933607
+      ],
+      "end": [
+        64.39935249931386,
+        15.557387127307265
+      ],
+      "thickness": 0.4169,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-029",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        68.69675278910057,
+        1.4008212522742807
+      ],
+      "end": [
+        68.69675278910057,
+        8.316698887057392
+      ],
+      "thickness": 0.5344,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-030",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        92.22716133291452,
+        -5.770373610767807
+      ],
+      "end": [
+        92.22716133291452,
+        -1.363301549530604
+      ],
+      "thickness": 0.4804,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-031",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        93.86765950019101,
+        7.124456386087837
+      ],
+      "end": [
+        93.86765950019101,
+        12.226761000957083
+      ],
+      "thickness": 0.3053,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-032",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        94.44570275523705,
+        -4.381221518926275
+      ],
+      "end": [
+        94.44570275523705,
+        -1.115678068284189
+      ],
+      "thickness": 0.6759,
+      "kind": "foundation",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-033",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        95.47889205707679,
+        3.442168501850088
+      ],
+      "end": [
+        95.47889205707679,
+        6.612444781596985
+      ],
+      "thickness": 0.5219,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-034",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        95.47889205707679,
+        6.940441393658564
+      ],
+      "end": [
+        95.47889205707679,
+        12.407709550021954
+      ],
+      "thickness": 0.5219,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-035",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        95.47889205707679,
+        12.73632286952057
+      ],
+      "end": [
+        95.47889205707679,
+        20.587897165499687
+      ],
+      "thickness": 0.5219,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-036",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        97.3200225833005,
+        7.69178087076814
+      ],
+      "end": [
+        97.3200225833005,
+        12.888265505370505
+      ],
+      "thickness": 0.6711,
+      "kind": "foundation",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-037",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        105.90879401850925,
+        3.443481011940599
+      ],
+      "end": [
+        105.90879401850925,
+        7.3456050628249345
+      ],
+      "thickness": 0.3267,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-038",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        105.90879401850925,
+        10.177874361386992
+      ],
+      "end": [
+        105.90879401850925,
+        15.113164573543056
+      ],
+      "thickness": 0.3267,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-039",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        106.56416518430554,
+        7.542945587672465
+      ],
+      "end": [
+        106.56416518430554,
+        15.028941039730348
+      ],
+      "thickness": 0.3618,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-040",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        107.2450481809353,
+        7.546654429991715
+      ],
+      "end": [
+        107.2450481809353,
+        15.030316005090235
+      ],
+      "thickness": 0.3336,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-041",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        108.57650624677859,
+        7.545637354351028
+      ],
+      "end": [
+        108.57650624677859,
+        15.02929372522094
+      ],
+      "thickness": 0.3332,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-042",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        109.57665323694326,
+        6.650480196277682
+      ],
+      "end": [
+        109.57665323694326,
+        12.028860886826022
+      ],
+      "thickness": 0.3352,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-043",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        111.65980133078743,
+        3.4423609755665314
+      ],
+      "end": [
+        111.65980133078743,
+        14.949413843627731
+      ],
+      "thickness": 0.5532,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-044",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        115.41904979014508,
+        15.614004290313282
+      ],
+      "end": [
+        115.41904979014508,
+        20.001394011995128
+      ],
+      "thickness": 0.6891,
+      "kind": "foundation",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-045",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        116.41288823633232,
+        13.503033369662274
+      ],
+      "end": [
+        116.41288823633232,
+        16.70156209855403
+      ],
+      "thickness": 0.665,
+      "kind": "foundation",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-046",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        117.91214717204285,
+        20.708778260102186
+      ],
+      "end": [
+        117.91214717204285,
+        27.775072507810567
+      ],
+      "thickness": 0.6681,
+      "kind": "foundation",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-047",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        119.07529244520805,
+        3.873090537680443
+      ],
+      "end": [
+        119.07529244520805,
+        12.337719405538817
+      ],
+      "thickness": 0.3364,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-048",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        122.23608505857,
+        17.366030085598467
+      ],
+      "end": [
+        122.23608505857,
+        24.583500602912245
+      ],
+      "thickness": 0.6552,
+      "kind": "foundation",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-049",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        61.052248545769515,
+        37.52739141761517
+      ],
+      "end": [
+        71.77082546046556,
+        37.52739141761517
+      ],
+      "thickness": 0.3072,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-050",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        72.90371381612096,
+        39.89276024976689
+      ],
+      "end": [
+        78.98663704958616,
+        39.89276024976689
+      ],
+      "thickness": 0.3343,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-051",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        72.21045739100106,
+        40.88684320679681
+      ],
+      "end": [
+        78.9873940552324,
+        40.88684320679681
+      ],
+      "thickness": 0.338,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-052",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        72.1884041403827,
+        41.557755545354674
+      ],
+      "end": [
+        76.39060166016935,
+        41.557755545354674
+      ],
+      "thickness": 0.3328,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-053",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        72.1903837012857,
+        42.218453415223365
+      ],
+      "end": [
+        76.20943024781508,
+        42.218453415223365
+      ],
+      "thickness": 0.3251,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-054",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        83.19599446962815,
+        43.01407285185436
+      ],
+      "end": [
+        89.61343021098762,
+        43.01407285185436
+      ],
+      "thickness": 0.7277,
+      "kind": "foundation",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-055",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        61.05123339337095,
+        44.259015236284505
+      ],
+      "end": [
+        71.81588084819998,
+        44.259015236284505
+      ],
+      "thickness": 0.3884,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-056",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        72.10630238227067,
+        44.259015236284505
+      ],
+      "end": [
+        82.19290311343958,
+        44.259015236284505
+      ],
+      "thickness": 0.3884,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-057",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        60.38903159233366,
+        44.78708630979762
+      ],
+      "end": [
+        82.19366011792704,
+        44.78708630979762
+      ],
+      "thickness": 0.6677,
+      "kind": "foundation",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-058",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        63.91420405281653,
+        45.296521490525805
+      ],
+      "end": [
+        76.0300715913384,
+        45.296521490525805
+      ],
+      "thickness": 0.3512,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-059",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        76.3216624389787,
+        45.296521490525805
+      ],
+      "end": [
+        81.90594930421227,
+        45.296521490525805
+      ],
+      "thickness": 0.3512,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-060",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        76.40927967037575,
+        49.03076096623792
+      ],
+      "end": [
+        80.88890009417258,
+        49.03076096623792
+      ],
+      "thickness": 0.336,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-061",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        76.36586985969934,
+        51.71017301126668
+      ],
+      "end": [
+        79.77787788329448,
+        51.71017301126668
+      ],
+      "thickness": 0.3581,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-062",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        76.368606431655,
+        53.03021578602938
+      ],
+      "end": [
+        79.7806144564089,
+        53.03021578602938
+      ],
+      "thickness": 0.3315,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-063",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        76.36358293267065,
+        54.41738134629221
+      ],
+      "end": [
+        81.86453150526404,
+        54.41738134629221
+      ],
+      "thickness": 0.3781,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-064",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        55.0130934204577,
+        54.88255668448077
+      ],
+      "end": [
+        59.765476163654625,
+        54.88255668448077
+      ],
+      "thickness": 0.7267,
+      "kind": "foundation",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-065",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        74.38807377122598,
+        66.01859849537156
+      ],
+      "end": [
+        81.8647572835257,
+        66.01859849537156
+      ],
+      "thickness": 0.3188,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-066",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        75.05439517446712,
+        66.51188321025181
+      ],
+      "end": [
+        81.86863731745126,
+        66.51188321025181
+      ],
+      "thickness": 0.6677,
+      "kind": "foundation",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-067",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        63.497214617454816,
+        69.11682367858803
+      ],
+      "end": [
+        67.07799196828766,
+        69.11682367858803
+      ],
+      "thickness": 0.3159,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-068",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        67.36958281476922,
+        69.11682367858803
+      ],
+      "end": [
+        74.0511159543585,
+        69.11682367858803
+      ],
+      "thickness": 0.3159,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-069",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        63.203092486050096,
+        69.60817768175032
+      ],
+      "end": [
+        74.38590959950824,
+        69.60817768175032
+      ],
+      "thickness": 0.6668,
+      "kind": "foundation",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-070",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        55.392480727609545,
+        73.60696542845541
+      ],
+      "end": [
+        74.4494430707872,
+        73.60696542845541
+      ],
+      "thickness": 0.6685,
+      "kind": "foundation",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-071",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        55.0593591266127,
+        50.28661528340009
+      ],
+      "end": [
+        55.0593591266127,
+        73.27408198719364
+      ],
+      "thickness": 0.6659,
+      "kind": "foundation",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-072",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        59.035729679423525,
+        44.7477639367549
+      ],
+      "end": [
+        59.035729679423525,
+        53.325360051470184
+      ],
+      "thickness": 0.7054,
+      "kind": "foundation",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-073",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        60.48243869374531,
+        59.519347892911554
+      ],
+      "end": [
+        60.48243869374531,
+        62.607067343898656
+      ],
+      "thickness": 0.4589,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-074",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        60.55147278013149,
+        48.11875919388199
+      ],
+      "end": [
+        60.55147278013149,
+        56.98403184222501
+      ],
+      "thickness": 0.3208,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-075",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        60.55147278013149,
+        62.81279245670723
+      ],
+      "end": [
+        60.55147278013149,
+        65.84563817563854
+      ],
+      "thickness": 0.3208,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-076",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        60.774790284048144,
+        31.932025854534306
+      ],
+      "end": [
+        60.774790284048144,
+        37.39185537848765
+      ],
+      "thickness": 0.5263,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-077",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        60.774790284048144,
+        37.682276912558336
+      ],
+      "end": [
+        60.774790284048144,
+        44.1609977025048
+      ],
+      "thickness": 0.5263,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-078",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        70.68978861116246,
+        26.809567226897823
+      ],
+      "end": [
+        70.68978861116246,
+        31.47434079223204
+      ],
+      "thickness": 0.3019,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-079",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        71.18233569329419,
+        26.809979534821235
+      ],
+      "end": [
+        71.18233569329419,
+        31.473621506266245
+      ],
+      "thickness": 0.6831,
+      "kind": "foundation",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-080",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        71.95954554450128,
+        24.97410430104524
+      ],
+      "end": [
+        71.95954554450128,
+        34.10625706774144
+      ],
+      "thickness": 0.3827,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-081",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        71.95954554450128,
+        40.97686110672177
+      ],
+      "end": [
+        71.95954554450128,
+        44.11863809583996
+      ],
+      "thickness": 0.3827,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-082",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        72.43480047233807,
+        57.34014873930826
+      ],
+      "end": [
+        72.43480047233807,
+        63.49986067272349
+      ],
+      "thickness": 0.5678,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-083",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        72.51393833734055,
+        37.919461687336174
+      ],
+      "end": [
+        72.51393833734055,
+        42.583065939100756
+      ],
+      "thickness": 0.3168,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-084",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        73.50611658340199,
+        38.040356889681675
+      ],
+      "end": [
+        73.50611658340199,
+        42.58104865195214
+      ],
+      "thickness": 0.3374,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-085",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        74.17328849645236,
+        38.16002954333559
+      ],
+      "end": [
+        74.17328849645236,
+        42.57811348875162
+      ],
+      "thickness": 0.334,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-086",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        74.85883462307584,
+        38.27970219698951
+      ],
+      "end": [
+        74.85883462307584,
+        42.578312078837726
+      ],
+      "thickness": 0.373,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-087",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        75.4913469531585,
+        38.445284915785024
+      ],
+      "end": [
+        75.4913469531585,
+        44.043991154442544
+      ],
+      "thickness": 0.3655,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-088",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        76.18892049448475,
+        38.56517127955231
+      ],
+      "end": [
+        76.18892049448475,
+        41.84110771748408
+      ],
+      "thickness": 0.3633,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-089",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        76.18892049448475,
+        45.45281100362759
+      ],
+      "end": [
+        76.18892049448475,
+        50.98758889507789
+      ],
+      "thickness": 0.3633,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-090",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        77.00090545761833,
+        48.57519127507038
+      ],
+      "end": [
+        77.00090545761833,
+        53.62332258320617
+      ],
+      "thickness": 0.3334,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-091",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        77.85023786973747,
+        38.86706190381916
+      ],
+      "end": [
+        77.85023786973747,
+        44.0434704597216
+      ],
+      "thickness": 0.3348,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-092",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        77.99606013911603,
+        48.574220552745615
+      ],
+      "end": [
+        77.99606013911603,
+        53.62256557755994
+      ],
+      "thickness": 0.3615,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-093",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        78.51738067286328,
+        38.98669683779264
+      ],
+      "end": [
+        78.51738067286328,
+        44.042713454075376
+      ],
+      "thickness": 0.3325,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-094",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        78.67240896399159,
+        48.576650140093705
+      ],
+      "end": [
+        78.67240896399159,
+        53.620586010091756
+      ],
+      "thickness": 0.3386,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-095",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        79.33075892451967,
+        50.33609822089313
+      ],
+      "end": [
+        79.33075892451967,
+        54.19300048111849
+      ],
+      "thickness": 0.3281,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-096",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        82.02275172000795,
+        54.56782467960127
+      ],
+      "end": [
+        82.02275172000795,
+        65.88671338104031
+      ],
+      "thickness": 0.3652,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L1-097",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        82.02275172000795,
+        45.45145325652378
+      ],
+      "end": [
+        82.02275172000795,
+        54.27627155280013
+      ],
+      "thickness": 0.3652,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-001",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        68.94936515302275,
+        0.09923042660940846
+      ],
+      "end": [
+        79.88953904333458,
+        0.09923042660940846
+      ],
+      "thickness": 0.7326,
+      "kind": "garage",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-002",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        106.02501386799904,
+        3.1813816110878683
+      ],
+      "end": [
+        111.45421468578165,
+        3.1813816110878683
+      ],
+      "thickness": 0.5064,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-003",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        97.43823216238428,
+        3.2264140557056127
+      ],
+      "end": [
+        104.01295112320612,
+        3.2264140557056127
+      ],
+      "thickness": 0.4164,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-004",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        106.1289380428837,
+        6.367321370730098
+      ],
+      "end": [
+        109.92563776451219,
+        6.367321370730098
+      ],
+      "thickness": 0.3255,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-005",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        106.06802018508633,
+        7.031439893944482
+      ],
+      "end": [
+        109.92810109292337,
+        7.031439893944482
+      ],
+      "thickness": 0.3344,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-006",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        106.06518021229914,
+        8.356423550588962
+      ],
+      "end": [
+        109.92518583657467,
+        8.356423550588962
+      ],
+      "thickness": 0.3738,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-007",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        64.5754573056507,
+        8.753466107065723
+      ],
+      "end": [
+        68.6189427427224,
+        8.753466107065723
+      ],
+      "thickness": 0.4699,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-008",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        106.06764354071032,
+        9.054025884732726
+      ],
+      "end": [
+        109.92764916498585,
+        9.054025884732726
+      ],
+      "thickness": 0.4028,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-009",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        106.1106917501209,
+        10.028597672760755
+      ],
+      "end": [
+        109.92852597314021,
+        10.028597672760755
+      ],
+      "thickness": 0.3364,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-010",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        64.62130488831002,
+        10.821643890870421
+      ],
+      "end": [
+        68.57431908795655,
+        10.821643890870421
+      ],
+      "thickness": 0.5822,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-011",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        106.10923476092994,
+        11.011092623710296
+      ],
+      "end": [
+        109.92727252292258,
+        11.011092623710296
+      ],
+      "thickness": 0.3756,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-012",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        106.10747384873825,
+        13.36104881100757
+      ],
+      "end": [
+        111.33831703803298,
+        13.36104881100757
+      ],
+      "thickness": 0.372,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-013",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        111.97198039657187,
+        15.19181087783132
+      ],
+      "end": [
+        115.31255457907501,
+        15.19181087783132
+      ],
+      "thickness": 0.5192,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-014",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        106.06357731354922,
+        16.70486472526528
+      ],
+      "end": [
+        111.4147966608088,
+        16.70486472526528
+      ],
+      "thickness": 0.3262,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-015",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        64.6233204695363,
+        20.31273997069604
+      ],
+      "end": [
+        70.97141558016226,
+        20.31273997069604
+      ],
+      "thickness": 0.5136,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-016",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        80.9441922839254,
+        20.31273997069604
+      ],
+      "end": [
+        84.01035073366735,
+        20.31273997069604
+      ],
+      "thickness": 0.5136,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-017",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        95.75650547171915,
+        20.31273997069604
+      ],
+      "end": [
+        100.79694066918658,
+        20.31273997069604
+      ],
+      "thickness": 0.5136,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-018",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        106.02167774221796,
+        20.31273997069604
+      ],
+      "end": [
+        115.268841036119,
+        20.31273997069604
+      ],
+      "thickness": 0.5136,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-019",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        115.8307256679154,
+        20.31273997069604
+      ],
+      "end": [
+        119.05120122845636,
+        20.31273997069604
+      ],
+      "thickness": 0.5136,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-020",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        95.33781062298831,
+        21.009236793502154
+      ],
+      "end": [
+        101.3610073345686,
+        21.009236793502154
+      ],
+      "thickness": 0.7385,
+      "kind": "garage",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-021",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        98.82226544218535,
+        22.928037635491265
+      ],
+      "end": [
+        114.57445685315027,
+        22.928037635491265
+      ],
+      "thickness": 0.5085,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-022",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        109.14736366787722,
+        23.481719744019276
+      ],
+      "end": [
+        114.19493058960173,
+        23.481719744019276
+      ],
+      "thickness": 0.5989,
+      "kind": "garage",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-023",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        122.4061063492701,
+        24.433485743200553
+      ],
+      "end": [
+        131.3831662023675,
+        24.433485743200553
+      ],
+      "thickness": 0.3558,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-024",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        99.19845870990126,
+        27.532066810207223
+      ],
+      "end": [
+        105.07506433681371,
+        27.532066810207223
+      ],
+      "thickness": 0.4983,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-025",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        118.46159827900169,
+        28.272378885733467
+      ],
+      "end": [
+        128.89632286641177,
+        28.272378885733467
+      ],
+      "thickness": 0.6884,
+      "kind": "garage",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-026",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        105.53288499591817,
+        28.374097968687554
+      ],
+      "end": [
+        108.70316127268777,
+        28.374097968687554
+      ],
+      "thickness": 0.485,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-027",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        108.99432393363342,
+        28.374097968687554
+      ],
+      "end": [
+        117.74586082183757,
+        28.374097968687554
+      ],
+      "thickness": 0.485,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-028",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        64.35786497639275,
+        9.030709289187039
+      ],
+      "end": [
+        64.35786497639275,
+        20.091035256375488
+      ],
+      "thickness": 0.5116,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-029",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        68.6899519436532,
+        1.401641268989361
+      ],
+      "end": [
+        68.6899519436532,
+        8.317519832191534
+      ],
+      "thickness": 0.5279,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-030",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        68.76868849835802,
+        9.030512259759442
+      ],
+      "end": [
+        68.76868849835802,
+        16.06697428103542
+      ],
+      "thickness": 0.3704,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-031",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        78.86633800280168,
+        6.437822435122911
+      ],
+      "end": [
+        78.86633800280168,
+        15.678751357348785
+      ],
+      "thickness": 0.3259,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-032",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        83.91722519701108,
+        9.56567385612135
+      ],
+      "end": [
+        83.91722519701108,
+        15.729056248161125
+      ],
+      "thickness": 0.5183,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-033",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        93.76503347054208,
+        8.337414033470615
+      ],
+      "end": [
+        93.76503347054208,
+        13.802627164395838
+      ],
+      "thickness": 0.5058,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-034",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        94.43790490406394,
+        -4.38009279891964
+      ],
+      "end": [
+        94.43790490406394,
+        -1.11688323659319
+      ],
+      "thickness": 0.6495,
+      "kind": "garage",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-035",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        94.81982637320766,
+        17.199193336523972
+      ],
+      "end": [
+        94.81982637320766,
+        20.468509011173797
+      ],
+      "thickness": 0.7937,
+      "kind": "garage",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-036",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        95.47090670151493,
+        3.442640136726469
+      ],
+      "end": [
+        95.47090670151493,
+        7.615613234851884
+      ],
+      "thickness": 0.5084,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-037",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        95.47090670151493,
+        8.126811265909193
+      ],
+      "end": [
+        95.47090670151493,
+        14.011650312102075
+      ],
+      "thickness": 0.5084,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-038",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        95.47090670151493,
+        14.524360071484232
+      ],
+      "end": [
+        95.47090670151493,
+        17.574127690677415
+      ],
+      "thickness": 0.5084,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-039",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        96.52153290493433,
+        9.523037925162587
+      ],
+      "end": [
+        96.52153290493433,
+        14.678234238494932
+      ],
+      "thickness": 0.7061,
+      "kind": "garage",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-040",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        104.66801317033158,
+        23.844743334034984
+      ],
+      "end": [
+        104.66801317033158,
+        28.83910439083869
+      ],
+      "thickness": 0.7706,
+      "kind": "garage",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-041",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        105.89193452215565,
+        3.4446196775396567
+      ],
+      "end": [
+        105.89193452215565,
+        6.523399113515773
+      ],
+      "thickness": 0.3519,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-042",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        105.89193452215565,
+        9.35531506731834
+      ],
+      "end": [
+        105.89193452215565,
+        16.553096787380454
+      ],
+      "thickness": 0.3527,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-043",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        106.92047254105906,
+        6.721703283149288
+      ],
+      "end": [
+        106.92047254105906,
+        13.602259181635166
+      ],
+      "thickness": 0.3527,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-044",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        107.58837469829945,
+        6.7230862729981915
+      ],
+      "end": [
+        107.58837469829945,
+        13.603512634165522
+      ],
+      "thickness": 0.3306,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-045",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        108.3178748047255,
+        -2.035766618228226
+      ],
+      "end": [
+        108.3178748047255,
+        2.031111834018077
+      ],
+      "thickness": 0.8013,
+      "kind": "garage",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-046",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        108.25417333719656,
+        6.7245432598764285
+      ],
+      "end": [
+        108.25417333719656,
+        13.605099160675017
+      ],
+      "thickness": 0.3322,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-047",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        108.88145372755667,
+        6.110330761697526
+      ],
+      "end": [
+        108.88145372755667,
+        11.87268313876584
+      ],
+      "thickness": 0.3707,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-048",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        109.60977648596162,
+        20.59684947814317
+      ],
+      "end": [
+        109.60977648596162,
+        23.77784432731154
+      ],
+      "thickness": 0.8301,
+      "kind": "garage",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-049",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        109.58747981257797,
+        6.111789037420667
+      ],
+      "end": [
+        109.58747981257797,
+        11.717955187257296
+      ],
+      "thickness": 0.3447,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-050",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        111.65472238115504,
+        3.442335160608858
+      ],
+      "end": [
+        111.65472238115504,
+        14.946500034947114
+      ],
+      "thickness": 0.5581,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-051",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        112.11519538183823,
+        20.595530211577355
+      ],
+      "end": [
+        112.11519538183823,
+        23.778987108877416
+      ],
+      "thickness": 0.8316,
+      "kind": "garage",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-052",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        112.94675733314634,
+        20.59383301410334
+      ],
+      "end": [
+        112.94675733314634,
+        23.777289913716118
+      ],
+      "thickness": 0.8315,
+      "kind": "garage",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-053",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        115.5444843725971,
+        15.44939755472172
+      ],
+      "end": [
+        115.5444843725971,
+        20.092088134649334
+      ],
+      "thickness": 0.4641,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-054",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        117.58275900531898,
+        24.37149920686909
+      ],
+      "end": [
+        117.58275900531898,
+        27.779562847813654
+      ],
+      "thickness": 0.3369,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-055",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        118.00297740189906,
+        24.37149920686909
+      ],
+      "end": [
+        118.00297740189906,
+        28.153524649466444
+      ],
+      "thickness": 0.5036,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-056",
+      "level": "L2",
+      "frame": "wing",
+      "start": [
+        73.3587762041,
+        36.74321293879406
+      ],
+      "end": [
+        76.93732654346233,
+        36.74321293879406
+      ],
+      "thickness": 0.3504,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-057",
+      "level": "L2",
+      "frame": "wing",
+      "start": [
+        72.91227521186475,
+        37.73964380036203
+      ],
+      "end": [
+        76.93789761682189,
+        37.73964380036203
+      ],
+      "thickness": 0.3223,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-058",
+      "level": "L2",
+      "frame": "wing",
+      "start": [
+        72.91310918395024,
+        40.73199276311653
+      ],
+      "end": [
+        78.4139713130512,
+        40.73199276311653
+      ],
+      "thickness": 0.3322,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-059",
+      "level": "L2",
+      "frame": "wing",
+      "start": [
+        85.46401594645971,
+        43.13908221996901
+      ],
+      "end": [
+        88.96359564917653,
+        43.13908221996901
+      ],
+      "thickness": 0.5106,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-060",
+      "level": "L2",
+      "frame": "wing",
+      "start": [
+        61.048541238835206,
+        44.69747059399958
+      ],
+      "end": [
+        78.48735203342659,
+        44.69747059399958
+      ],
+      "thickness": 0.5182,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-061",
+      "level": "L2",
+      "frame": "wing",
+      "start": [
+        55.38462880651249,
+        61.083049720061496
+      ],
+      "end": [
+        59.29745134334516,
+        61.083049720061496
+      ],
+      "thickness": 0.5555,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-062",
+      "level": "L2",
+      "frame": "wing",
+      "start": [
+        75.00348782591038,
+        66.59368515058564
+      ],
+      "end": [
+        82.68798703751116,
+        66.59368515058564
+      ],
+      "thickness": 0.5239,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-063",
+      "level": "L2",
+      "frame": "wing",
+      "start": [
+        87.55191568616937,
+        67.27546290827104
+      ],
+      "end": [
+        94.21244271187904,
+        67.27546290827104
+      ],
+      "thickness": 0.664,
+      "kind": "garage",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-064",
+      "level": "L2",
+      "frame": "wing",
+      "start": [
+        63.02672860603151,
+        69.70116684317536
+      ],
+      "end": [
+        74.50763104223661,
+        69.70116684317536
+      ],
+      "thickness": 0.4989,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-065",
+      "level": "L2",
+      "frame": "wing",
+      "start": [
+        62.528453422338416,
+        72.89381901344167
+      ],
+      "end": [
+        74.4423536285105,
+        72.89381901344167
+      ],
+      "thickness": 0.4473,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-066",
+      "level": "L2",
+      "frame": "wing",
+      "start": [
+        55.384687369846645,
+        73.61687223951819
+      ],
+      "end": [
+        77.65966319422608,
+        73.61687223951819
+      ],
+      "thickness": 0.6676,
+      "kind": "garage",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-067",
+      "level": "L2",
+      "frame": "wing",
+      "start": [
+        55.051475606581874,
+        60.455987871692805
+      ],
+      "end": [
+        55.051475606581874,
+        73.28227775040853
+      ],
+      "thickness": 0.6671,
+      "kind": "garage",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-068",
+      "level": "L2",
+      "frame": "wing",
+      "start": [
+        59.637604961938464,
+        44.99795214559837
+      ],
+      "end": [
+        59.637604961938464,
+        55.74817437577573
+      ],
+      "thickness": 0.5139,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-069",
+      "level": "L2",
+      "frame": "wing",
+      "start": [
+        59.637604961938464,
+        56.126419646336494
+      ],
+      "end": [
+        59.637604961938464,
+        66.32142823379212
+      ],
+      "thickness": 0.5139,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-070",
+      "level": "L2",
+      "frame": "wing",
+      "start": [
+        60.76872335693247,
+        38.79885931188626
+      ],
+      "end": [
+        60.76872335693247,
+        44.43416019412327
+      ],
+      "thickness": 0.5326,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-071",
+      "level": "L2",
+      "frame": "wing",
+      "start": [
+        60.828221390780904,
+        34.672127978416356
+      ],
+      "end": [
+        60.828221390780904,
+        38.25403628567814
+      ],
+      "thickness": 0.4136,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-072",
+      "level": "L2",
+      "frame": "wing",
+      "start": [
+        68.41144159529057,
+        37.46425433617019
+      ],
+      "end": [
+        68.41144159529057,
+        44.375841992952545
+      ],
+      "thickness": 0.7848,
+      "kind": "garage",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-073",
+      "level": "L2",
+      "frame": "wing",
+      "start": [
+        71.01064001922998,
+        41.21377765192241
+      ],
+      "end": [
+        71.01064001922998,
+        44.79455532057245
+      ],
+      "thickness": 0.3469,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-074",
+      "level": "L2",
+      "frame": "wing",
+      "start": [
+        72.69817683777036,
+        37.25631527724453
+      ],
+      "end": [
+        72.69817683777036,
+        44.42044503356918
+      ],
+      "thickness": 0.3593,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-075",
+      "level": "L2",
+      "frame": "wing",
+      "start": [
+        73.17410613418616,
+        34.23979485093369
+      ],
+      "end": [
+        73.17410613418616,
+        41.21291856428584
+      ],
+      "thickness": 0.3665,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-076",
+      "level": "L2",
+      "frame": "wing",
+      "start": [
+        73.8569907577752,
+        34.37508119132212
+      ],
+      "end": [
+        73.8569907577752,
+        41.212347497491656
+      ],
+      "thickness": 0.3427,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-077",
+      "level": "L2",
+      "frame": "wing",
+      "start": [
+        74.86527377036708,
+        34.50143963211872
+      ],
+      "end": [
+        74.86527377036708,
+        41.216839833308626
+      ],
+      "thickness": 0.3508,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-078",
+      "level": "L2",
+      "frame": "wing",
+      "start": [
+        75.52379785388672,
+        34.68380561399754
+      ],
+      "end": [
+        75.52379785388672,
+        41.21400375457755
+      ],
+      "thickness": 0.3347,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-079",
+      "level": "L2",
+      "frame": "wing",
+      "start": [
+        76.1752687055702,
+        34.844282378079164
+      ],
+      "end": [
+        76.1752687055702,
+        39.19663483829312
+      ],
+      "thickness": 0.3539,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-080",
+      "level": "L2",
+      "frame": "wing",
+      "start": [
+        78.74638995579956,
+        35.190162351365075
+      ],
+      "end": [
+        78.74638995579956,
+        42.87262299211113
+      ],
+      "thickness": 0.5294,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-081",
+      "level": "L2",
+      "frame": "wing",
+      "start": [
+        83.01754158871488,
+        47.25282433537867
+      ],
+      "end": [
+        83.01754158871488,
+        64.45421605302136
+      ],
+      "thickness": 0.3712,
+      "kind": "interior-2x4",
+      "height": null,
+      "openings": []
+    },
+    {
+      "id": "W-L2-082",
+      "level": "L2",
+      "frame": "wing",
+      "start": [
+        89.84323191914183,
+        40.98968097922956
+      ],
+      "end": [
+        89.84323191914183,
+        44.11477182024424
+      ],
+      "thickness": 0.5176,
+      "kind": "exterior-2x6",
+      "height": null,
+      "openings": []
+    }
+  ],
+  "rooms": [
+    {
+      "num": "101",
+      "name": "STAIR",
+      "level": "L1",
+      "frame": "main",
+      "polygon": [],
+      "floorFinish": "WOOD LAMINATE",
+      "ceilingHeight": null
+    },
+    {
+      "num": "102",
+      "name": "COATS",
+      "level": "L1",
+      "frame": "main",
+      "polygon": [],
+      "floorFinish": "WOOD LAMINATE",
+      "ceilingHeight": null
+    },
+    {
+      "num": "103",
+      "name": "LAUNDRY",
+      "level": "L1",
+      "frame": "main",
+      "polygon": [],
+      "floorFinish": "WOOD LAMINATE",
+      "ceilingHeight": null
+    },
+    {
+      "num": "104",
+      "name": "LINEN",
+      "level": "L1",
+      "frame": "main",
+      "polygon": [],
+      "floorFinish": "WOOD LAMINATE",
+      "ceilingHeight": null
+    },
+    {
+      "num": "105",
+      "name": "BEDROOM #3",
+      "level": "L1",
+      "frame": "main",
+      "polygon": [],
+      "floorFinish": "WOOD LAMINATE",
+      "ceilingHeight": null
+    },
+    {
+      "num": "106",
+      "name": "BATH",
+      "level": "L1",
+      "frame": "main",
+      "polygon": [],
+      "floorFinish": "TILE",
+      "ceilingHeight": null
+    },
+    {
+      "num": "107",
+      "name": "CLOSET",
+      "level": "L1",
+      "frame": "main",
+      "polygon": [],
+      "floorFinish": "WOOD LAMINATE",
+      "ceilingHeight": null
+    },
+    {
+      "num": "108",
+      "name": "STOR.",
+      "level": "L1",
+      "frame": "main",
+      "polygon": [],
+      "floorFinish": "WOOD LAMINATE",
+      "ceilingHeight": null
+    },
+    {
+      "num": "109",
+      "name": "LIVING ROOM",
+      "level": "L1",
+      "frame": "main",
+      "polygon": [],
+      "floorFinish": "WOOD LAMINATE",
+      "ceilingHeight": null
+    },
+    {
+      "num": "110",
+      "name": "WET BAR",
+      "level": "L1",
+      "frame": "main",
+      "polygon": [],
+      "floorFinish": "WOOD LAMINATE",
+      "ceilingHeight": null
+    },
+    {
+      "num": "111",
+      "name": "BEDROOM #4",
+      "level": "L1",
+      "frame": "main",
+      "polygon": [],
+      "floorFinish": "WOOD LAMINATE",
+      "ceilingHeight": null
+    },
+    {
+      "num": "112",
+      "name": "CLOSET",
+      "level": "L1",
+      "frame": "main",
+      "polygon": [],
+      "floorFinish": "WOOD LAMINATE",
+      "ceilingHeight": null
+    },
+    {
+      "num": "113",
+      "name": "UTILITY",
+      "level": "L1",
+      "frame": "main",
+      "polygon": [],
+      "floorFinish": "SEALED CONCRETE",
+      "ceilingHeight": null
+    },
+    {
+      "num": "114",
+      "name": "BATH",
+      "level": "L1",
+      "frame": "main",
+      "polygon": [],
+      "floorFinish": "TILE",
+      "ceilingHeight": null
+    },
+    {
+      "num": "115",
+      "name": "ADU LIVING / BEDROOM",
+      "level": "L1",
+      "frame": "main",
+      "polygon": [],
+      "floorFinish": "WOOD LAMINATE",
+      "ceilingHeight": null
+    },
+    {
+      "num": "116",
+      "name": "ADU KITCHEN",
+      "level": "L1",
+      "frame": "main",
+      "polygon": [],
+      "floorFinish": "WOOD LAMINATE",
+      "ceilingHeight": null
+    },
+    {
+      "num": "117",
+      "name": "ADU BATH",
+      "level": "L1",
+      "frame": "main",
+      "polygon": [],
+      "floorFinish": "TILE",
+      "ceilingHeight": null
+    },
+    {
+      "num": "118",
+      "name": "ADU LAUNDRY",
+      "level": "L1",
+      "frame": "main",
+      "polygon": [],
+      "floorFinish": "WOOD LAMINATE",
+      "ceilingHeight": null
+    },
+    {
+      "num": "119",
+      "name": "ADU CLOSET",
+      "level": "L1",
+      "frame": "main",
+      "polygon": [],
+      "floorFinish": "WOOD LAMINATE",
+      "ceilingHeight": null
+    },
+    {
+      "num": "120",
+      "name": "ADU COATS",
+      "level": "L1",
+      "frame": "main",
+      "polygon": [],
+      "floorFinish": "WOOD LAMINATE",
+      "ceilingHeight": null
+    },
+    {
+      "num": "201",
+      "name": "ENTRY",
+      "level": "L2",
+      "frame": "main",
+      "polygon": [],
+      "floorFinish": "WOOD LAMINATE",
+      "ceilingHeight": null
+    },
+    {
+      "num": "202",
+      "name": "LIVING ROOM",
+      "level": "L2",
+      "frame": "main",
+      "polygon": [],
+      "floorFinish": "WOOD LAMINATE",
+      "ceilingHeight": null
+    },
+    {
+      "num": "203",
+      "name": "KITCHEN",
+      "level": "L2",
+      "frame": "main",
+      "polygon": [],
+      "floorFinish": "WOOD LAMINATE",
+      "ceilingHeight": null
+    },
+    {
+      "num": "204",
+      "name": "BEDROOM #2",
+      "level": "L2",
+      "frame": "main",
+      "polygon": [],
+      "floorFinish": "WOOD LAMINATE",
+      "ceilingHeight": null
+    },
+    {
+      "num": "205",
+      "name": "CLOSET",
+      "level": "L2",
+      "frame": "main",
+      "polygon": [],
+      "floorFinish": "WOOD LAMINATE",
+      "ceilingHeight": null
+    },
+    {
+      "num": "206",
+      "name": "BEDROOM #2",
+      "level": "L2",
+      "frame": "main",
+      "polygon": [],
+      "floorFinish": "WOOD LAMINATE",
+      "ceilingHeight": null
+    },
+    {
+      "num": "207",
+      "name": "CLOSET",
+      "level": "L2",
+      "frame": "main",
+      "polygon": [],
+      "floorFinish": "WOOD LAMINATE",
+      "ceilingHeight": null
+    },
+    {
+      "num": "208",
+      "name": "BATH",
+      "level": "L2",
+      "frame": "main",
+      "polygon": [],
+      "floorFinish": "TILE",
+      "ceilingHeight": null
+    },
+    {
+      "num": "209",
+      "name": "PANTRY",
+      "level": "L2",
+      "frame": "main",
+      "polygon": [],
+      "floorFinish": "WOOD LAMINATE",
+      "ceilingHeight": null
+    },
+    {
+      "num": "210",
+      "name": "COATS",
+      "level": "L2",
+      "frame": "main",
+      "polygon": [],
+      "floorFinish": "WOOD LAMINATE",
+      "ceilingHeight": null
+    },
+    {
+      "num": "211",
+      "name": "LAUNDRY",
+      "level": "L2",
+      "frame": "main",
+      "polygon": [],
+      "floorFinish": "WOOD LAMINATE",
+      "ceilingHeight": null
+    },
+    {
+      "num": "212",
+      "name": "PRIMARY BEDROOM",
+      "level": "L2",
+      "frame": "main",
+      "polygon": [],
+      "floorFinish": "WOOD LAMINATE",
+      "ceilingHeight": null
+    },
+    {
+      "num": "213",
+      "name": "PRIMARY BATH",
+      "level": "L2",
+      "frame": "main",
+      "polygon": [],
+      "floorFinish": "TILE",
+      "ceilingHeight": null
+    },
+    {
+      "num": "214",
+      "name": "PRIMARY CLOSET",
+      "level": "L2",
+      "frame": "main",
+      "polygon": [],
+      "floorFinish": "WOOD LAMINATE",
+      "ceilingHeight": null
+    },
+    {
+      "num": "215",
+      "name": "STOR.",
+      "level": "L2",
+      "frame": "main",
+      "polygon": [],
+      "floorFinish": "WOOD LAMINATE",
+      "ceilingHeight": null
+    },
+    {
+      "num": "216",
+      "name": "STAIR",
+      "level": "L2",
+      "frame": "main",
+      "polygon": [],
+      "floorFinish": "WOOD LAMINATE",
+      "ceilingHeight": null
+    },
+    {
+      "num": "217",
+      "name": "2-CAR GARAGE",
+      "level": "L2",
+      "frame": "main",
+      "polygon": [],
+      "floorFinish": "SEALED CONCRETE",
+      "ceilingHeight": null
+    },
+    {
+      "num": "218",
+      "name": "STOR.",
+      "level": "L2",
+      "frame": "main",
+      "polygon": [],
+      "floorFinish": "SEALED CONCRETE",
+      "ceilingHeight": null
+    },
+    {
+      "num": "219",
+      "name": "CLOSET",
+      "level": "L2",
+      "frame": "main",
+      "polygon": [],
+      "floorFinish": "WOOD LAMINATE",
+      "ceilingHeight": null
+    },
+    {
+      "num": "220",
+      "name": "PANTRY",
+      "level": "L2",
+      "frame": "main",
+      "polygon": [],
+      "floorFinish": "WOOD LAMINATE",
+      "ceilingHeight": null
+    }
+  ],
+  "roof": [],
+  "decks": [],
+  "stairs": []
+}

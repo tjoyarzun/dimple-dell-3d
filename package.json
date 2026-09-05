@@ -15,7 +15,8 @@
     "extract:svg": "bash tools/01-pdf-to-svg.sh",
     "extract:segments": "tsx tools/02-extract-segments.ts",
     "extract:walls": "tsx tools/03-detect-walls.ts",
-    "model:validate": "tsx tools/04-validate-model.ts"
+    "model:validate": "tsx tools/05-validate-model.ts",
+    "model:build": "tsx tools/04-build-model.ts"
   },
   "dependencies": {
     "@react-three/drei": "^9.114.0",

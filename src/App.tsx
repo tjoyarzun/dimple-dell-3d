@@ -1,10 +1,193 @@
+import { Component, useCallback, useMemo, useState, type ReactNode } from "react";
+import { loadModel } from "./model/loadModel";
+import type { HouseModel } from "./model/schema";
+import { Scene } from "./scene/Scene";
+import { RoomList } from "./ui/RoomList";
+import { usePrefersReducedMotion, useWebGL2Support, useDebugFlag } from "./ui/hooks";
+import { CAMERA_PRESETS } from "./scene/cameraPresets";
+
+/**
+ * A malformed model must show its error, not a white screen. loadModel throws a
+ * ModelError carrying the zod issues; render them as readable text.
+ */
+class ModelBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+  state = { error: null as Error | null };
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <main className="mx-auto max-w-3xl p-8">
+          <h1 className="mb-2 text-xl font-semibold text-red-700">The house model is invalid</h1>
+          <p className="mb-4 text-sm text-neutral-600">
+            <code>src/model/house.model.json</code> failed validation. Nothing is rendered because a
+            partial model would be misleading.
+          </p>
+          <pre className="overflow-x-auto whitespace-pre-wrap rounded border border-red-200 bg-red-50 p-4 text-xs text-red-900">
+            {this.state.error.message}
+          </pre>
+        </main>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+function Viewer({ model }: { model: HouseModel }) {
+  const reducedMotion = usePrefersReducedMotion();
+  const webgl2 = useWebGL2Support();
+  const debug = useDebugFlag();
+
+  const allLevels = useMemo(() => model.levels.map((l) => l.id), [model]);
+  const [visibleLevels, setVisibleLevels] = useState<string[]>(allLevels);
+  const [sunAzimuth, setSunAzimuth] = useState(145);
+  const [sunElevation, setSunElevation] = useState(38);
+  const [stats, setStats] = useState({ wallCount: 0, meshCount: 0 });
+  const [showRooms, setShowRooms] = useState(false);
+  const [view, setView] = useState(
+    () => new URLSearchParams(window.location.search).get("view") ?? "iso",
+  );
+
+  const onStats = useCallback((s: { wallCount: number; meshCount: number }) => setStats(s), []);
+
+  const toggleLevel = (id: string): void =>
+    setVisibleLevels((cur) =>
+      cur.includes(id)
+        ? cur.filter((l) => l !== id)
+        : [...allLevels].filter((l) => cur.includes(l) || l === id),
+    );
+
+  if (webgl2 === false) {
+    return (
+      <main className="mx-auto max-w-3xl p-8">
+        <h1 className="mb-2 text-xl font-semibold">3D is unavailable in this browser</h1>
+        <p className="mb-6 text-sm text-neutral-600">
+          This viewer needs WebGL2. The room schedule below is the same information in text form.
+        </p>
+        <RoomList model={model} />
+      </main>
+    );
+  }
+
+  return (
+    <div className="relative h-screen w-screen overflow-hidden bg-neutral-200">
+      {webgl2 === true && (
+        <Scene
+          model={model}
+          visibleLevels={visibleLevels}
+          sunAzimuth={sunAzimuth}
+          sunElevation={sunElevation}
+          reducedMotion={reducedMotion}
+          debug={debug}
+          view={view}
+          onStats={onStats}
+        />
+      )}
+
+      {/* Title block */}
+      <header className="pointer-events-none absolute left-0 top-0 p-5">
+        <h1 className="text-lg font-semibold tracking-tight text-neutral-900 drop-shadow-sm">
+          {model.project.name}
+        </h1>
+        <p className="text-xs text-neutral-700 drop-shadow-sm">{model.project.address}</p>
+      </header>
+
+      {/* Controls */}
+      <div className="absolute bottom-0 left-0 right-0 flex flex-wrap items-center gap-5 bg-white/85 px-5 py-3 text-sm backdrop-blur">
+        <fieldset className="flex items-center gap-2">
+          <legend className="sr-only">Visible levels</legend>
+          <span className="text-xs font-medium uppercase tracking-wide text-neutral-500">
+            Levels
+          </span>
+          {model.levels.map((l) => (
+            <button
+              key={l.id}
+              type="button"
+              onClick={() => toggleLevel(l.id)}
+              aria-pressed={visibleLevels.includes(l.id)}
+              className={`rounded px-3 py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 ${
+                visibleLevels.includes(l.id)
+                  ? "bg-neutral-900 text-white"
+                  : "bg-neutral-200 text-neutral-700"
+              }`}
+            >
+              {l.name}
+            </button>
+          ))}
+        </fieldset>
+
+        <fieldset className="flex items-center gap-1">
+          <legend className="sr-only">Camera view</legend>
+          <span className="text-xs font-medium uppercase tracking-wide text-neutral-500">View</span>
+          {CAMERA_PRESETS.map((p, i) => (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => setView(p.id)}
+              aria-pressed={view === p.id}
+              title={`Press ${i + 1}`}
+              className={`rounded px-2 py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 ${
+                view === p.id ? "bg-neutral-900 text-white" : "bg-neutral-200 text-neutral-700"
+              }`}
+            >
+              {p.label}
+            </button>
+          ))}
+        </fieldset>
+
+        <label className="flex items-center gap-2">
+          <span className="text-xs font-medium uppercase tracking-wide text-neutral-500">Sun</span>
+          <input
+            type="range"
+            min={0}
+            max={360}
+            value={sunAzimuth}
+            onChange={(e) => setSunAzimuth(Number(e.target.value))}
+            aria-label="Sun direction in degrees"
+            className="w-32"
+          />
+          <input
+            type="range"
+            min={5}
+            max={85}
+            value={sunElevation}
+            onChange={(e) => setSunElevation(Number(e.target.value))}
+            aria-label="Sun height above horizon in degrees"
+            className="w-24"
+          />
+        </label>
+
+        <button
+          type="button"
+          onClick={() => setShowRooms((v) => !v)}
+          aria-expanded={showRooms}
+          className="rounded bg-neutral-200 px-3 py-1 text-neutral-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900"
+        >
+          {showRooms ? "Hide" : "Show"} room list
+        </button>
+
+        <span className="ml-auto text-xs text-neutral-500">
+          {stats.wallCount} walls · {stats.meshCount} draw calls
+          {reducedMotion && " · reduced motion"}
+        </span>
+      </div>
+
+      {showRooms && (
+        <aside className="absolute right-0 top-0 h-full w-80 overflow-y-auto border-l border-neutral-300 bg-white/95 p-5 backdrop-blur">
+          <RoomList model={model} />
+        </aside>
+      )}
+    </div>
+  );
+}
+
 export default function App() {
   return (
-    <main className="min-h-screen bg-background text-foreground flex items-center justify-center">
-      <div className="text-center">
-        <h1 className="text-4xl font-bold mb-4">Hello</h1>
-        <p className="text-muted-foreground">Replace this with your app.</p>
-      </div>
-    </main>
+    <ModelBoundary>
+      <Viewer model={loadModel()} />
+    </ModelBoundary>
   );
 }

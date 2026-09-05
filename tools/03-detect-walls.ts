@@ -11,7 +11,7 @@ import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Segment } from "./lib/svg-segments.ts";
-import { detectFrames, detectWalls, UNITS_PER_FOOT } from "./lib/walls.ts";
+import { detectFrames, detectWalls, dedupeWalls, UNITS_PER_FOOT } from "./lib/walls.ts";
 
 const OUT = join(dirname(fileURLToPath(import.meta.url)), "out");
 const SHEETS = ["a101-first-level", "a102-second-level"];
@@ -40,8 +40,9 @@ for (const name of SHEETS) {
     console.log(`      angle between blocks: ${between.toFixed(3)} deg`);
   }
 
-  const walls = detectWalls(segments, frames);
-  console.log(`  candidate wall pairs: ${walls.length}`);
+  const raw = detectWalls(segments, frames);
+  const walls = dedupeWalls(raw);
+  console.log(`  candidate wall pairs: ${raw.length} -> ${walls.length} after dedupe`);
 
   // Thickness distribution, in inches. Real walls cluster on whole and half
   // inches; a spread-out histogram would mean the pairing is picking up noise.

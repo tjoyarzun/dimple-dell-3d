@@ -63,8 +63,12 @@ export const Opening = z.object({
   kind: z.enum(["door", "window"]),
   width: z.number().positive(),
   height: z.number().positive(),
-  /** Height of the sill above the floor. Doors are 0. */
-  sill: z.number().nonnegative(),
+  /**
+   * Height of the sill above the floor. Doors are 0. `null` where A501 says
+   * `<varies>` and defers to the elevations — types A and W. Placement of those
+   * is blocked until the sill is read off A201/A202.
+   */
+  sill: z.number().nonnegative().nullable(),
   /** Verbatim from the schedule's DOOR TYPE / WINDOW TYPE column. */
   type: z.string(),
   exterior: z.boolean().default(false),
@@ -110,7 +114,15 @@ export const Room = z.object({
   name: z.string(),
   level: z.string(),
   frame: z.string(),
-  polygon: z.array(Point).min(3),
+  /**
+   * Empty means "not yet traced" — a real, explicit state during authoring, and
+   * distinct from malformed. 1 or 2 points is always a mistake and is rejected.
+   * The area test reports polygon coverage so an unauthored room stays visible
+   * rather than quietly passing.
+   */
+  polygon: z
+    .array(Point)
+    .refine((p) => p.length === 0 || p.length >= 3, "polygon needs 0 points (unauthored) or 3+"),
   floorFinish: z.string(),
   /** From A401/A402 ceiling tags or an A301-A303 section dimension. */
   ceilingHeight: z.number().positive().nullable().default(null),

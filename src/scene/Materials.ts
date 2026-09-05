@@ -1,0 +1,57 @@
+/**
+ * Flat material zones matching the architect's A902 renderings.
+ *
+ * No texture maps: the "clean modern" read comes from correct proportion and
+ * good light, not from bitmaps. Keeping these as module-level singletons means
+ * every merged geometry group shares one material, which is what keeps the
+ * draw-call budget (<= 25) reachable.
+ */
+import * as THREE from "three";
+
+export const materials = {
+  /** Panel siding / stucco — the light field of the elevations. */
+  exterior: new THREE.MeshStandardMaterial({
+    color: "#cfcbc4",
+    roughness: 0.85,
+    metalness: 0,
+  }),
+  /** Painted gypsum. Slightly warmer and lighter than the outside. */
+  interior: new THREE.MeshStandardMaterial({
+    color: "#e8e4dd",
+    roughness: 0.95,
+    metalness: 0,
+  }),
+  /** Concrete foundation and the walk-out level's below-grade walls. */
+  foundation: new THREE.MeshStandardMaterial({
+    color: "#9a958d",
+    roughness: 1,
+    metalness: 0,
+  }),
+  /** Stone veneer accents — the chimney and entry masses on A902. */
+  stone: new THREE.MeshStandardMaterial({
+    color: "#7d7873",
+    roughness: 0.9,
+    metalness: 0,
+  }),
+  /** Standing-seam metal roof. */
+  roof: new THREE.MeshStandardMaterial({
+    color: "#3a3d40",
+    roughness: 0.55,
+    metalness: 0.35,
+  }),
+  /** Warm wood laminate — the floor finish for most of the house. */
+  floor: new THREE.MeshStandardMaterial({
+    color: "#b08d63",
+    roughness: 0.7,
+    metalness: 0,
+  }),
+  ground: new THREE.MeshStandardMaterial({
+    color: "#8c9184",
+    roughness: 1,
+    metalness: 0,
+  }),
+} as const;
+
+export function disposeMaterials(): void {
+  for (const m of Object.values(materials)) m.dispose();
+}

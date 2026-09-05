@@ -161,7 +161,7 @@ sections cross-check them.
 ## What this does not solve
 
 - **Openings.** Door and window positions are *not* derived from the linework. They come from the
-  A501 schedules (44 doors, 24 window types, all with exact sizes) and are placed by hand against
+  A501 schedules (42 doors, 24 window types, all with exact sizes) and are placed by hand against
   the plan. The schedule is authoritative and far more reliable than inferring gaps.
 - **Which wall is which.** The detector emits centerlines, not room boundaries. Assigning walls to
   rooms is the hand-correction pass.

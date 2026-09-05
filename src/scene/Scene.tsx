@@ -1,0 +1,109 @@
+import { Canvas, useThree } from "@react-three/fiber";
+import { OrbitControls, Stats } from "@react-three/drei";
+import { useEffect, useMemo } from "react";
+import type { Vector3 } from "three";
+import type { HouseModel } from "../model/schema";
+import { planExtent } from "../geometry/coords";
+import { House } from "./House";
+import { Lighting } from "./Lighting";
+import { materials } from "./Materials";
+import { presetById, presetPosition } from "./cameraPresets";
+
+export interface SceneProps {
+  model: HouseModel;
+  visibleLevels: string[];
+  sunAzimuth: number;
+  sunElevation: number;
+  reducedMotion: boolean;
+  debug: boolean;
+  /** Id of the active camera preset. */
+  view: string;
+  onStats?: (s: { wallCount: number; meshCount: number }) => void;
+}
+
+/**
+ * Moves the camera when the preset changes. With reduced motion requested the
+ * jump is instant, which is the point — an eased fly-through is exactly the
+ * motion some viewers need to avoid.
+ */
+/** Just the part of OrbitControls this needs — avoids a dependency on three-stdlib. */
+interface TargetControls {
+  target: Vector3;
+  update: () => void;
+}
+
+function CameraRig({ view, extent }: { view: string; extent: number }) {
+  const camera = useThree((s) => s.camera);
+  const controls = useThree((s) => s.controls) as TargetControls | null;
+
+  useEffect(() => {
+    const preset = presetById(view);
+    const [x, y, z] = presetPosition(preset, extent);
+    camera.position.set(x, y, z);
+    if (controls) {
+      controls.target.set(...preset.target);
+      controls.update();
+    } else {
+      camera.lookAt(...preset.target);
+    }
+  }, [view, extent, camera, controls]);
+
+  return null;
+}
+
+export function Scene({
+  model,
+  visibleLevels,
+  sunAzimuth,
+  sunElevation,
+  reducedMotion,
+  debug,
+  view,
+  onStats,
+}: SceneProps) {
+  const extent = useMemo(() => {
+    const { width, depth } = planExtent(model);
+    return Math.max(width, depth);
+  }, [model]);
+
+  return (
+    <Canvas
+      shadows
+      dpr={[1, 2]}
+      camera={{
+        position: [extent * 0.9, extent * 0.55, extent * 0.9],
+        fov: 45,
+        near: 0.5,
+        far: extent * 12,
+      }}
+      // The viewer's browser owns the context; if it is lost we want the
+      // default restore behaviour rather than a dead canvas.
+      gl={{ antialias: true, powerPreference: "high-performance" }}
+    >
+      <CameraRig view={view} extent={extent} />
+      <Lighting azimuth={sunAzimuth} elevation={sunElevation} extent={extent} />
+
+      <House model={model} visibleLevels={visibleLevels} onStats={onStats} />
+
+      {/* A simple pad, not terrain. The site sits on a slope; modelling it is
+          out of scope, but a ground plane is needed to catch shadows. */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.05, 0]} receiveShadow>
+        <planeGeometry args={[extent * 4, extent * 4]} />
+        <primitive object={materials.ground} attach="material" />
+      </mesh>
+
+      <OrbitControls
+        makeDefault
+        enableDamping={!reducedMotion}
+        dampingFactor={0.08}
+        // Don't let the camera go under the ground plane.
+        maxPolarAngle={Math.PI / 2 - 0.02}
+        minDistance={8}
+        maxDistance={extent * 5}
+        target={[0, 8, 0]}
+      />
+
+      {debug && <Stats />}
+    </Canvas>
+  );
+}

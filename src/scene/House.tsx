@@ -1,0 +1,72 @@
+import { useMemo, useEffect } from "react";
+import type { HouseModel } from "../model/schema";
+import { buildWalls, type WallGroup } from "../geometry/buildWalls";
+import { materials } from "./Materials";
+
+const MATERIAL_OF: Record<WallGroup, keyof typeof materials> = {
+  exterior: "exterior",
+  interior: "interior",
+  foundation: "foundation",
+};
+
+export interface HouseProps {
+  model: HouseModel;
+  /** Level ids to show. Empty array shows nothing; undefined shows all. */
+  visibleLevels?: string[];
+  onStats?: (stats: { wallCount: number; meshCount: number }) => void;
+}
+
+export function House({ model, visibleLevels, onStats }: HouseProps) {
+  const built = useMemo(() => buildWalls(model), [model]);
+
+  const shown = useMemo(() => {
+    const levels = visibleLevels ?? model.levels.map((l) => l.id);
+    const all = levels.length === model.levels.length;
+
+    // With every level visible, use the fully merged groups: fewer draw calls.
+    if (all) {
+      return Object.entries(built.groups).map(([group, geometry]) => ({
+        key: group,
+        group: group as WallGroup,
+        geometry,
+      }));
+    }
+    return levels.flatMap((id) =>
+      Object.entries(built.byLevel[id] ?? {}).map(([group, geometry]) => ({
+        key: `${id}:${group}`,
+        group: group as WallGroup,
+        geometry,
+      })),
+    );
+  }, [built, visibleLevels, model.levels]);
+
+  useEffect(() => {
+    onStats?.({ wallCount: built.wallCount, meshCount: shown.length });
+  }, [built.wallCount, shown.length, onStats]);
+
+  // Merged geometries are owned by this component; release them on unmount.
+  useEffect(() => {
+    return () => {
+      for (const g of Object.values(built.groups)) g?.dispose();
+      for (const byGroup of Object.values(built.byLevel)) {
+        for (const g of Object.values(byGroup)) g?.dispose();
+      }
+    };
+  }, [built]);
+
+  return (
+    <group>
+      {shown.map(({ key, group, geometry }) =>
+        geometry ? (
+          <mesh
+            key={key}
+            geometry={geometry}
+            material={materials[MATERIAL_OF[group]]}
+            castShadow
+            receiveShadow
+          />
+        ) : null,
+      )}
+    </group>
+  );
+}

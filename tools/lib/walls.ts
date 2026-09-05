@@ -177,6 +177,73 @@ function hasLineBetween(lines: LocalSpan[], i: number, j: number, lo: number, hi
   return false;
 }
 
+/**
+ * Would this pair be the third rung of a ladder? If the line just outside
+ * either face sits at roughly the same spacing and covers the same run, these
+ * are evenly spaced lines — hatch, tile, treads, shelving — not a wall.
+ */
+function isPartOfStack(
+  lines: LocalSpan[],
+  i: number,
+  j: number,
+  gap: number,
+  lo: number,
+  hi: number,
+): boolean {
+  const similar = (g: number): boolean => Math.abs(g - gap) < gap * 0.3;
+  const covers = (m: LocalSpan): boolean =>
+    Math.min(m.b, hi) - Math.max(m.a, lo) > (hi - lo) * 0.5;
+
+  const before = lines[i - 1];
+  if (before && similar(lines[i]!.off - before.off) && covers(before)) return true;
+
+  const after = lines[j + 1];
+  if (after && similar(after.off - lines[j]!.off) && covers(after)) return true;
+
+  return false;
+}
+
+/**
+ * Collapse walls that describe the same physical wall. One wall face can be
+ * drawn several times at slightly different offsets, so the pairing emits a
+ * cluster of near-identical centrelines.
+ */
+export function dedupeWalls(walls: DraftWall[]): DraftWall[] {
+  const axisOf = (w: DraftWall): "x" | "y" =>
+    Math.abs(w.end[0] - w.start[0]) > Math.abs(w.end[1] - w.start[1]) ? "x" : "y";
+
+  const out: DraftWall[] = [];
+  for (const w of walls) {
+    const ax = axisOf(w);
+    const off = ax === "x" ? w.start[1] : w.start[0];
+    const a = ax === "x" ? w.start[0] : w.start[1];
+    const b = ax === "x" ? w.end[0] : w.end[1];
+
+    const hit = out.find((o) => {
+      if (o.frame !== w.frame || axisOf(o) !== ax) return false;
+      const ooff = ax === "x" ? o.start[1] : o.start[0];
+      if (Math.abs(ooff - off) > 0.4) return false; // within ~5 inches
+      const oa = ax === "x" ? o.start[0] : o.start[1];
+      const ob = ax === "x" ? o.end[0] : o.end[1];
+      return Math.min(ob, b) - Math.max(oa, a) > 0; // extents overlap at all
+    });
+
+    if (!hit) {
+      out.push({ ...w });
+      continue;
+    }
+    // Keep the longer run, and the thicker reading — a thin duplicate is
+    // usually one face paired with a trim or furring line.
+    if (w.lengthFt > hit.lengthFt) {
+      hit.start = w.start;
+      hit.end = w.end;
+      hit.lengthFt = w.lengthFt;
+    }
+    hit.thicknessIn = Math.max(hit.thicknessIn, w.thicknessIn);
+  }
+  return out;
+}
+
 /** Rotate a point into a frame's local coordinates. */
 function toLocal(x: number, y: number, rotDeg: number): [number, number] {
   const t = (-rotDeg * Math.PI) / 180;
@@ -226,10 +293,14 @@ export function detectWalls(segments: Segment[], frames: Frame[]): DraftWall[] {
           const hi = Math.min(lines[i]!.b, lines[j]!.b);
           if (hi - lo < MIN_OVERLAP_UNITS) continue;
 
-          // The wall test: two faces with nothing drawn between them. This is
-          // what rejects hatch fill, tile, stair treads and cabinet runs, all of
-          // which are parallel lines at wall-like spacings but come in stacks.
+          // The wall test: two faces with nothing drawn between them.
           if (hasLineBetween(lines, i, j, lo, hi)) continue;
+
+          // ...but an evenly spaced STACK of lines also passes that test, since
+          // each adjacent pair has nothing between it. Hatch fill, tile, stair
+          // treads and cabinet runs all look like this. A real wall's two faces
+          // are isolated: the next line out is a room away, not another 4".
+          if (isPartOfStack(lines, i, j, gap, lo, hi)) continue;
 
           const mid = (lines[i]!.off + lines[j]!.off) / 2;
           const start: [number, number] = axis.horiz
