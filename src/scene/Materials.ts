@@ -39,10 +39,24 @@ export const materials = {
     roughness: 0.55,
     metalness: 0.35,
   }),
-  /** Warm wood laminate — the floor finish for most of the house. */
+  /**
+   * Floor finishes, straight from the A501 room finish schedule. Three appear:
+   * WOOD LAMINATE across most of the house, TILE in the bathrooms, and SEALED
+   * CONCRETE in the garage, utility and storage.
+   */
   floor: new THREE.MeshStandardMaterial({
     color: "#b08d63",
     roughness: 0.7,
+    metalness: 0,
+  }),
+  floorTile: new THREE.MeshStandardMaterial({
+    color: "#cfcac2",
+    roughness: 0.35,
+    metalness: 0,
+  }),
+  floorConcrete: new THREE.MeshStandardMaterial({
+    color: "#9d9d99",
+    roughness: 0.9,
     metalness: 0,
   }),
   /** Composite plank decking (A101 note FL-07), and the stair treads. */
@@ -56,6 +70,25 @@ export const materials = {
     color: "#3d4043",
     roughness: 0.5,
     metalness: 0.4,
+  }),
+  /**
+   * Glazing. Transparent with a slight tint and a low roughness so it catches
+   * the sun; `side: DoubleSide` because a pane is one quad and is seen from
+   * inside during the walkthrough as well as outside.
+   */
+  glass: new THREE.MeshStandardMaterial({
+    color: "#9fb6c4",
+    roughness: 0.08,
+    metalness: 0.1,
+    transparent: true,
+    opacity: 0.32,
+    side: THREE.DoubleSide,
+  }),
+  /** Dark window and door frames, matching the A902 renders. */
+  frame: new THREE.MeshStandardMaterial({
+    color: "#2f3236",
+    roughness: 0.55,
+    metalness: 0.2,
   }),
   ground: new THREE.MeshStandardMaterial({
     color: "#8c9184",

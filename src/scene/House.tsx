@@ -3,6 +3,7 @@ import type { HouseModel } from "../model/schema";
 import { buildWalls, type WallGroup } from "../geometry/buildWalls";
 import { buildFloors } from "../geometry/buildFloors";
 import { buildFeatures } from "../geometry/buildFeatures";
+import { buildGlazing } from "../geometry/buildGlazing";
 import { materials } from "./Materials";
 
 const MATERIAL_OF: Record<WallGroup, keyof typeof materials> = {
@@ -23,6 +24,7 @@ export function House({ model, visibleLevels, showRoof = true, onStats }: HouseP
   const built = useMemo(() => buildWalls(model), [model]);
   const floors = useMemo(() => buildFloors(model), [model]);
   const features = useMemo(() => buildFeatures(model), [model]);
+  const glazing = useMemo(() => buildGlazing(model), [model]);
 
   const shown = useMemo(() => {
     const levels = visibleLevels ?? model.levels.map((l) => l.id);
@@ -75,7 +77,12 @@ export function House({ model, visibleLevels, showRoof = true, onStats }: HouseP
     onStats?.({
       wallCount: built.wallCount,
       meshCount:
-        shown.length + floorMeshes.length + featureMeshes.length + (showRoof && features.roof ? 1 : 0),
+        shown.length +
+        floorMeshes.length +
+        featureMeshes.length +
+        (showRoof && features.roof ? 1 : 0) +
+        (glazing.glass ? 1 : 0) +
+        (glazing.frames ? 1 : 0),
     });
   }, [
     built.wallCount,
@@ -84,6 +91,8 @@ export function House({ model, visibleLevels, showRoof = true, onStats }: HouseP
     featureMeshes.length,
     showRoof,
     features.roof,
+    glazing.glass,
+    glazing.frames,
     onStats,
   ]);
 
@@ -95,6 +104,13 @@ export function House({ model, visibleLevels, showRoof = true, onStats }: HouseP
       features.roof?.dispose();
     };
   }, [features]);
+
+  useEffect(() => {
+    return () => {
+      glazing.glass?.dispose();
+      glazing.frames?.dispose();
+    };
+  }, [glazing]);
 
   // Merged geometries are owned by this component; release them on unmount.
   useEffect(() => {
@@ -109,6 +125,9 @@ export function House({ model, visibleLevels, showRoof = true, onStats }: HouseP
   useEffect(() => {
     return () => {
       for (const g of Object.values(floors.byLevel)) g.dispose();
+      for (const group of Object.values(floors.finishes)) {
+        for (const g of Object.values(group)) g?.dispose();
+      }
     };
   }, [floors]);
 
@@ -117,9 +136,23 @@ export function House({ model, visibleLevels, showRoof = true, onStats }: HouseP
       {floorMeshes.map(({ id, geometry }) => (
         <mesh key={`floor-${id}`} geometry={geometry} material={materials.floor} receiveShadow />
       ))}
+      {visible.flatMap((id) =>
+        Object.entries(floors.finishes[id] ?? {}).map(([mat, geometry]) => (
+          <mesh
+            key={`finish-${id}-${mat}`}
+            geometry={geometry}
+            material={materials[mat as keyof typeof materials]}
+            receiveShadow
+          />
+        )),
+      )}
       {showRoof && features.roof && (
         <mesh geometry={features.roof} material={materials.roof} castShadow receiveShadow />
       )}
+      {glazing.frames && (
+        <mesh geometry={glazing.frames} material={materials.frame} castShadow receiveShadow />
+      )}
+      {glazing.glass && <mesh geometry={glazing.glass} material={materials.glass} />}
       {featureMeshes.map(({ key, geometry, mat }) => (
         <mesh key={key} geometry={geometry} material={materials[mat]} castShadow receiveShadow />
       ))}

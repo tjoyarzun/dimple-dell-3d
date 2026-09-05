@@ -38,23 +38,61 @@ function slabGeometry(
   return merged ?? null;
 }
 
+export type FloorFinish = "floor" | "floorTile" | "floorConcrete";
+
+/**
+ * Map the A501 finish string onto a material. The schedule uses three:
+ * WOOD LAMINATE, TILE, and SEALED CONCRETE.
+ */
+export function finishMaterial(finish: string): FloorFinish {
+  if (/TILE/i.test(finish)) return "floorTile";
+  if (/CONCRETE/i.test(finish)) return "floorConcrete";
+  return "floor";
+}
+
 export interface BuiltFloors {
   byLevel: Record<string, THREE.BufferGeometry>;
+  /** Room floors by level and finish, laid a hair above the slab. */
+  finishes: Record<string, Partial<Record<FloorFinish, THREE.BufferGeometry>>>;
   rectCount: number;
 }
 
 export function buildFloors(model: HouseModel): BuiltFloors {
   const off = planOffset(model);
   const byLevel: Record<string, THREE.BufferGeometry> = {};
+  const finishes: BuiltFloors["finishes"] = {};
   let rectCount = 0;
 
   for (const level of model.levels) {
-    if (level.slab.length === 0) continue;
-    const geo = slabGeometry(level.slab, level.elevation, off);
-    if (!geo) continue;
-    byLevel[level.id] = geo;
-    rectCount += level.slab.length;
+    if (level.slab.length > 0) {
+      const geo = slabGeometry(level.slab, level.elevation, off);
+      if (geo) {
+        byLevel[level.id] = geo;
+        rectCount += level.slab.length;
+      }
+    }
+
+    // Room floors, grouped by finish. Several rooms can share one region, so
+    // regions are collected per finish and de-duplicated by index — otherwise
+    // an open-plan space is drawn three times.
+    const seen = new Map<FloorFinish, Set<number>>();
+    for (const room of model.rooms) {
+      if (room.level !== level.id || room.regionIndex === null) continue;
+      const mat = finishMaterial(room.floorFinish);
+      if (!seen.has(mat)) seen.set(mat, new Set());
+      seen.get(mat)!.add(room.regionIndex);
+    }
+
+    for (const [mat, indices] of seen) {
+      const rects = [...indices].flatMap((i) => model.roomRegions[i] ?? []);
+      if (rects.length === 0) continue;
+      // A hair above the slab so the finish wins the depth test.
+      const geo = slabGeometry(rects, level.elevation + 0.02, off);
+      if (!geo) continue;
+      finishes[level.id] ??= {};
+      finishes[level.id]![mat] = geo;
+    }
   }
 
-  return { byLevel, rectCount };
+  return { byLevel, finishes, rectCount };
 }

@@ -170,6 +170,18 @@ clerestory-and-chimney mass, not the typical roof plane — putting a roof there
 above the ceilings. The plane used is `11'-0"` (highest L2 ceiling tag, A402) + `11 7/8"` (TJI/210
 rafter depth, structural general notes) = **11.99 ft** above the second floor.
 
+**Roof heights DO exist in the elevations, but not usably.** A201/A202 are drawn in real height —
+their datum labels land at `FIRST LEVEL -10.38`, `SECOND LEVEL 0.62`, `T.O. ROOF 24.36` (text
+baselines ~0.6 ft above the actual -11 / 0 / 23.74). Roof lines on `A-ROOF-OTLN` span **8.0 to 23.75
+ft** with slopes of **1:12 and 5.6:12**, so the roof genuinely steps a great deal. What is missing is
+the correspondence: elevation views sit side by side on the sheet in their own X space, and mapping
+that X back to a plan position needs each view's origin and facing direction. Not attempted rather
+than approximated.
+
+**The roof is NOT oversized**, which was an early suspicion. 2,725 SF is stable across every closing
+radius and both layer sets, and L2 slab (1,592) + deck (559) + ~2 ft overhangs comes to ~2,550. The
+roof covers the decks, which the A902 renders confirm are covered outdoor space.
+
 **Roof pitch is not modelled.** A103 carries no slope callouts. It does cite the code's *"low slope
 roof provisions … from 2 units vertical in 12"*, so these are shallow sheds and a flat plane is a
 close approximation rather than a crude one. What it misses is the stepping between roof areas that
@@ -194,6 +206,21 @@ between them was never detected.
 
 The 16 failures are rooms whose fill either escaped or landed inside a wall. They keep the
 nearest-label behaviour, and the HUD says which regime it is in.
+
+### Materials: what is derivable and what is not
+
+| Material | Source | Status |
+|---|---|---|
+| Floor finishes | A501 room finish schedule + room regions | **Derived.** WOOD LAMINATE, TILE, SEALED CONCRETE, applied per room |
+| Glazing | Opening placements | **Derived.** Glass in every window and in doors whose A501 type says GLASS / LITE |
+| Standing-seam roof, composite decking, cable rail | Sheet notes | **Derived** as single materials |
+| **Stone veneer vs fibre-cement siding** | — | **NOT derivable.** Left unmodelled |
+
+The elevations name the materials in leader notes — *"MANUFACTURED ADHERED STONE VENEER SIDING"*,
+*"FIBER CEMENT HORIZONTAL SIDING - GRAY"* — but never tag which wall gets which. `A-WALL-PATT` holds
+HATCH entities whose pattern names are Revit's generic ids (`FP_1`, `FP_2`), not material names, and
+their boundary points do not parse. Placing stone would therefore be guesswork, and the A902 renders
+make the stone masses prominent enough that guessing wrong would be obvious.
 
 ### The origin trap: block definitions are not model geometry
 
