@@ -1,4 +1,5 @@
 import { Component, useCallback, useMemo, useState, type ReactNode } from "react";
+import { Analytics } from "@vercel/analytics/react";
 import { loadModel } from "./model/loadModel";
 import type { HouseModel } from "./model/schema";
 import { Scene } from "./scene/Scene";
@@ -271,6 +272,24 @@ export default function App() {
   return (
     <ModelBoundary>
       <Viewer model={loadModel()} />
+      {/*
+       * Vercel Web Analytics: how many people open the viewer, and from where.
+       *
+       * Sits OUTSIDE Viewer so a model that fails validation still counts as a
+       * visit — otherwise the one failure worth knowing about is the one that
+       * reports nothing.
+       *
+       * Cookieless and with no persistent identifier, which matters more than
+       * usual here: the page is a floor plan of an occupied home, embedded on a
+       * public site, so nothing about a visitor is stored or followed.
+       *
+       * It loads /_vercel/insights/script.js, an absolute path on the Vercel
+       * origin. Unaffected by `base: "./"` in vite.config.ts, and unaffected by
+       * being framed, because the iframe's own origin IS that deployment. In
+       * local dev the script 404s and the component logs a debug notice; that is
+       * expected and needs no guard.
+       */}
+      <Analytics />
     </ModelBoundary>
   );
 }

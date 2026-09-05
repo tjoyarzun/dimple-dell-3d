@@ -80,6 +80,19 @@ To embed, give the iframe a real height — the app fills its frame:
 **Mobile.** Orbit works by touch (drag to rotate, pinch to zoom). The walkthrough does not, and is
 hidden rather than shown broken — see Accessibility.
 
+**Analytics.** Vercel Web Analytics, via `<Analytics />` in `App.tsx`. Cookieless, no persistent
+identifier — worth stating given the page is a floor plan of an occupied home on a public site.
+
+Two things to know:
+
+- It must be **enabled in the Vercel dashboard** (Project → Analytics). The component alone does
+  nothing; `/_vercel/insights/script.js` only exists once the project has it switched on.
+- It reports **nothing in local dev** — that path 404s off Vercel and the component logs a debug
+  notice. Expected; verify on the deployment, not on `pnpm dev`.
+
+Because the app is framed, the recorded path is the iframe's own (`/`), not the parent page on
+oyarzun.com; the parent shows up as the referrer.
+
 Neither the DWG set nor the PDF is in this repo. They live at:
 
 ```

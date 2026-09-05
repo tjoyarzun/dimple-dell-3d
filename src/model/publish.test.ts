@@ -30,6 +30,22 @@ describe("published build", () => {
     expect(config).toMatch(/base:\s*["']\.\/["']/);
   });
 
+  it("does not let the CSP block the analytics script", () => {
+    // Only `frame-ancestors` is set today, and CSP directives are opt-in, so
+    // scripts are unrestricted. If anyone later adds `script-src` (or a
+    // `default-src` that implies it), Vercel's /_vercel/insights/script.js must
+    // be allowed or analytics silently stops reporting.
+    const vercel = JSON.parse(
+      readFileSync(new URL("../../vercel.json", import.meta.url), "utf8"),
+    ) as { headers: { headers: { key: string; value: string }[] }[] };
+    const csp =
+      vercel.headers.flatMap((h) => h.headers).find((h) => h.key === "Content-Security-Policy")
+        ?.value ?? "";
+    if (/script-src|default-src/.test(csp)) {
+      expect(csp).toMatch(/'self'|va\.vercel-scripts\.com/);
+    }
+  });
+
   it("allows the intended embed and no other", () => {
     const vercel = JSON.parse(
       readFileSync(new URL("../../vercel.json", import.meta.url), "utf8"),
