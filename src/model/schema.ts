@@ -38,6 +38,13 @@ export const Level = z.object({
   defaultCeilingHeight: z.number().positive().nullable(),
   /** Conditioned area stated on the sheet. The area test asserts against this. */
   conditionedSF: z.number().positive(),
+  /**
+   * Floor slab as axis-aligned rectangles [x, y, width, height] in PLAN
+   * coordinates (feet, X east, Y north) — not frame-local, because the floor
+   * spans all three frames. Rectangles rather than an outline: see slab.ts for
+   * why contour tracing was abandoned. Empty means no slab is drawn.
+   */
+  slab: z.array(z.tuple([z.number(), z.number(), z.number(), z.number()])).default([]),
 });
 
 /**

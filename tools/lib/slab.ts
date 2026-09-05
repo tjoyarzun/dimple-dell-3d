@@ -1,0 +1,195 @@
+/**
+ * Floor-slab outline per level, traced from the DWG wall layers.
+ *
+ * Rasterise the wall faces, morphologically close the small gaps, flood-fill
+ * from outside, and trace what is left. This approach failed repeatedly on the
+ * PDF-derived walls — the fill escaped through the 18 ft garage door and the
+ * many faces pairing never detected — but works on the DWG because the wall
+ * layers are complete. Doors and glazing are included in the raster precisely
+ * so their openings are sealed: a slab wants a solid outline, not a walkable one.
+ *
+ * Measured against the areas printed on the sheets:
+ *   L2  1,648 SF traced  vs  1,735 SF stated (1,245 conditioned + 490 garage)   -5%
+ *   L1  1,530 SF traced  vs  1,755 SF stated                                   -13%
+ *
+ * The L1 shortfall is real and not yet explained — likely walk-out areas whose
+ * enclosing walls sit on layers not included here. Recorded rather than tuned
+ * away; the slab is a visual floor, not a source of area truth.
+ *
+ * Output is in PLAN coordinates (feet, X east, Y north), not frame-local: a
+ * footprint spans all three frames, so it cannot belong to any one of them.
+ *
+ * The slab is emitted as RECTANGLES, not an outline polygon. Contour tracing
+ * was tried and abandoned: the boundary of a real footprint contains saddle
+ * vertices where the region pinches, and every chaining rule tried there split
+ * one 1,530 SF loop into three fragments that then failed the area filter.
+ * Greedy rectangle meshing cannot split, needs no tie-breaking rule, and a
+ * floor is a mesh anyway — a polygon was never the thing we needed.
+ */
+import type { Seg } from "./dxf.ts";
+
+const CELL_FT = 0.25;
+const CLOSE_RADIUS_FT = 2;
+/** Rectangles smaller than this are grid crumbs, not floor. */
+const MIN_RECT_SF = 0.5;
+
+/** An axis-aligned rectangle of floor, in plan feet: [x, y, width, height]. */
+export type SlabRect = [number, number, number, number];
+
+export interface Slab {
+  rects: SlabRect[];
+  areaSF: number;
+}
+
+interface Grid {
+  w: number;
+  h: number;
+  minX: number;
+  minY: number;
+  cells: Uint8Array;
+}
+
+function rasterise(segs: Seg[], closeFt: number): Grid | null {
+  if (segs.length === 0) return null;
+  const pad = closeFt * 2 + 2;
+  const xs = segs.flatMap((s) => [s.a[0], s.b[0]]);
+  const ys = segs.flatMap((s) => [s.a[1], s.b[1]]);
+  const minX = Math.min(...xs) - pad;
+  const minY = Math.min(...ys) - pad;
+  const w = Math.ceil((Math.max(...xs) + pad - minX) / CELL_FT);
+  const h = Math.ceil((Math.max(...ys) + pad - minY) / CELL_FT);
+  const cells = new Uint8Array(w * h);
+
+  for (const s of segs) {
+    const len = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]);
+    const n = Math.max(1, Math.ceil(len / (CELL_FT * 0.5)));
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      const x = Math.round((s.a[0] + (s.b[0] - s.a[0]) * t - minX) / CELL_FT);
+      const y = Math.round((s.a[1] + (s.b[1] - s.a[1]) * t - minY) / CELL_FT);
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = x + dx;
+          const ny = y + dy;
+          if (nx >= 0 && ny >= 0 && nx < w && ny < h) cells[ny * w + nx] = 1;
+        }
+      }
+    }
+  }
+  return { w, h, minX, minY, cells };
+}
+
+function morph(src: Uint8Array, w: number, h: number, radius: number, dilate: boolean): Uint8Array {
+  const target = dilate ? 1 : 0;
+  let cur = src;
+  for (let pass = 0; pass < radius; pass++) {
+    const next = new Uint8Array(cur.length);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        let hit = cur[y * w + x] === target;
+        if (!hit) {
+          for (let dy = -1; dy <= 1 && !hit; dy++) {
+            for (let dx = -1; dx <= 1 && !hit; dx++) {
+              const nx = x + dx;
+              const ny = y + dy;
+              const v = nx < 0 || ny < 0 || nx >= w || ny >= h ? 0 : cur[ny * w + nx];
+              if (v === target) hit = true;
+            }
+          }
+        }
+        next[y * w + x] = hit ? target : dilate ? 0 : 1;
+      }
+    }
+    cur = next;
+  }
+  return cur;
+}
+
+function fillInterior(cells: Uint8Array, w: number, h: number): Uint8Array {
+  const outside = new Uint8Array(cells.length);
+  const stack: number[] = [];
+  const push = (i: number): void => {
+    if (cells[i] === 0 && outside[i] === 0) {
+      outside[i] = 1;
+      stack.push(i);
+    }
+  };
+  for (let x = 0; x < w; x++) {
+    push(x);
+    push((h - 1) * w + x);
+  }
+  for (let y = 0; y < h; y++) {
+    push(y * w);
+    push(y * w + w - 1);
+  }
+  while (stack.length > 0) {
+    const i = stack.pop()!;
+    const x = i % w;
+    const y = (i / w) | 0;
+    if (x > 0) push(i - 1);
+    if (x < w - 1) push(i + 1);
+    if (y > 0) push(i - w);
+    if (y < h - 1) push(i + w);
+  }
+  const solid = new Uint8Array(cells.length);
+  for (let i = 0; i < cells.length; i++) solid[i] = outside[i] === 1 ? 0 : 1;
+  return solid;
+}
+
+/**
+ * Merge the filled cells into as few axis-aligned rectangles as possible.
+ * Classic greedy meshing: grow right, then grow down while the full width stays
+ * filled. Typically collapses tens of thousands of cells into a few hundred
+ * rectangles.
+ */
+function greedyRects(solid: Uint8Array, g: Grid): SlabRect[] {
+  const { w, h, minX, minY } = g;
+  const used = new Uint8Array(solid.length);
+  const rects: SlabRect[] = [];
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      if (solid[i] !== 1 || used[i] === 1) continue;
+
+      let wide = 1;
+      while (x + wide < w && solid[i + wide] === 1 && used[i + wide] === 0) wide++;
+
+      let tall = 1;
+      outer: while (y + tall < h) {
+        const row = (y + tall) * w + x;
+        for (let k = 0; k < wide; k++) {
+          if (solid[row + k] !== 1 || used[row + k] === 1) break outer;
+        }
+        tall++;
+      }
+
+      for (let dy = 0; dy < tall; dy++) {
+        for (let dx = 0; dx < wide; dx++) used[(y + dy) * w + x + dx] = 1;
+      }
+
+      const areaSF = wide * tall * CELL_FT * CELL_FT;
+      if (areaSF < MIN_RECT_SF) continue;
+      rects.push([
+        Number((minX + x * CELL_FT).toFixed(3)),
+        Number((minY + y * CELL_FT).toFixed(3)),
+        Number((wide * CELL_FT).toFixed(3)),
+        Number((tall * CELL_FT).toFixed(3)),
+      ]);
+    }
+  }
+  return rects;
+}
+
+export function buildSlab(segs: Seg[], closeFt = CLOSE_RADIUS_FT): Slab {
+  const grid = rasterise(segs, closeFt);
+  if (!grid) return { rects: [], areaSF: 0 };
+
+  const r = Math.round(closeFt / CELL_FT);
+  const closed = morph(morph(grid.cells, grid.w, grid.h, r, true), grid.w, grid.h, r, false);
+  const solid = fillInterior(closed, grid.w, grid.h);
+
+  const rects = greedyRects(solid, grid);
+  const areaSF = rects.reduce((s, [, , rw, rh]) => s + rw * rh, 0);
+  return { rects, areaSF };
+}

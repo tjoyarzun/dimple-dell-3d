@@ -14,7 +14,8 @@ import { writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readDxf, segmentsOnLayers, type Seg } from "./lib/dxf.ts";
-import { detectFrames, detectWalls, dangling, type Wall } from "./lib/dxf-walls.ts";
+import { detectFrames, detectWalls, joinCorners, dangling, type Wall } from "./lib/dxf-walls.ts";
+import { buildSlab, type SlabRect } from "./lib/slab.ts";
 import { DOORS, WINDOWS, ROOMS, parseFeetInches } from "./data/a501-schedules.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -26,6 +27,14 @@ const force = process.argv.includes("--force");
 /** Layers carrying wall faces. Everything else on the sheet is ignored. */
 const WALL_LAYERS = new Set(["A-WALL", "I-WALL", "S-FNDN"]);
 
+/**
+ * Layers rasterised for the floor slab. Doors and glazing are INCLUDED so their
+ * openings are sealed — a slab wants a solid outline. S-FNDN is EXCLUDED: it
+ * carries footings that project well beyond the walls and inflated the traced
+ * area by ~20%.
+ */
+const SLAB_LAYERS = new Set(["A-WALL", "I-WALL", "A-DOOR", "A-DOOR-FRAM", "A-GLAZ"]);
+
 const SHEETS = [
   { file: "a101", level: "L1" },
   { file: "a102", level: "L2" },
@@ -36,7 +45,12 @@ const loaded = SHEETS.map((s) => {
   if (!existsSync(p)) {
     throw new Error(`missing ${p} — run 'pnpm dxf:convert' first`);
   }
-  return { ...s, segs: segmentsOnLayers(readDxf(p), WALL_LAYERS) };
+  const ents = readDxf(p);
+  return {
+    ...s,
+    segs: segmentsOnLayers(ents, WALL_LAYERS),
+    slabSegs: segmentsOnLayers(ents, SLAB_LAYERS),
+  };
 });
 
 /**
@@ -57,6 +71,13 @@ for (const f of frames) {
   );
 }
 
+const slabs: Record<string, SlabRect[]> = {};
+for (const { level, slabSegs } of loaded) {
+  const slab = buildSlab(slabSegs);
+  slabs[level] = slab.rects;
+  console.log(`   ${level} slab: ${slab.areaSF.toFixed(0)} SF in ${slab.rects.length} rects`);
+}
+
 function classify(w: Wall): string {
   const inches = w.thicknessFt * 12;
   if (w.foundation || inches >= 7.5) return "foundation";
@@ -65,12 +86,14 @@ function classify(w: Wall): string {
 }
 
 const walls = loaded.flatMap(({ segs, level }) => {
-  const found = detectWalls(segs, frames);
+  const raw = detectWalls(segs, frames);
+  const found = joinCorners(raw);
+  const before = dangling(raw);
   const d = dangling(found);
   console.log(
     `   ${level}: ${segs.length} face segments -> ${found.length} walls ` +
       `(>=3 ft: ${found.filter((w) => w.lengthFt >= 3).length}), ` +
-      `dangling endpoints ${d.free}/${d.total}`,
+      `dangling endpoints ${before.free} -> ${d.free} of ${d.total}`,
   );
   return found
     .filter((w) => w.lengthFt >= 1.5)
@@ -123,6 +146,7 @@ const model = {
       elevation: -11.0, // A301 level datum
       defaultCeilingHeight: 9.0, // 11'-0" floor-to-floor less a ~2'-0" truss assembly
       conditionedSF: 1755, // stated on A101
+      slab: slabs.L1 ?? [],
     },
     {
       id: "L2",
@@ -130,6 +154,7 @@ const model = {
       elevation: 0.0, // the architect's datum
       defaultCeilingHeight: 9.0, // varies 8'-11" (A301) to 11'-0" (A402); per-room overrides
       conditionedSF: 1245, // stated on A102
+      slab: slabs.L2 ?? [],
     },
   ],
   frames: frames.map((f) => ({

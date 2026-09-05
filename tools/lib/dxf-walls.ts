@@ -234,17 +234,94 @@ export function detectWalls(segs: Seg[], frames: Frame[]): Wall[] {
   return walls;
 }
 
-/** Endpoints with no neighbour within `tol` feet — the "holes" metric. */
-export function dangling(walls: Wall[], tol = 1.0): { free: number; total: number } {
-  const pts = walls.flatMap((w) => [w.start, w.end]);
-  let free = 0;
-  for (let i = 0; i < pts.length; i++) {
-    let near = false;
-    for (let j = 0; j < pts.length && !near; j++) {
-      if (i === j) continue;
-      near = Math.hypot(pts[i]![0] - pts[j]![0], pts[i]![1] - pts[j]![1]) < tol;
+/**
+ * Reach each wall end out to a crossing wall so corners actually close.
+ *
+ * Without this the model reads as a scatter of loose panels rather than rooms:
+ * every wall stops at its own face line, so each corner has a notch the width
+ * of the crossing wall. Extending is only safe because the DWG's wall layers
+ * are complete — the same pass on the PDF-derived data did nothing, since the
+ * wall being reached for usually had not been detected at all.
+ *
+ * Only within a frame. The blocks meet at 10 degrees, and forcing a junction
+ * across that boundary would invent geometry.
+ */
+export function joinCorners(walls: Wall[], reachFt = 1.25): Wall[] {
+  const axisOf = (w: Wall): "x" | "y" =>
+    Math.abs(w.end[0] - w.start[0]) >= Math.abs(w.end[1] - w.start[1]) ? "x" : "y";
+
+  const out = walls.map((w) => ({
+    ...w,
+    start: [...w.start] as [number, number],
+    end: [...w.end] as [number, number],
+  }));
+
+  for (const w of out) {
+    const ax = axisOf(w);
+    const i = ax === "x" ? 0 : 1; // index that runs along the wall
+    const j = 1 - i; // index that is constant along it
+    const off = w.start[j]!;
+
+    for (const end of [w.start, w.end] as const) {
+      const crossing = out.filter((o) => o.frame === w.frame && axisOf(o) !== ax);
+      let best: number | null = null;
+
+      for (const o of crossing) {
+        const oi = axisOf(o) === "x" ? 0 : 1;
+        const oj = 1 - oi;
+        // The crossing wall must actually span our offset, or it is elsewhere.
+        const lo = Math.min(o.start[oi]!, o.end[oi]!);
+        const hi = Math.max(o.start[oi]!, o.end[oi]!);
+        if (off < lo - 0.5 || off > hi + 0.5) continue;
+
+        const target = o.start[oj]!;
+        const d = Math.abs(target - end[i]!);
+        if (d > reachFt || d < 1e-9) continue;
+        if (best === null || d < Math.abs(best - end[i]!)) best = target;
+      }
+
+      if (best !== null) end[i] = best;
     }
-    if (!near) free++;
   }
-  return { free, total: pts.length };
+
+  for (const w of out) {
+    w.lengthFt = Math.hypot(w.end[0] - w.start[0], w.end[1] - w.start[1]);
+  }
+  return out;
+}
+
+/**
+ * Endpoints not touching any other wall within `tol` feet — the "holes" metric.
+ *
+ * Measured point-to-SEGMENT, not point-to-endpoint. A correct T-junction has
+ * its stem landing mid-span of another wall, with that wall's own endpoints far
+ * away; an endpoint-only test scores every such junction as a hole and hides
+ * whether corner joining did anything.
+ */
+export function dangling(walls: Wall[], tol = 0.75): { free: number; total: number } {
+  const distToSeg = (p: [number, number], a: [number, number], b: [number, number]): number => {
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const l2 = dx * dx + dy * dy;
+    if (l2 === 0) return Math.hypot(p[0] - a[0], p[1] - a[1]);
+    let t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2;
+    t = Math.max(0, Math.min(1, t));
+    return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
+  };
+
+  let free = 0;
+  let total = 0;
+  for (let i = 0; i < walls.length; i++) {
+    for (const p of [walls[i]!.start, walls[i]!.end]) {
+      total++;
+      let touching = false;
+      for (let j = 0; j < walls.length && !touching; j++) {
+        if (i === j) continue;
+        if (walls[j]!.frame !== walls[i]!.frame) continue;
+        touching = distToSeg(p, walls[j]!.start, walls[j]!.end) < tol;
+      }
+      if (!touching) free++;
+    }
+  }
+  return { free, total };
 }

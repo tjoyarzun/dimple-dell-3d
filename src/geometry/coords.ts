@@ -4,15 +4,21 @@
  * Three spaces are in play:
  *
  *   frame-local  what the model stores. Feet, axis-aligned to one of the
- *                building's two rotated blocks.
- *   page         the plan sheet's space. Feet. Obtained by rotating
- *                frame-local by the frame's rotation.
+ *                building's rotated blocks.
+ *   plan         the DWG's model space. Feet. X is EAST, Y is NORTH.
+ *                Obtained by rotating frame-local by the frame's rotation.
  *   world        three.js. The plan lies in XZ, height is Y.
  *
- * Page Y increases downward (it comes from SVG), and mapping it straight to
- * world Z means that looking down the -Y axis shows the plan the same way up as
- * the sheet. That is worth preserving: it makes the dollhouse view directly
- * comparable to A101/A102.
+ * The mapping is `world = (planX, height, -planY)`, and the negation matters.
+ *
+ * CAD is Y-up: +Y is north. three.js is Y-up too, but the ground plane is XZ,
+ * and looking down at it from above puts +Z at the BOTTOM of the screen. So
+ * north must become -Z. Mapping planY straight to worldZ mirrors the building
+ * north-to-south: it put the garage and front door on the north side when the
+ * drawing has them south, and the deck south when it should be north.
+ *
+ * (An earlier version of this file inherited the rule from the SVG pipeline,
+ * where page Y really did increase downward. The DWG is the opposite.)
  */
 import type { Frame, HouseModel, Point } from "../model/schema";
 
@@ -51,10 +57,15 @@ export function planOffset(model: HouseModel): PlanOffset {
   };
 }
 
-/** frame-local -> world XZ, with the plan offset applied. */
+/**
+ * frame-local -> world XZ, centred.
+ *
+ * Note the negated Y: north (+planY) becomes -Z so the model is not mirrored.
+ * See the header.
+ */
 export function frameToWorldXZ(p: Point, frame: Frame, off: PlanOffset): [number, number] {
   const [px, py] = frameToPage(p, frame);
-  return [px - off.x, py - off.z];
+  return [px - off.x, -(py - off.z)];
 }
 
 /** Overall plan extent in feet, for framing the default camera. */

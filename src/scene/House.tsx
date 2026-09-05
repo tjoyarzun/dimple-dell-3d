@@ -1,6 +1,7 @@
 import { useMemo, useEffect } from "react";
 import type { HouseModel } from "../model/schema";
 import { buildWalls, type WallGroup } from "../geometry/buildWalls";
+import { buildFloors } from "../geometry/buildFloors";
 import { materials } from "./Materials";
 
 const MATERIAL_OF: Record<WallGroup, keyof typeof materials> = {
@@ -18,6 +19,7 @@ export interface HouseProps {
 
 export function House({ model, visibleLevels, onStats }: HouseProps) {
   const built = useMemo(() => buildWalls(model), [model]);
+  const floors = useMemo(() => buildFloors(model), [model]);
 
   const shown = useMemo(() => {
     const levels = visibleLevels ?? model.levels.map((l) => l.id);
@@ -40,9 +42,15 @@ export function House({ model, visibleLevels, onStats }: HouseProps) {
     );
   }, [built, visibleLevels, model.levels]);
 
+  const visible = visibleLevels ?? model.levels.map((l) => l.id);
+  const floorMeshes = useMemo(
+    () => visible.filter((id) => floors.byLevel[id]).map((id) => ({ id, geometry: floors.byLevel[id]! })),
+    [floors, visible],
+  );
+
   useEffect(() => {
-    onStats?.({ wallCount: built.wallCount, meshCount: shown.length });
-  }, [built.wallCount, shown.length, onStats]);
+    onStats?.({ wallCount: built.wallCount, meshCount: shown.length + floorMeshes.length });
+  }, [built.wallCount, shown.length, floorMeshes.length, onStats]);
 
   // Merged geometries are owned by this component; release them on unmount.
   useEffect(() => {
@@ -54,8 +62,17 @@ export function House({ model, visibleLevels, onStats }: HouseProps) {
     };
   }, [built]);
 
+  useEffect(() => {
+    return () => {
+      for (const g of Object.values(floors.byLevel)) g.dispose();
+    };
+  }, [floors]);
+
   return (
     <group>
+      {floorMeshes.map(({ id, geometry }) => (
+        <mesh key={`floor-${id}`} geometry={geometry} material={materials.floor} receiveShadow />
+      ))}
       {shown.map(({ key, group, geometry }) =>
         geometry ? (
           <mesh

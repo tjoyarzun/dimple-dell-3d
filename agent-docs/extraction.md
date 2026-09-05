@@ -51,6 +51,43 @@ Frames are detected **once, pooled across both levels** — per-sheet detection 
 disagree by a fraction of a degree, which compounds across a 70 ft building into walls that no
 longer stack.
 
+### Orientation: CAD is Y-up, three.js ground is XZ
+
+`coords.ts` originally mapped plan Y straight to world Z, a rule inherited from the SVG pipeline
+where page Y really did increase downward. **DWG is the opposite: +Y is north.** Looking down at the
+XZ ground plane puts +Z at the bottom of the screen, so north must become **-Z**. Getting this wrong
+mirrors the building north-to-south — it put the garage and front door on the north side when the
+drawing has them south, and the deck south when it should be north.
+
+Confirmed against `A-AREA-IDEN`, which carries room-name MTEXT at real coordinates:
+
+| Room | Plan position (ft) | |
+|---|---|---|
+| 2-CAR GARAGE | (-567.4, 276.2) | lowest Y = south, lowest X = west |
+| ENTRY | (-550.1, 289.2) | |
+| KITCHEN | (-553.6, 312.9) | highest Y = north, where the deck is |
+
+### Floor slabs: rectangles, not a polygon
+
+Contour tracing of the footprint was tried and abandoned. The boundary of a real footprint contains
+saddle vertices where the region pinches to a point, and every chaining rule tried there split one
+1,530 SF loop into three fragments (723, 279 and 120 edges) that then failed the minimum-area
+filter — tracing 761 SF of a 1,530 SF slab. Fixes attempted and ruled out: storing multiple outgoing
+edges per vertex, planar face traversal (next edge clockwise from the reverse of the incoming one),
+and closed-loop Douglas-Peucker.
+
+Greedy rectangle meshing replaced it: grow right, then grow down while the full width stays filled.
+It cannot split, needs no tie-breaking rule, and collapses ~24,000 cells into ~150 rectangles.
+**A floor is a mesh; a polygon was never the thing we needed.**
+
+| Level | Slab | Stated |
+|---|---|---|
+| L1 | 1,518 SF in 154 rects | 1,755 SF conditioned (-13%) |
+| L2 | 1,637 SF in 143 rects | 1,735 SF = 1,245 conditioned + 490 garage (-6%) |
+
+The L1 shortfall is real and unexplained — likely walk-out areas whose enclosing walls sit on layers
+not in `SLAB_LAYERS`. Recorded rather than tuned away: the slab is a visual floor, not area truth.
+
 ### One bug worth remembering
 
 Pairing originally used a greedy "each face pairs at most once, take the nearest partner" rule. That
