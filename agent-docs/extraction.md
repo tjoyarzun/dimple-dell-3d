@@ -1,0 +1,148 @@
+# Extracting geometry from the permit PDF
+
+What worked, what didn't, and the numbers needed to redo it. Written during the Phase 1 spike
+(2026-09-05) so a re-extraction doesn't start from zero.
+
+Source: `~/Downloads/37542 combined plans-Reviewed-Approved (1).pdf` — 37 pages, Sandy City permit
+`RES08252025-037452`, approved 12-29-2025. Not in this repo (README > Privacy).
+
+## Dead end: text extraction
+
+`pdftotext` recovers **almost no dimension strings** from the plan sheets. The CAD text is flattened
+to vector outlines, so there is nothing to scrape. On A101 it returned 8 dimension strings for a
+sheet carrying hundreds.
+
+Don't build on it. The glyphs *are* present in the SVG as reusable `<defs>` shapes referenced by
+`<use>`, so text is theoretically recoverable by mapping glyph ids to characters — but that is a
+much larger job than measuring the geometry directly, and the geometry is what we actually need.
+
+## What works: `pdftocairo -svg`
+
+```bash
+pdftocairo -svg -f 10 -l 10 "<pdf>" a102.svg
+```
+
+The sheets are effectively pure vector. A102 yields:
+
+| | |
+|---|---|
+| `<path>` elements | 34,703 |
+| straight segments recovered | 31,566 |
+| raster images | 2 |
+| distinct transforms | **2** (33,440 share `matrix(0, 0.12, 0.12, 0, 0, 0)`) |
+
+One coordinate space, no curves to approximate, no rasters to trace. About as good as this gets.
+
+Everything before `</defs>` is glyph outlines — drop it wholesale before parsing.
+
+## The scale: 18 SVG units per foot
+
+**Exact, not fitted.** `pdftocairo` writes PDF points as SVG user units (72 per inch). The plan
+sheets are **ARCH D, 36" × 24"** — the SVG viewBox is 2592 × 1728, which is exactly 36 × 24 at 72
+units/inch. The floor plans are drawn at **1/4" = 1'-0"**. So:
+
+```
+72 units/inch ÷ 4 (inches per foot at 1/4" scale) = 18 units per foot
+```
+
+### A trap worth recording
+
+`pdfinfo` reports `Page size: 790.866 x 612.283 pts` — that is **page 1**, the permit report cover,
+not the plan sheets. Trusting it produced a wrong sheet size (ANSI C 22×17), a wrong scale
+(29.5 px/ft), and an hour of contradictory evidence. Always check the size of the page you actually
+care about.
+
+### Three independent confirmations
+
+| Check | Expected | Measured | Error |
+|---|---|---|---|
+| 2-car garage (room 217) area | 490 SF stated on A102 | 22.6 × 21.1 ft = **477 SF** | 2.7% |
+| A103 "roof frontage to slope" | `57'-2 1/2"` = 57.208 ft | segments at **57.43** and **56.74 ft** | brackets it |
+| Wall thickness quantum | whole inches | comb at exactly 1.5 units = **1.00"** | exact |
+
+The garage residual is expected: the measurement is wall centerline to centerline, the stated area
+is interior.
+
+## The building is two rotated rectilinear blocks
+
+Not arbitrary angles — this is the single most useful structural finding.
+
+| Frame | Rotation (page space) | Aligned length |
+|---|---|---|
+| `main` | **20.298°** | 82,263 |
+| `wing` | **10.001°** | 47,469 |
+| | **10.297° between them** | |
+
+Both blocks are internally rectilinear. Un-rotating each into its own local frame makes wall
+extraction, hand-correction, and 2D collision all tractable. The model schema carries a `frame` on
+every wall for exactly this reason.
+
+Note the garage sits in `wing` (10°/100°), not `main` — a filter tuned only to `main` finds nothing
+there.
+
+## Identifying walls: pairing, not stroke width
+
+**Stroke width does not separate walls from non-walls.** It separates flattened *glyphs* from real
+linework — `w=2` has a median length of 0.97 units across 28,600 segments — but among linework the
+weights are mixed. The garage's own walls appear at `w=4`, `w=6`, and `w=13`.
+
+What actually defines a wall on a floor plan is **two parallel faces with nothing drawn between
+them.** Three rules, applied in order:
+
+1. **Drop page-aligned linework** (within 1.5° of 0°/90°). The building is rotated on the sheet, so
+   nothing of it is page-aligned — this cleanly removes the sheet border, title block, schedule
+   rules, and note boxes, including the 2,518-unit border segment.
+2. **Consolidate.** The sheet redraws identical lines several times, and one wall face arrives as
+   many short collinear pieces. Merge by offset (within 0.5") and touching extent first, or the
+   "nothing between" test cannot be evaluated.
+3. **Pair, then reject any pair with a third line between them** covering more than half their
+   shared run. This is what kills hatch fill, tile, stair treads, and cabinet runs — all of which
+   are parallel lines at wall-like spacings, but arrive in stacks.
+
+Effect on A102: **6,857 candidate pairs → 180.**
+
+### Resulting thickness distribution
+
+| Thickness | A101 (lower) | A102 (main) | Reading |
+|---|---|---|---|
+| 4.0" | 96 | 61 | interior 2x4 — the dominant wall |
+| 4.5" | 23 | 10 | 2x4 + gyp both faces |
+| 6.0" | 12 | 34 | exterior 2x6 |
+| 6.5" | 12 | 15 | 2x6 + gyp + sheathing |
+| 8.0"–9.5" | ~40 | ~24 | foundation / furred walls |
+
+Architecturally coherent, which is the point: A101 is the walk-out level and carries far more thick
+wall, because it is partly below grade on concrete. A102 is framed. Wall counts land at **101 (L1)**
+and **74 (L2)** walls ≥ 4 ft, plausible for 20 rooms per level.
+
+## Constants (in `tools/lib/walls.ts`)
+
+| Constant | Value | Why |
+|---|---|---|
+| `UNITS_PER_FOOT` | 18 | derived above |
+| `MIN_SEGMENT_UNITS` | 12 (8") | below this is glyph strokes and hatch ticks |
+| `MIN_THICKNESS_UNITS` | 5.25 (3.5") | a bare 2x4 is the thinnest real wall |
+| `MAX_THICKNESS_UNITS` | 15 (10") | above this is cabinetry or dimension lines |
+| `MIN_OVERLAP_UNITS` | 36 (2 ft) | shorter co-runs are jamb details |
+| `SAME_LINE_UNITS` | 0.75 (0.5") | closer than this is one line drawn twice |
+
+## What this does not solve
+
+- **Heights.** Nothing in a floor plan carries them. Floor-to-floor and plate heights must be read
+  off sections A301–A303 (pages 14–16), constrained by `T.O. ROOF 23'-8 7/8"` on A201.
+- **Openings.** Door and window positions are *not* derived from the linework. They come from the
+  A501 schedules (44 doors, 24 window types, all with exact sizes) and are placed by hand against
+  the plan. The schedule is authoritative and far more reliable than inferring gaps.
+- **Which wall is which.** The detector emits centerlines, not room boundaries. Assigning walls to
+  rooms is the hand-correction pass.
+- **Roof planes.** A103 plus the elevations, by hand.
+
+## Re-running
+
+```bash
+pnpm extract:svg        # pages 9, 10, 11 -> tools/out/*.svg
+pnpm extract:segments   # -> *.segments.json, prints lineweight + bearing diagnostics
+pnpm extract:walls      # -> *.walls.draft.json, prints frames + thickness histogram
+```
+
+All output is gitignored — it is the floor plan in another shape.
