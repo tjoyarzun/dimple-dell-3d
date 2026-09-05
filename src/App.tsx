@@ -226,7 +226,7 @@ function Viewer({ model }: { model: HouseModel }) {
           <div className="rounded bg-neutral-900/85 px-4 py-2 text-center text-sm text-white">
             <div className="font-medium">{currentRoom ?? "—"}</div>
             <div className="text-xs text-neutral-300">
-              nearest room label — approximate until room polygons are traced
+              21 of 37 rooms have a traced area; elsewhere this is the nearest label
             </div>
           </div>
           <div className="rounded bg-white/85 px-3 py-1 text-xs text-neutral-700">

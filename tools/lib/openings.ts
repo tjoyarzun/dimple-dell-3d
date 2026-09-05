@@ -16,7 +16,7 @@
  *
  * All output in FEET.
  */
-import type { DxfEntity } from "./dxf.ts";
+import type { DxfEntity, Seg } from "./dxf.ts";
 import { toFeet } from "./dxf.ts";
 
 export interface Placement {
@@ -365,4 +365,25 @@ function mergeCollinear(
     hit.openings.push(...w.openings);
   }
   return out;
+}
+
+/**
+ * A line across each opening, for sealing doorways in a raster.
+ *
+ * Needed because the A-DOOR linework lives in BLOCK DEFINITIONS at the origin
+ * and is (correctly) clipped away with the other symbol blocks — so nothing in
+ * the raster closes a doorway. Without these, flood-filling a room runs through
+ * every door and returns the whole floor as one space.
+ */
+export function openingSeals(placements: Placement[]): Seg[] {
+  return placements.map((p) => {
+    const rad = (p.rotationDeg * Math.PI) / 180;
+    const hx = (Math.cos(rad) * p.widthFt) / 2;
+    const hy = (Math.sin(rad) * p.widthFt) / 2;
+    return {
+      a: [p.at[0] - hx, p.at[1] - hy] as [number, number],
+      b: [p.at[0] + hx, p.at[1] + hy] as [number, number],
+      layer: "SEAL",
+    };
+  });
 }

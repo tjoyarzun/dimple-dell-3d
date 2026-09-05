@@ -15,8 +15,8 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readDxf, segmentsOnLayers, clipToExtent, extentOf, toFeet, type Seg } from "./lib/dxf.ts";
 import { detectFrames, detectWalls, joinCorners, dangling, type Wall } from "./lib/dxf-walls.ts";
-import { buildSlab, buildDifference, type SlabRect } from "./lib/slab.ts";
-import { readPlacements, attachOpenings, typeId, type Placement } from "./lib/openings.ts";
+import { buildSlab, buildDifference, buildRooms, type SlabRect } from "./lib/slab.ts";
+import { readPlacements, attachOpenings, openingSeals, typeId, type Placement } from "./lib/openings.ts";
 import { extractRailings, extractStairs, resolveRun, type DirectionLabel } from "./lib/features.ts";
 import { DOORS, WINDOWS, ROOMS, parseFeetInches } from "./data/a501-schedules.ts";
 
@@ -355,7 +355,11 @@ const stairConnections: {
   widthFt: number;
 }[] = [];
 
-for (const lower of stairs.filter((s) => s.level === "L1")) {
+for (const lower of stairs.filter((s) => s.level === "L1" && s.direction === "up")) {
+  // Direction is the filter that matters. A deck stair on L1 is labelled DN --
+  // it descends to the yard, not up to the second floor -- but its footprint
+  // still overlaps the L2 sheet because the deck is drawn on both. Pairing on
+  // overlap alone wired the yard steps into the upper level.
   const lb = bbox(lower.treads);
   for (const upper of stairs.filter((s) => s.level === "L2")) {
     const ub = bbox(upper.treads);
@@ -363,8 +367,33 @@ for (const lower of stairs.filter((s) => s.level === "L1")) {
     const overlapY = Math.min(lb.y1, ub.y1) - Math.max(lb.y0, ub.y0);
     if (overlapX < 1 || overlapY < 1) continue;
 
+    // Span the WHOLE stairwell: take the farthest tread of either run from the
+    // foot of the climb. Using just one flight gave a 5 ft run for an 11 ft
+    // rise, so the player shot up the stair instead of climbing it.
     const bottom = midOf(lower.treads[0]!);
-    const top = midOf(upper.treads[upper.treads.length - 1]!);
+    let top = midOf(upper.treads[upper.treads.length - 1]!);
+    let bestD = Math.hypot(top[0] - bottom[0], top[1] - bottom[1]);
+    for (const t of [...lower.treads, ...upper.treads]) {
+      const m2 = midOf(t);
+      const d = Math.hypot(m2[0] - bottom[0], m2[1] - bottom[1]);
+      if (d > bestD) {
+        bestD = d;
+        top = m2;
+      }
+    }
+    // A stair steeper than 1:1 is a ladder, not a stair. Pairing two short
+    // flights either side of a landing produced a 5 ft run for an 11 ft rise --
+    // a 220% slope -- which would have shot the player upward. Real stairs run
+    // about 30-37 degrees; the limit here is deliberately generous at 45.
+    const runFt = Math.hypot(top[0] - bottom[0], top[1] - bottom[1]);
+    if (runFt < FLOOR_TO_FLOOR_FT * 0.8) {
+      console.log(
+        `   ! skipping stairwell at (${bottom[0].toFixed(0)}, ${bottom[1].toFixed(0)}): ` +
+          `${runFt.toFixed(1)} ft run for ${FLOOR_TO_FLOOR_FT} ft rise is not climbable`,
+      );
+      continue;
+    }
+
     const t0 = lower.treads[0]!;
     stairConnections.push({
       id: `SC-${stairConnections.length + 1}`,
@@ -378,6 +407,46 @@ for (const lower of stairs.filter((s) => s.level === "L1")) {
   }
 }
 console.log(`   stair connections L1<->L2: ${stairConnections.length}`);
+
+/**
+ * Room areas, by flooding from each room's label anchor with doorways sealed.
+ *
+ * Regions are stored once and referenced: several rooms legitimately share one
+ * space (Entry / Living Room / Kitchen are open-plan here), and duplicating the
+ * rectangles per room would both bloat the model and imply a separation the
+ * building does not have.
+ */
+const roomRegions: SlabRect[][] = [];
+const regionOf: Record<string, number> = {};
+
+for (const { level, ents, slabSegs } of loaded) {
+  const seals = openingSeals(readPlacements(ents).placements);
+  const anchors = ROOMS.filter(
+    (r) => (r.num.startsWith("1") ? "L1" : "L2") === level && roomLabels[r.num],
+  ).map((r) => ({ id: r.num, at: roomLabels[r.num]! }));
+
+  const { rooms: found, failed } = buildRooms([...slabSegs, ...seals], anchors);
+
+  // Rooms whose fill produced the same rectangles are one space.
+  const byKey = new Map<string, number>();
+  for (const [num, rects] of Object.entries(found)) {
+    const key = JSON.stringify(rects);
+    let idx = byKey.get(key);
+    if (idx === undefined) {
+      idx = roomRegions.length;
+      roomRegions.push(rects);
+      byKey.set(key, idx);
+    }
+    regionOf[num] = idx;
+  }
+
+  const shared = [...byKey.values()].length;
+  console.log(
+    `   ${level} rooms: ${Object.keys(found).length} of ${anchors.length} filled ` +
+      `into ${shared} distinct regions` +
+      (failed.length ? `; failed: ${failed.join(", ")}` : ""),
+  );
+}
 
 const model = {
   units: "feet",
@@ -413,6 +482,7 @@ const model = {
   })),
   openings,
   walls,
+  roomRegions,
   rooms: ROOMS.map((r) => ({
     num: r.num,
     name: r.name,
@@ -420,6 +490,7 @@ const model = {
     frame: frames[0]!.id,
     polygon: [],
     labelAt: roomLabels[r.num] ?? null,
+    regionIndex: regionOf[r.num] ?? null,
     floorFinish: r.floorFinish,
     ceilingHeight: null,
   })),

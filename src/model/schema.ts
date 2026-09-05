@@ -135,11 +135,19 @@ export const Room = z.object({
     .array(Point)
     .refine((p) => p.length === 0 || p.length >= 3, "polygon needs 0 points (unauthored) or 3+"),
   /**
-   * Anchor point of the room's tag on the drawing, in PLAN coordinates. Used to
-   * name the room you are standing in during the walkthrough, since room
-   * polygons are not yet traced.
+   * Anchor point of the room's tag on the drawing, in PLAN coordinates. Names
+   * the room you are standing in, and seeds the flood fill that finds its area.
    */
   labelAt: z.tuple([z.number(), z.number()]).nullable().default(null),
+  /**
+   * Index into `roomRegions`, or null where the fill failed or leaked.
+   *
+   * Several rooms may share one region. That is often CORRECT — Entry, Living
+   * and Kitchen are one open-plan space — so regions are stored once and
+   * referenced, rather than duplicated per room. Where rooms share a region the
+   * walkthrough picks the nearest of their labels.
+   */
+  regionIndex: z.number().int().nonnegative().nullable().default(null),
   floorFinish: z.string(),
   /** From A401/A402 ceiling tags or an A301-A303 section dimension. */
   ceilingHeight: z.number().positive().nullable().default(null),
@@ -220,6 +228,8 @@ export const HouseModel = z
     openings: z.record(z.string(), Opening),
     walls: z.array(Wall),
     rooms: z.array(Room),
+    /** Room floor areas as rectangles in PLAN coordinates, shared by index. */
+    roomRegions: z.array(z.array(z.tuple([z.number(), z.number(), z.number(), z.number()]))).default([]),
     roof: z.array(Roof).default([]),
     railings: z.array(Railing).default([]),
     stairs: z.array(Stair).default([]),
@@ -260,6 +270,9 @@ export const HouseModel = z
     m.rooms.forEach((r, i) => {
       if (!levels.has(r.level)) fail(["rooms", i, "level"], `unknown level "${r.level}"`);
       if (!frames.has(r.frame)) fail(["rooms", i, "frame"], `unknown frame "${r.frame}"`);
+      if (r.regionIndex !== null && r.regionIndex >= m.roomRegions.length) {
+        fail(["rooms", i, "regionIndex"], `region ${r.regionIndex} does not exist`);
+      }
     });
 
     m.roof.forEach((r, i) => {

@@ -229,3 +229,78 @@ export function buildSlab(segs: Seg[], closeFt = CLOSE_RADIUS_FT): Slab {
   const areaSF = rects.reduce((s, [, , rw, rh]) => s + rw * rh, 0);
   return { rects, areaSF };
 }
+
+/**
+ * Room footprints, by flooding outward from each room's label anchor.
+ *
+ * Doors and glazing are included in the raster so openings are SEALED —
+ * otherwise the fill runs straight through every doorway and the whole floor
+ * comes back as one room. This is the same reason the slab raster includes
+ * them, for the opposite purpose.
+ *
+ * Returns rectangles per room id. Rooms whose anchor lands inside a wall, or
+ * whose region escapes to the sheet edge, are reported as failures rather than
+ * returned — a room that leaked is worse than a room that is missing.
+ */
+export function buildRooms(
+  segs: Seg[],
+  anchors: { id: string; at: [number, number] }[],
+  closeFt = 0.75,
+): { rooms: Record<string, SlabRect[]>; failed: string[] } {
+  const grid = rasterise(segs, closeFt);
+  const rooms: Record<string, SlabRect[]> = {};
+  const failed: string[] = [];
+  if (!grid) return { rooms, failed: anchors.map((a) => a.id) };
+
+  const r = Math.round(closeFt / CELL_FT);
+  const walls = morph(morph(grid.cells, grid.w, grid.h, r, true), grid.w, grid.h, r, false);
+  const { w, h, minX, minY } = grid;
+
+  // Cap a room's size: anything larger has leaked through a gap in the walls.
+  const MAX_ROOM_CELLS = Math.round(900 / (CELL_FT * CELL_FT));
+
+  for (const a of anchors) {
+    const sx = Math.round((a.at[0] - minX) / CELL_FT);
+    const sy = Math.round((a.at[1] - minY) / CELL_FT);
+    if (sx < 0 || sy < 0 || sx >= w || sy >= h || walls[sy * w + sx] === 1) {
+      failed.push(a.id);
+      continue;
+    }
+
+    const seen = new Uint8Array(walls.length);
+    const stack = [sy * w + sx];
+    seen[sy * w + sx] = 1;
+    const cells: number[] = [];
+    let escaped = false;
+
+    while (stack.length > 0 && cells.length <= MAX_ROOM_CELLS) {
+      const i = stack.pop()!;
+      cells.push(i);
+      const x = i % w;
+      const y = (i / w) | 0;
+      if (x === 0 || y === 0 || x === w - 1 || y === h - 1) {
+        escaped = true;
+        break;
+      }
+      for (const n of [i - 1, i + 1, i - w, i + w]) {
+        if (n < 0 || n >= walls.length) continue;
+        if (walls[n] === 1 || seen[n] === 1) continue;
+        seen[n] = 1;
+        stack.push(n);
+      }
+    }
+
+    // Under ~12 SF is a leak into a wall cavity, not a room.
+    const MIN_ROOM_CELLS = Math.round(12 / (CELL_FT * CELL_FT));
+    if (escaped || cells.length > MAX_ROOM_CELLS || cells.length < MIN_ROOM_CELLS) {
+      failed.push(a.id);
+      continue;
+    }
+
+    const mask = new Uint8Array(walls.length);
+    for (const i of cells) mask[i] = 1;
+    rooms[a.id] = greedyRects(mask, grid);
+  }
+
+  return { rooms, failed };
+}

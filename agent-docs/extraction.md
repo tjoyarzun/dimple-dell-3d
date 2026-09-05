@@ -146,6 +146,18 @@ either side of its landing group as separate runs. Inter-level stairwells are th
 by pairing a lower-level run with an upper-level run whose footprint OVERLAPS it: the same physical
 stair, drawn on both sheets. 3 connections found, and those are what the walkthrough traverses.
 
+**Three filters decide what counts as an inter-level stairwell**, each added after the previous one
+shipped something wrong:
+
+1. The lower run must be labelled **UP**. A deck stair is labelled DN — it descends to the yard — but
+   its footprint still overlaps the L2 sheet because the deck is drawn on both, so overlap alone
+   wired the yard steps into the second floor.
+2. The zone spans the **farthest tread of either run** from the foot of the climb. Using one flight
+   gave a 5 ft run for an 11 ft rise, and the player shot up the stair rather than climbing it.
+3. The result must be **climbable**: run at least 0.8x the rise. Pairing two short flights either
+   side of a landing produced a 220% slope, which is a ladder. Real stairs are 30-37 degrees; the
+   limit is deliberately generous at 45.
+
 **Stair direction is stated, not guessed.** `S-STRS-IDEN` carries `UP`/`DN` labels: "UP" sits where a
 climb starts, "DN" where a descent does, so the nearest label orients the run.
 
@@ -162,6 +174,26 @@ rafter depth, structural general notes) = **11.99 ft** above the second floor.
 roof provisions … from 2 units vertical in 12"*, so these are shallow sheds and a flat plane is a
 close approximation rather than a crude one. What it misses is the stepping between roof areas that
 gives the house its character; that needs eave and ridge heights read off elevations A201/A202.
+
+### Room areas, by flooding from the label anchors
+
+Each room's tag anchor seeds a flood fill through the wall raster. 21 of 37 anchored rooms fill
+successfully, into 11 distinct regions.
+
+**Doorways must be sealed first, and the door linework cannot do it.** `A-DOOR` geometry lives in
+block definitions at the origin and is correctly clipped away with the other symbol blocks, so
+nothing in the raster closes a doorway — the first attempt flooded through every door and returned
+the whole floor as one space, failing 19 of 20 rooms. Seals are synthesised instead from the door
+PLACEMENTS, which carry position, width and rotation.
+
+**Rooms sharing a region is often correct, not a bug.** Entry 201, Living Room 202 and Kitchen 203
+fill to the same 554 SF because they are one open-plan space. Regions are therefore stored once and
+referenced by index, and where several rooms share one the walkthrough picks the nearest of their
+labels. Bath 208 sharing with 2-Car Garage 217, on the other hand, is a genuine defect — a wall
+between them was never detected.
+
+The 16 failures are rooms whose fill either escaped or landed inside a wall. They keep the
+nearest-label behaviour, and the HUD says which regime it is in.
 
 ### The origin trap: block definitions are not model geometry
 

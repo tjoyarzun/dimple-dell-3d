@@ -202,6 +202,32 @@ describe("stair connections", () => {
     }
   });
 
+  it("excludes deck stairs that only descend to the yard", () => {
+    const model = loadModel();
+    // A deck stair is labelled DN on L1 and goes to grade, but its footprint
+    // overlaps the L2 sheet because the deck is drawn on both. Pairing on
+    // overlap alone wired the yard steps into the upper level.
+    const downRuns = model.stairs.filter((s) => s.level === "L1" && s.direction === "down");
+    expect(downRuns.length, "expected at least one exterior down run").toBeGreaterThan(0);
+    for (const c of model.stairConnections) {
+      for (const d of downRuns) {
+        const m0 = d.treads[0]!;
+        const dist = Math.hypot(c.bottom[0] - (m0[0] + m0[2]) / 2, c.bottom[1] - (m0[1] + m0[3]) / 2);
+        expect(dist, `${c.id} starts on a descending deck run`).toBeGreaterThan(2);
+      }
+    }
+  });
+
+  it("spans enough run to climb rather than teleport", () => {
+    const model = loadModel();
+    for (const c of model.stairConnections) {
+      const run = Math.hypot(c.top[0] - c.bottom[0], c.top[1] - c.bottom[1]);
+      // One flight of a switchback gave a 5 ft run for an 11 ft rise, which
+      // shot the player up the stair instead of climbing it.
+      expect(run, c.id).toBeGreaterThan(6);
+    }
+  });
+
   it("puts every connection inside the building", () => {
     const model = loadModel();
     const xs = model.walls.flatMap((w) => [w.start[0], w.end[0]]);

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { HouseModel } from "../model/schema";
 import { planOffset, planToWorldXZ } from "../geometry/coords";
-import { buildBarriers, resolveCollisions, EYE_HEIGHT_FT } from "../physics/collide";
+import { buildBarriers, resolveCollisions, EYE_HEIGHT_FT, PLAYER_RADIUS_FT } from "../physics/collide";
 
 const WALK_FT_PER_S = 7;
 const RUN_MULTIPLIER = 2;
@@ -84,9 +84,27 @@ export function WalkMode({ model, levelId, onExit, onRoomChange, onLevelChange }
         .filter((r) => r.level === levelId && r.labelAt)
         .map((r) => {
           const [x, z] = planToWorldXZ(r.labelAt!, off);
-          return { label: `${r.name} ${r.num}`, x, z };
+          return { label: `${r.name} ${r.num}`, x, z, region: r.regionIndex };
         }),
     [model.rooms, levelId, off],
+  );
+
+  /**
+   * Region rectangles in world XZ, for testing which space the player is in.
+   * Plan Y is north and world Z is south, so a rectangle's z range is negated
+   * and swapped.
+   */
+  const regions = useMemo(
+    () =>
+      model.roomRegions.map((rects) =>
+        rects.map(([x, y, w, h]) => ({
+          x0: x - off.x,
+          x1: x + w - off.x,
+          z0: -(y + h - off.z),
+          z1: -(y - off.z),
+        })),
+      ),
+    [model.roomRegions, off],
   );
 
   // Drop the player at the level's most central room rather than the origin,
@@ -128,6 +146,23 @@ export function WalkMode({ model, levelId, onExit, onRoomChange, onLevelChange }
   const forward = useRef(new THREE.Vector3());
   const right = useRef(new THREE.Vector3());
 
+  /** The stairwell containing a point, with how far along it that point is. */
+  const zoneAt = (x: number, z: number): { zone: StairZone; t: number } | null => {
+    for (const zone of zones) {
+      if (zone.fromLevel !== levelId && zone.toLevel !== levelId) continue;
+      const dx = zone.tx - zone.bx;
+      const dz = zone.tz - zone.bz;
+      const len2 = dx * dx + dz * dz;
+      if (len2 < 1e-6) continue;
+      const t = ((x - zone.bx) * dx + (z - zone.bz) * dz) / len2;
+      if (t < -0.2 || t > 1.2) continue;
+      const c = Math.max(0, Math.min(1, t));
+      if (Math.hypot(x - (zone.bx + dx * c), z - (zone.bz + dz * c)) > zone.halfWidth) continue;
+      return { zone, t };
+    }
+    return null;
+  };
+
   useFrame((_, delta) => {
     const k = keys.current;
     const ahead = (k.KeyW ? 1 : 0) - (k.KeyS ? 1 : 0);
@@ -147,49 +182,56 @@ export function WalkMode({ model, levelId, onExit, onRoomChange, onLevelChange }
       const nz =
         camera.position.z + (forward.current.z * ahead + right.current.z * side) * speed;
 
-      const safe = resolveCollisions(nx, nz, barriers);
+      // Inside a stairwell, collide at a much smaller radius. At full radius
+      // the player is pinned against the stair walls at the head of the run and
+      // simply cannot walk back down -- a stairwell is barely wider than the
+      // stair, and the walls around it are modelled from both levels at once.
+      const inZone = zoneAt(nx, nz) !== null;
+      const safe = resolveCollisions(nx, nz, barriers, inZone ? 0.3 : PLAYER_RADIUS_FT);
       camera.position.x = safe.x;
       camera.position.z = safe.z;
     }
 
-    // Stairs: if standing in a stairwell, ride its slope and hand over to the
-    // other level at the far end.
-    let onStair = false;
-    for (const z of zones) {
-      if (z.fromLevel !== levelId && z.toLevel !== levelId) continue;
-      const dx = z.tx - z.bx;
-      const dz = z.tz - z.bz;
-      const len2 = dx * dx + dz * dz;
-      if (len2 < 1e-6) continue;
-
-      const t =
-        ((camera.position.x - z.bx) * dx + (camera.position.z - z.bz) * dz) / len2;
-      if (t < -0.15 || t > 1.15) continue;
-
+    // Stairs: ride the slope, and hand over to the other level near either end.
+    const hit = zoneAt(camera.position.x, camera.position.z);
+    if (hit) {
+      const { zone, t } = hit;
       const clamped = Math.max(0, Math.min(1, t));
-      const cx = z.bx + dx * clamped;
-      const cz = z.bz + dz * clamped;
-      if (Math.hypot(camera.position.x - cx, camera.position.z - cz) > z.halfWidth) continue;
+      camera.position.y = zone.bottomY + (zone.topY - zone.bottomY) * clamped + EYE_HEIGHT_FT;
 
-      onStair = true;
-      camera.position.y = z.bottomY + (z.topY - z.bottomY) * clamped + EYE_HEIGHT_FT;
-
-      // Hand over once past either end, so the player keeps walking rather than
-      // hitting an invisible floor change.
-      if (t > 0.95 && levelId === z.fromLevel) onLevelChange(z.toLevel);
-      else if (t < 0.05 && levelId === z.toLevel) onLevelChange(z.fromLevel);
-      break;
+      // Symmetric, and with room to spare at each end. Handing over only at the
+      // very last inch meant a player could climb to the top and never arrive.
+      // The thresholds do not overlap, so arriving does not immediately bounce
+      // the player back.
+      if (t > 0.85 && levelId === zone.fromLevel) onLevelChange(zone.toLevel);
+      else if (t < 0.15 && levelId === zone.toLevel) onLevelChange(zone.fromLevel);
+    } else {
+      // Off the stairs the player never leaves the floor.
+      camera.position.y = floorY + EYE_HEIGHT_FT;
     }
 
-    // Off the stairs the player never leaves the floor.
-    if (!onStair) camera.position.y = floorY + EYE_HEIGHT_FT;
+    // Which space is the player in? Prefer the flood-filled region containing
+    // them: it is an actual containment test, not a guess. Several rooms can
+    // share one region where the plan is open — Entry, Living and Kitchen are
+    // one space here — so among those, the nearest label wins. Rooms whose fill
+    // failed have no region, and fall back to nearest label overall.
+    const px = camera.position.x;
+    const pz = camera.position.z;
+    let inside = -1;
+    for (let i = 0; i < regions.length && inside < 0; i++) {
+      for (const r of regions[i]!) {
+        if (px >= r.x0 && px <= r.x1 && pz >= r.z0 && pz <= r.z1) {
+          inside = i;
+          break;
+        }
+      }
+    }
 
-    // Nearest room label names the space you are standing in. Without room
-    // polygons this is an approximation, and it is labelled as one in the UI.
+    const candidates = inside >= 0 ? rooms.filter((r) => r.region === inside) : rooms;
     let near: string | null = null;
     let nearD = Infinity;
-    for (const r of rooms) {
-      const d = Math.hypot(r.x - camera.position.x, r.z - camera.position.z);
+    for (const r of candidates.length > 0 ? candidates : rooms) {
+      const d = Math.hypot(r.x - px, r.z - pz);
       if (d < nearD) {
         nearD = d;
         near = r.label;

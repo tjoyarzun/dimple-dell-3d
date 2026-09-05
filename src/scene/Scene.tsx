@@ -39,15 +39,31 @@ interface TargetControls {
   update: () => void;
 }
 
+/**
+ * PointerLockControls has no `target`, so calling `controls.target.set(...)`
+ * on it throws and takes the whole canvas down. On leaving walk mode the
+ * default controls can still be the pointer-lock instance for a frame, which
+ * is exactly when CameraRig re-runs — that crash was the "Esc kills the page"
+ * bug. Check the shape rather than trusting whatever is currently default.
+ */
+function hasTarget(c: unknown): c is TargetControls {
+  return (
+    typeof c === "object" &&
+    c !== null &&
+    "target" in c &&
+    typeof (c as TargetControls).update === "function"
+  );
+}
+
 function CameraRig({ view, extent }: { view: string; extent: number }) {
   const camera = useThree((s) => s.camera);
-  const controls = useThree((s) => s.controls) as TargetControls | null;
+  const controls = useThree((s) => s.controls);
 
   useEffect(() => {
     const preset = presetById(view);
     const [x, y, z] = presetPosition(preset, extent);
     camera.position.set(x, y, z);
-    if (controls) {
+    if (hasTarget(controls)) {
       controls.target.set(...preset.target);
       controls.update();
     } else {

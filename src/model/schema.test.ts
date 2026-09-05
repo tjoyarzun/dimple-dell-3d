@@ -135,3 +135,30 @@ describe("model validation fails loudly", () => {
     expect(() => parseModel(ok)).not.toThrow();
   });
 });
+
+describe("room regions", () => {
+  it("references only regions that exist", () => {
+    const model = loadModel();
+    for (const r of model.rooms) {
+      if (r.regionIndex === null) continue;
+      expect(model.roomRegions[r.regionIndex], `room ${r.num}`).toBeDefined();
+    }
+  });
+
+  it("finds an area for a useful share of rooms", () => {
+    const model = loadModel();
+    const filled = model.rooms.filter((r) => r.regionIndex !== null).length;
+    expect(filled).toBeGreaterThan(15);
+  });
+
+  it("keeps every region a sane size for a room", () => {
+    const model = loadModel();
+    for (const [i, rects] of model.roomRegions.entries()) {
+      const area = rects.reduce((s, [, , w, h]) => s + w * h, 0);
+      // Under 12 SF is a leak into a wall cavity; over 900 SF means the fill
+      // escaped through a doorway and swallowed the floor.
+      expect(area, `region ${i}`).toBeGreaterThan(12);
+      expect(area, `region ${i}`).toBeLessThan(900);
+    }
+  });
+});
