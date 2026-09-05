@@ -13,7 +13,7 @@
 import { writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { readDxf, segmentsOnLayers, type Seg } from "./lib/dxf.ts";
+import { readDxf, segmentsOnLayers, toFeet, type Seg } from "./lib/dxf.ts";
 import { detectFrames, detectWalls, joinCorners, dangling, type Wall } from "./lib/dxf-walls.ts";
 import { buildSlab, type SlabRect } from "./lib/slab.ts";
 import { readPlacements, attachOpenings, typeId, type Placement } from "./lib/openings.ts";
@@ -200,6 +200,30 @@ if (noSill.size > 0) {
   console.log(`   ! sill height varies, left unpunched: ${[...noSill].join(", ")}`);
 }
 
+/**
+ * Room label anchors from A-AREA-IDEN.
+ *
+ * The tag is two MTEXT entities — the name and the number — at the same spot.
+ * Matching on the NUMBER is reliable because numbers are unique, whereas six
+ * rooms are called "CLOSET" and two "BEDROOM #2".
+ *
+ * Without room polygons this anchor is what lets the walkthrough name the room
+ * you are standing in, by nearest label on the current level.
+ */
+const roomLabels: Record<string, [number, number]> = {};
+for (const { ents } of loaded) {
+  for (const e of ents) {
+    // Position lands in `a` for MTEXT; only INSERT populates `at`.
+    const at = e.at ?? e.a;
+    if (e.type !== "MTEXT" || e.layer !== "A-AREA-IDEN" || !e.text || !at) continue;
+    // Strip Revit's MTEXT formatting codes (\pxqc;, \W1.0; and friends).
+    const t = e.text.replace(/\\[A-Za-z0-9.]+;?/g, "").trim();
+    if (!/^\d{3}$/.test(t)) continue;
+    roomLabels[t] = [Number(toFeet(at[0]).toFixed(3)), Number(toFeet(at[1]).toFixed(3))];
+  }
+}
+console.log(`   room label anchors: ${Object.keys(roomLabels).length} of ${ROOMS.length}`);
+
 const model = {
   units: "feet",
   project: {
@@ -238,6 +262,7 @@ const model = {
     level: r.num.startsWith("1") ? "L1" : "L2",
     frame: frames[0]!.id,
     polygon: [],
+    labelAt: roomLabels[r.num] ?? null,
     floorFinish: r.floorFinish,
     ceilingHeight: null,
   })),

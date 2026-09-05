@@ -132,6 +132,12 @@ export const Room = z.object({
   polygon: z
     .array(Point)
     .refine((p) => p.length === 0 || p.length >= 3, "polygon needs 0 points (unauthored) or 3+"),
+  /**
+   * Anchor point of the room's tag on the drawing, in PLAN coordinates. Used to
+   * name the room you are standing in during the walkthrough, since room
+   * polygons are not yet traced.
+   */
+  labelAt: z.tuple([z.number(), z.number()]).nullable().default(null),
   floorFinish: z.string(),
   /** From A401/A402 ceiling tags or an A301-A303 section dimension. */
   ceilingHeight: z.number().positive().nullable().default(null),

@@ -68,6 +68,14 @@ export function frameToWorldXZ(p: Point, frame: Frame, off: PlanOffset): [number
   return [px - off.x, -(py - off.z)];
 }
 
+/**
+ * Plan coordinates -> world XZ. For things stored in plan space rather than a
+ * frame: floor slabs and room label anchors.
+ */
+export function planToWorldXZ(p: Point, off: PlanOffset): [number, number] {
+  return [p[0] - off.x, -(p[1] - off.z)];
+}
+
 /** Overall plan extent in feet, for framing the default camera. */
 export function planExtent(model: HouseModel): { width: number; depth: number } {
   const pts: [number, number][] = [];

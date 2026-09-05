@@ -4395,6 +4395,10 @@
       "level": "L1",
       "frame": "main",
       "polygon": [],
+      "labelAt": [
+        -527.851,
+        282.397
+      ],
       "floorFinish": "WOOD LAMINATE",
       "ceilingHeight": null
     },
@@ -4404,6 +4408,10 @@
       "level": "L1",
       "frame": "main",
       "polygon": [],
+      "labelAt": [
+        -539.375,
+        280.265
+      ],
       "floorFinish": "WOOD LAMINATE",
       "ceilingHeight": null
     },
@@ -4413,6 +4421,10 @@
       "level": "L1",
       "frame": "main",
       "polygon": [],
+      "labelAt": [
+        -543.179,
+        281.453
+      ],
       "floorFinish": "WOOD LAMINATE",
       "ceilingHeight": null
     },
@@ -4422,6 +4434,10 @@
       "level": "L1",
       "frame": "main",
       "polygon": [],
+      "labelAt": [
+        -534.972,
+        293.898
+      ],
       "floorFinish": "WOOD LAMINATE",
       "ceilingHeight": null
     },
@@ -4431,6 +4447,10 @@
       "level": "L1",
       "frame": "main",
       "polygon": [],
+      "labelAt": [
+        -534.154,
+        296.948
+      ],
       "floorFinish": "WOOD LAMINATE",
       "ceilingHeight": null
     },
@@ -4440,6 +4460,10 @@
       "level": "L1",
       "frame": "main",
       "polygon": [],
+      "labelAt": [
+        -518.834,
+        303.041
+      ],
       "floorFinish": "TILE",
       "ceilingHeight": null
     },
@@ -4449,6 +4473,10 @@
       "level": "L1",
       "frame": "main",
       "polygon": [],
+      "labelAt": [
+        -528.163,
+        288.946
+      ],
       "floorFinish": "WOOD LAMINATE",
       "ceilingHeight": null
     },
@@ -4458,6 +4486,10 @@
       "level": "L1",
       "frame": "main",
       "polygon": [],
+      "labelAt": [
+        -546.485,
+        294.252
+      ],
       "floorFinish": "WOOD LAMINATE",
       "ceilingHeight": null
     },
@@ -4467,6 +4499,10 @@
       "level": "L1",
       "frame": "main",
       "polygon": [],
+      "labelAt": [
+        -544.675,
+        303.302
+      ],
       "floorFinish": "WOOD LAMINATE",
       "ceilingHeight": null
     },
@@ -4476,6 +4512,10 @@
       "level": "L1",
       "frame": "main",
       "polygon": [],
+      "labelAt": [
+        -559.086,
+        310.133
+      ],
       "floorFinish": "WOOD LAMINATE",
       "ceilingHeight": null
     },
@@ -4485,6 +4525,10 @@
       "level": "L1",
       "frame": "main",
       "polygon": [],
+      "labelAt": [
+        -565.094,
+        302.021
+      ],
       "floorFinish": "WOOD LAMINATE",
       "ceilingHeight": null
     },
@@ -4494,6 +4538,10 @@
       "level": "L1",
       "frame": "main",
       "polygon": [],
+      "labelAt": [
+        -564.954,
+        305.046
+      ],
       "floorFinish": "WOOD LAMINATE",
       "ceilingHeight": null
     },
@@ -4503,6 +4551,10 @@
       "level": "L1",
       "frame": "main",
       "polygon": [],
+      "labelAt": [
+        -568.181,
+        293.447
+      ],
       "floorFinish": "SEALED CONCRETE",
       "ceilingHeight": null
     },
@@ -4512,6 +4564,10 @@
       "level": "L1",
       "frame": "main",
       "polygon": [],
+      "labelAt": [
+        -552.573,
+        293.892
+      ],
       "floorFinish": "TILE",
       "ceilingHeight": null
     },
@@ -4521,6 +4577,10 @@
       "level": "L1",
       "frame": "main",
       "polygon": [],
+      "labelAt": [
+        -567.871,
+        272.022
+      ],
       "floorFinish": "WOOD LAMINATE",
       "ceilingHeight": null
     },
@@ -4530,6 +4590,10 @@
       "level": "L1",
       "frame": "main",
       "polygon": [],
+      "labelAt": [
+        -569.382,
+        282.042
+      ],
       "floorFinish": "WOOD LAMINATE",
       "ceilingHeight": null
     },
@@ -4539,6 +4603,10 @@
       "level": "L1",
       "frame": "main",
       "polygon": [],
+      "labelAt": [
+        -547.883,
+        274.153
+      ],
       "floorFinish": "TILE",
       "ceilingHeight": null
     },
@@ -4548,6 +4616,10 @@
       "level": "L1",
       "frame": "main",
       "polygon": [],
+      "labelAt": [
+        -558.864,
+        271.016
+      ],
       "floorFinish": "WOOD LAMINATE",
       "ceilingHeight": null
     },
@@ -4557,6 +4629,10 @@
       "level": "L1",
       "frame": "main",
       "polygon": [],
+      "labelAt": [
+        -558.84,
+        268.24
+      ],
       "floorFinish": "WOOD LAMINATE",
       "ceilingHeight": null
     },
@@ -4566,6 +4642,10 @@
       "level": "L1",
       "frame": "main",
       "polygon": [],
+      "labelAt": [
+        -578.326,
+        287.078
+      ],
       "floorFinish": "WOOD LAMINATE",
       "ceilingHeight": null
     },
@@ -4575,6 +4655,10 @@
       "level": "L2",
       "frame": "main",
       "polygon": [],
+      "labelAt": [
+        -549.474,
+        288.071
+      ],
       "floorFinish": "WOOD LAMINATE",
       "ceilingHeight": null
     },
@@ -4584,6 +4668,10 @@
       "level": "L2",
       "frame": "main",
       "polygon": [],
+      "labelAt": [
+        -547.52,
+        301.737
+      ],
       "floorFinish": "WOOD LAMINATE",
       "ceilingHeight": null
     },
@@ -4593,6 +4681,10 @@
       "level": "L2",
       "frame": "main",
       "polygon": [],
+      "labelAt": [
+        -552.652,
+        311.743
+      ],
       "floorFinish": "WOOD LAMINATE",
       "ceilingHeight": null
     },
@@ -4602,6 +4694,7 @@
       "level": "L2",
       "frame": "main",
       "polygon": [],
+      "labelAt": null,
       "floorFinish": "WOOD LAMINATE",
       "ceilingHeight": null
     },
@@ -4611,6 +4704,7 @@
       "level": "L2",
       "frame": "main",
       "polygon": [],
+      "labelAt": null,
       "floorFinish": "WOOD LAMINATE",
       "ceilingHeight": null
     },
@@ -4620,6 +4714,10 @@
       "level": "L2",
       "frame": "main",
       "polygon": [],
+      "labelAt": [
+        -566.757,
+        296.577
+      ],
       "floorFinish": "WOOD LAMINATE",
       "ceilingHeight": null
     },
@@ -4629,6 +4727,10 @@
       "level": "L2",
       "frame": "main",
       "polygon": [],
+      "labelAt": [
+        -566.855,
+        293.356
+      ],
       "floorFinish": "WOOD LAMINATE",
       "ceilingHeight": null
     },
@@ -4638,6 +4740,10 @@
       "level": "L2",
       "frame": "main",
       "polygon": [],
+      "labelAt": [
+        -557.018,
+        282.007
+      ],
       "floorFinish": "TILE",
       "ceilingHeight": null
     },
@@ -4647,6 +4753,7 @@
       "level": "L2",
       "frame": "main",
       "polygon": [],
+      "labelAt": null,
       "floorFinish": "WOOD LAMINATE",
       "ceilingHeight": null
     },
@@ -4656,6 +4763,10 @@
       "level": "L2",
       "frame": "main",
       "polygon": [],
+      "labelAt": [
+        -546.023,
+        281.733
+      ],
       "floorFinish": "WOOD LAMINATE",
       "ceilingHeight": null
     },
@@ -4665,6 +4776,10 @@
       "level": "L2",
       "frame": "main",
       "polygon": [],
+      "labelAt": [
+        -541.118,
+        280.608
+      ],
       "floorFinish": "WOOD LAMINATE",
       "ceilingHeight": null
     },
@@ -4674,6 +4789,10 @@
       "level": "L2",
       "frame": "main",
       "polygon": [],
+      "labelAt": [
+        -535.111,
+        296.975
+      ],
       "floorFinish": "WOOD LAMINATE",
       "ceilingHeight": null
     },
@@ -4683,6 +4802,10 @@
       "level": "L2",
       "frame": "main",
       "polygon": [],
+      "labelAt": [
+        -519.449,
+        303.269
+      ],
       "floorFinish": "TILE",
       "ceilingHeight": null
     },
@@ -4692,6 +4815,10 @@
       "level": "L2",
       "frame": "main",
       "polygon": [],
+      "labelAt": [
+        -513.698,
+        288.071
+      ],
       "floorFinish": "WOOD LAMINATE",
       "ceilingHeight": null
     },
@@ -4701,6 +4828,10 @@
       "level": "L2",
       "frame": "main",
       "polygon": [],
+      "labelAt": [
+        -533.517,
+        280.942
+      ],
       "floorFinish": "WOOD LAMINATE",
       "ceilingHeight": null
     },
@@ -4710,6 +4841,10 @@
       "level": "L2",
       "frame": "main",
       "polygon": [],
+      "labelAt": [
+        -528.821,
+        282.01
+      ],
       "floorFinish": "WOOD LAMINATE",
       "ceilingHeight": null
     },
@@ -4719,6 +4854,10 @@
       "level": "L2",
       "frame": "main",
       "polygon": [],
+      "labelAt": [
+        -565.314,
+        275.033
+      ],
       "floorFinish": "SEALED CONCRETE",
       "ceilingHeight": null
     },
@@ -4728,6 +4867,10 @@
       "level": "L2",
       "frame": "main",
       "polygon": [],
+      "labelAt": [
+        -569.218,
+        264.28
+      ],
       "floorFinish": "SEALED CONCRETE",
       "ceilingHeight": null
     },
@@ -4737,6 +4880,10 @@
       "level": "L2",
       "frame": "main",
       "polygon": [],
+      "labelAt": [
+        -535.128,
+        293.489
+      ],
       "floorFinish": "WOOD LAMINATE",
       "ceilingHeight": null
     },
@@ -4746,6 +4893,10 @@
       "level": "L2",
       "frame": "main",
       "polygon": [],
+      "labelAt": [
+        -575.824,
+        306.551
+      ],
       "floorFinish": "WOOD LAMINATE",
       "ceilingHeight": null
     }

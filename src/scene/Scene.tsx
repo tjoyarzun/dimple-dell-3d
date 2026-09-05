@@ -8,6 +8,7 @@ import { House } from "./House";
 import { Lighting } from "./Lighting";
 import { materials } from "./Materials";
 import { presetById, presetPosition } from "./cameraPresets";
+import { WalkMode } from "../modes/WalkMode";
 
 export interface SceneProps {
   model: HouseModel;
@@ -18,6 +19,10 @@ export interface SceneProps {
   debug: boolean;
   /** Id of the active camera preset. */
   view: string;
+  /** Walk on this level, or null for orbit mode. */
+  walkLevel: string | null;
+  onExitWalk: () => void;
+  onRoomChange: (room: string | null) => void;
   onStats?: (s: { wallCount: number; meshCount: number }) => void;
 }
 
@@ -59,6 +64,9 @@ export function Scene({
   reducedMotion,
   debug,
   view,
+  walkLevel,
+  onExitWalk,
+  onRoomChange,
   onStats,
 }: SceneProps) {
   const extent = useMemo(() => {
@@ -80,7 +88,7 @@ export function Scene({
       // default restore behaviour rather than a dead canvas.
       gl={{ antialias: true, powerPreference: "high-performance" }}
     >
-      <CameraRig view={view} extent={extent} />
+      {walkLevel === null && <CameraRig view={view} extent={extent} />}
       <Lighting azimuth={sunAzimuth} elevation={sunElevation} extent={extent} />
 
       <House model={model} visibleLevels={visibleLevels} onStats={onStats} />
@@ -92,6 +100,16 @@ export function Scene({
         <primitive object={materials.ground} attach="material" />
       </mesh>
 
+      {walkLevel !== null && (
+        <WalkMode
+          model={model}
+          levelId={walkLevel}
+          onExit={onExitWalk}
+          onRoomChange={onRoomChange}
+        />
+      )}
+
+      {walkLevel === null && (
       <OrbitControls
         makeDefault
         enableDamping={!reducedMotion}
@@ -102,6 +120,7 @@ export function Scene({
         maxDistance={extent * 5}
         target={[0, 8, 0]}
       />
+      )}
 
       {debug && <Stats />}
     </Canvas>

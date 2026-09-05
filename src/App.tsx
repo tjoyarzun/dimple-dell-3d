@@ -48,11 +48,15 @@ function Viewer({ model }: { model: HouseModel }) {
   const [sunElevation, setSunElevation] = useState(46);
   const [stats, setStats] = useState({ wallCount: 0, meshCount: 0 });
   const [showRooms, setShowRooms] = useState(false);
+  const [walkLevel, setWalkLevel] = useState<string | null>(null);
+  const [currentRoom, setCurrentRoom] = useState<string | null>(null);
   const [view, setView] = useState(
     () => new URLSearchParams(window.location.search).get("view") ?? "iso",
   );
 
   const onStats = useCallback((s: { wallCount: number; meshCount: number }) => setStats(s), []);
+  const onExitWalk = useCallback(() => setWalkLevel(null), []);
+  const onRoomChange = useCallback((r: string | null) => setCurrentRoom(r), []);
 
   const toggleLevel = (id: string): void =>
     setVisibleLevels((cur) =>
@@ -84,6 +88,9 @@ function Viewer({ model }: { model: HouseModel }) {
           reducedMotion={reducedMotion}
           debug={debug}
           view={view}
+          walkLevel={walkLevel}
+          onExitWalk={onExitWalk}
+          onRoomChange={onRoomChange}
           onStats={onStats}
         />
       )}
@@ -161,6 +168,24 @@ function Viewer({ model }: { model: HouseModel }) {
           />
         </label>
 
+        <fieldset className="flex items-center gap-1">
+          <legend className="sr-only">Walk through a level</legend>
+          <span className="text-xs font-medium uppercase tracking-wide text-neutral-500">Walk</span>
+          {model.levels.map((l) => (
+            <button
+              key={l.id}
+              type="button"
+              onClick={() => setWalkLevel(walkLevel === l.id ? null : l.id)}
+              aria-pressed={walkLevel === l.id}
+              className={`rounded px-2 py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 ${
+                walkLevel === l.id ? "bg-emerald-700 text-white" : "bg-neutral-200 text-neutral-700"
+              }`}
+            >
+              {l.id}
+            </button>
+          ))}
+        </fieldset>
+
         <button
           type="button"
           onClick={() => setShowRooms((v) => !v)}
@@ -175,6 +200,22 @@ function Viewer({ model }: { model: HouseModel }) {
           {reducedMotion && " · reduced motion"}
         </span>
       </div>
+
+      {walkLevel !== null && (
+        <div className="pointer-events-none absolute inset-x-0 top-16 flex flex-col items-center gap-2">
+          <div className="rounded bg-neutral-900/85 px-4 py-2 text-center text-sm text-white">
+            <div className="font-medium">{currentRoom ?? "—"}</div>
+            <div className="text-xs text-neutral-300">
+              nearest room label — approximate until room polygons are traced
+            </div>
+          </div>
+          <div className="rounded bg-white/85 px-3 py-1 text-xs text-neutral-700">
+            Click to look · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move ·{" "}
+            <kbd>Shift</kbd> run · <kbd>Esc</kbd> exit · stairs are not walkable yet, switch levels
+            above
+          </div>
+        </div>
+      )}
 
       {showRooms && (
         <aside className="absolute right-0 top-0 h-full w-80 overflow-y-auto border-l border-neutral-300 bg-white/95 p-5 backdrop-blur">
