@@ -1,0 +1,113 @@
+/**
+ * Decks, guardrails and stairs.
+ *
+ * All three come straight from the drawing's own layers (A-FLOR, A-FLOR-HRAL,
+ * S-STRS), so unlike the walls there is little inference here — the work is
+ * turning stated 2D geometry into solids at the right heights.
+ */
+import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import type { HouseModel } from "../model/schema";
+import { planOffset, planToWorldXZ, type PlanOffset } from "./coords";
+
+const DECK_THICKNESS_FT = 0.5;
+/** A101/A102 sheet notes: "36" MIN. ... GUARDRAIL". */
+const RAILING_HEIGHT_FT = 3;
+const RAILING_THICKNESS_FT = 0.15;
+/** Treads are drawn as lines; give them a real nosing depth to stand on. */
+const TREAD_DEPTH_FT = 0.9;
+const TREAD_THICKNESS_FT = 0.25;
+
+function merge(parts: THREE.BufferGeometry[]): THREE.BufferGeometry | null {
+  if (parts.length === 0) return null;
+  const m = mergeGeometries(parts, false);
+  for (const p of parts) p.dispose();
+  return m ?? null;
+}
+
+function rectsGeometry(
+  rects: readonly (readonly [number, number, number, number])[],
+  y: number,
+  thickness: number,
+  off: PlanOffset,
+): THREE.BufferGeometry | null {
+  const parts: THREE.BufferGeometry[] = [];
+  for (const [x, py, w, h] of rects) {
+    const geo = new THREE.BoxGeometry(w, thickness, h);
+    geo.translate(x + w / 2 - off.x, y - thickness / 2, -(py + h / 2 - off.z));
+    parts.push(geo);
+  }
+  return merge(parts);
+}
+
+/** A vertical panel standing on the floor, from a to b in plan. */
+function panel(
+  a: readonly [number, number],
+  b: readonly [number, number],
+  baseY: number,
+  height: number,
+  thickness: number,
+  off: PlanOffset,
+): THREE.BufferGeometry | null {
+  const [ax, az] = planToWorldXZ([a[0], a[1]], off);
+  const [bx, bz] = planToWorldXZ([b[0], b[1]], off);
+  const length = Math.hypot(bx - ax, bz - az);
+  if (length < 0.1) return null;
+
+  const geo = new THREE.BoxGeometry(length, height, thickness);
+  geo.rotateY(-Math.atan2(bz - az, bx - ax));
+  geo.translate((ax + bx) / 2, baseY + height / 2, (az + bz) / 2);
+  return geo;
+}
+
+export interface BuiltFeatures {
+  decks: Record<string, THREE.BufferGeometry>;
+  railings: Record<string, THREE.BufferGeometry>;
+  stairs: Record<string, THREE.BufferGeometry>;
+}
+
+export function buildFeatures(model: HouseModel): BuiltFeatures {
+  const off = planOffset(model);
+  const decks: Record<string, THREE.BufferGeometry> = {};
+  const railings: Record<string, THREE.BufferGeometry> = {};
+  const stairs: Record<string, THREE.BufferGeometry> = {};
+
+  for (const level of model.levels) {
+    const floorY = level.elevation + off.y;
+
+    const deck = rectsGeometry(level.deck, floorY, DECK_THICKNESS_FT, off);
+    if (deck) decks[level.id] = deck;
+
+    const railParts: THREE.BufferGeometry[] = [];
+    for (const r of model.railings) {
+      if (r.level !== level.id) continue;
+      const g = panel(r.a, r.b, floorY, RAILING_HEIGHT_FT, RAILING_THICKNESS_FT, off);
+      if (g) railParts.push(g);
+    }
+    const rail = merge(railParts);
+    if (rail) railings[level.id] = rail;
+
+    const stepParts: THREE.BufferGeometry[] = [];
+    for (const run of model.stairs) {
+      if (run.level !== level.id) continue;
+      run.treads.forEach((t, i) => {
+        // treads[0] is the bottom of the climb; a "down" run descends from it.
+        const step = run.direction === "up" ? i + 1 : -(i + 1);
+        const y = floorY + step * run.riseFt;
+        const g = panel(
+          [t[0], t[1]],
+          [t[2], t[3]],
+          y - TREAD_THICKNESS_FT,
+          TREAD_THICKNESS_FT,
+          TREAD_DEPTH_FT,
+          off,
+        );
+        if (g) stepParts.push(g);
+      });
+    }
+    const step = merge(stepParts);
+    if (step) stairs[level.id] = step;
+  }
+
+  return { decks, railings, stairs };
+}

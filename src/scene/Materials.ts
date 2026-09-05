@@ -45,6 +45,18 @@ export const materials = {
     roughness: 0.7,
     metalness: 0,
   }),
+  /** Composite plank decking (A101 note FL-07), and the stair treads. */
+  deck: new THREE.MeshStandardMaterial({
+    color: "#8a7a67",
+    roughness: 0.85,
+    metalness: 0,
+  }),
+  /** Cable guardrail with a wood cap — reads as dark metal at this scale. */
+  railing: new THREE.MeshStandardMaterial({
+    color: "#3d4043",
+    roughness: 0.5,
+    metalness: 0.4,
+  }),
   ground: new THREE.MeshStandardMaterial({
     color: "#8c9184",
     roughness: 1,

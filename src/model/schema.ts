@@ -45,6 +45,8 @@ export const Level = z.object({
    * why contour tracing was abandoned. Empty means no slab is drawn.
    */
   slab: z.array(z.tuple([z.number(), z.number(), z.number(), z.number()])).default([]),
+  /** Deck / exterior floor, same rectangle form. Sits at the level's elevation. */
+  deck: z.array(z.tuple([z.number(), z.number(), z.number(), z.number()])).default([]),
 });
 
 /**
@@ -153,23 +155,27 @@ export const RoofPlane = z.object({
   material: z.enum(["standing-seam", "flat"]).default("standing-seam"),
 });
 
-export const Deck = z.object({
-  id: z.string(),
+/** A guardrail centreline in PLAN coordinates. */
+export const Railing = z.object({
   level: z.string(),
-  frame: z.string(),
-  polygon: z.array(Point).min(3),
-  railing: z.enum(["cable", "glass", "none"]).default("cable"),
+  a: Point,
+  b: Point,
 });
 
+/**
+ * A run of stairs, as its tread lines in PLAN coordinates ordered along the
+ * direction of travel, plus the rise per tread.
+ *
+ * Direction comes from the UP/DN label on S-STRS-IDEN nearest the run: "UP"
+ * marks where you start going up, "DN" where you start going down.
+ */
 export const Stair = z.object({
   id: z.string(),
-  from: z.string(),
-  to: z.string(),
-  frame: z.string(),
-  /** Centre of the bottom and top treads, in frame-local feet. */
-  bottom: Point,
-  top: Point,
-  width: z.number().positive(),
+  level: z.string(),
+  /** "up" means the run climbs from its first tread to its last. */
+  direction: z.enum(["up", "down"]),
+  riseFt: z.number().positive(),
+  treads: z.array(z.tuple([z.number(), z.number(), z.number(), z.number()])).min(2),
 });
 
 export const HouseModel = z
@@ -186,7 +192,7 @@ export const HouseModel = z
     walls: z.array(Wall),
     rooms: z.array(Room),
     roof: z.array(RoofPlane).default([]),
-    decks: z.array(Deck).default([]),
+    railings: z.array(Railing).default([]),
     stairs: z.array(Stair).default([]),
   })
   // Referential integrity is part of parsing, not a later step. A dangling
@@ -226,19 +232,14 @@ export const HouseModel = z
       if (!frames.has(r.frame)) fail(["rooms", i, "frame"], `unknown frame "${r.frame}"`);
     });
 
-    for (const [key, list] of [
-      ["roof", m.roof],
-      ["decks", m.decks],
-      ["stairs", m.stairs],
-    ] as const) {
-      list.forEach((item, i) => {
-        if (!frames.has(item.frame)) fail([key, i, "frame"], `unknown frame "${item.frame}"`);
-      });
-    }
-
+    m.roof.forEach((r, i) => {
+      if (!frames.has(r.frame)) fail(["roof", i, "frame"], `unknown frame "${r.frame}"`);
+    });
+    m.railings.forEach((r, i) => {
+      if (!levels.has(r.level)) fail(["railings", i, "level"], `unknown level "${r.level}"`);
+    });
     m.stairs.forEach((s, i) => {
-      if (!levels.has(s.from)) fail(["stairs", i, "from"], `unknown level "${s.from}"`);
-      if (!levels.has(s.to)) fail(["stairs", i, "to"], `unknown level "${s.to}"`);
+      if (!levels.has(s.level)) fail(["stairs", i, "level"], `unknown level "${s.level}"`);
     });
   });
 
@@ -249,6 +250,6 @@ export type Opening = z.infer<typeof Opening>;
 export type Wall = z.infer<typeof Wall>;
 export type Room = z.infer<typeof Room>;
 export type RoofPlane = z.infer<typeof RoofPlane>;
-export type Deck = z.infer<typeof Deck>;
+export type Railing = z.infer<typeof Railing>;
 export type Stair = z.infer<typeof Stair>;
 export type HouseModel = z.infer<typeof HouseModel>;

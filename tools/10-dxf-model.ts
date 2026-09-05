@@ -13,10 +13,11 @@
 import { writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { readDxf, segmentsOnLayers, toFeet, type Seg } from "./lib/dxf.ts";
+import { readDxf, segmentsOnLayers, clipToExtent, extentOf, toFeet, type Seg } from "./lib/dxf.ts";
 import { detectFrames, detectWalls, joinCorners, dangling, type Wall } from "./lib/dxf-walls.ts";
-import { buildSlab, type SlabRect } from "./lib/slab.ts";
+import { buildSlab, buildDifference, type SlabRect } from "./lib/slab.ts";
 import { readPlacements, attachOpenings, typeId, type Placement } from "./lib/openings.ts";
+import { extractRailings, extractStairs, resolveRun, type DirectionLabel } from "./lib/features.ts";
 import { DOORS, WINDOWS, ROOMS, parseFeetInches } from "./data/a501-schedules.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -36,6 +37,9 @@ const WALL_LAYERS = new Set(["A-WALL", "I-WALL", "S-FNDN"]);
  */
 const SLAB_LAYERS = new Set(["A-WALL", "I-WALL", "A-DOOR", "A-DOOR-FRAM", "A-GLAZ"]);
 
+/** Edges that bound exterior floor: deck perimeters and their guardrails. */
+const DECK_LAYERS = new Set(["A-FLOR", "A-FLOR-HRAL", "A-FLOR-HRAL-MBND"]);
+
 const SHEETS = [
   { file: "a101", level: "L1" },
   { file: "a102", level: "L2" },
@@ -47,12 +51,16 @@ const loaded = SHEETS.map((s) => {
     throw new Error(`missing ${p} — run 'pnpm dxf:convert' first`);
   }
   const ents = readDxf(p);
-  return {
-    ...s,
-    ents,
-    segs: segmentsOnLayers(ents, WALL_LAYERS),
-    slabSegs: segmentsOnLayers(ents, SLAB_LAYERS),
+  // Walls are all genuine model geometry, so their extent defines where the
+  // building is. Everything else is clipped to it, which removes the door and
+  // window symbol blocks authored at the origin ~550 ft away.
+  const segs = segmentsOnLayers(ents, WALL_LAYERS);
+  const ext = extentOf(segs, 40);
+  const clip = (layers: Set<string>): Seg[] => {
+    const raw = segmentsOnLayers(ents, layers);
+    return ext ? clipToExtent(raw, ext) : raw;
   };
+  return { ...s, ents, ext, segs, slabSegs: clip(SLAB_LAYERS), clip };
 });
 
 /**
@@ -74,10 +82,66 @@ for (const f of frames) {
 }
 
 const slabs: Record<string, SlabRect[]> = {};
-for (const { level, slabSegs } of loaded) {
+const decks: Record<string, SlabRect[]> = {};
+const railings: { level: string; a: [number, number]; b: [number, number] }[] = [];
+const stairs: {
+  id: string;
+  level: string;
+  direction: "up" | "down";
+  riseFt: number;
+  treads: [number, number, number, number][];
+}[] = [];
+
+/** L2 elevation minus L1 elevation, from A301. Used to derive stair risers. */
+const FLOOR_TO_FLOOR_FT = 11;
+
+for (const { level, slabSegs, ents, clip } of loaded) {
   const slab = buildSlab(slabSegs);
   slabs[level] = slab.rects;
-  console.log(`   ${level} slab: ${slab.areaSF.toFixed(0)} SF in ${slab.rects.length} rects`);
+
+  // The deck is bounded by floor edges and guardrails rather than walls, so it
+  // is what encloses floor MINUS the building itself.
+  const deckBounds = clip(DECK_LAYERS);
+  const deck = buildDifference([...slabSegs, ...deckBounds], slabSegs);
+  decks[level] = deck.rects;
+
+  for (const r of extractRailings(clip(new Set(["A-FLOR-HRAL"])))) {
+    railings.push({
+      level,
+      a: [Number(r.a[0].toFixed(3)), Number(r.a[1].toFixed(3))],
+      b: [Number(r.b[0].toFixed(3)), Number(r.b[1].toFixed(3))],
+    });
+  }
+
+  const labels: DirectionLabel[] = [];
+  for (const e of ents) {
+    if (e.type !== "MTEXT" && e.type !== "TEXT") continue;
+    if (e.layer !== "S-STRS-IDEN") continue;
+    const at = e.at ?? e.a;
+    const t = (e.text ?? "").trim().toUpperCase();
+    if (!at || (t !== "UP" && t !== "DN" && t !== "DOWN")) continue;
+    labels.push({ word: t === "UP" ? "up" : "down", at: [toFeet(at[0]), toFeet(at[1])] });
+  }
+
+  const runs = extractStairs(clip(new Set(["S-STRS"])));
+  runs.forEach((run, i) => {
+    const r = resolveRun(run, labels, FLOOR_TO_FLOOR_FT);
+    stairs.push({
+      id: `ST-${level}-${i + 1}`,
+      level,
+      direction: r.direction,
+      riseFt: Number(r.riseFt.toFixed(4)),
+      treads: r.treads.map(
+        (t) =>
+          t.map((v) => Number(v.toFixed(3))) as [number, number, number, number],
+      ),
+    });
+  });
+
+  console.log(
+    `   ${level}: slab ${slab.areaSF.toFixed(0)} SF, deck ${deck.areaSF.toFixed(0)} SF, ` +
+      `${railings.filter((x) => x.level === level).length} railings, ${runs.length} stair runs`,
+  );
 }
 
 function classify(w: Wall): string {
@@ -239,6 +303,7 @@ const model = {
       defaultCeilingHeight: 9.0, // 11'-0" floor-to-floor less a ~2'-0" truss assembly
       conditionedSF: 1755, // stated on A101
       slab: slabs.L1 ?? [],
+      deck: decks.L1 ?? [],
     },
     {
       id: "L2",
@@ -247,6 +312,7 @@ const model = {
       defaultCeilingHeight: 9.0, // varies 8'-11" (A301) to 11'-0" (A402); per-room overrides
       conditionedSF: 1245, // stated on A102
       slab: slabs.L2 ?? [],
+      deck: decks.L2 ?? [],
     },
   ],
   frames: frames.map((f) => ({
@@ -267,8 +333,8 @@ const model = {
     ceilingHeight: null,
   })),
   roof: [],
-  decks: [],
-  stairs: [],
+  railings,
+  stairs,
 };
 
 if (existsSync(MODEL_PATH) && !force) {
@@ -286,3 +352,4 @@ console.log(
 );
 console.log(`  openings: ${Object.keys(openings).length} types, ${walls.reduce((n, w) => n + w.openings.length, 0)} placed`);
 console.log(`  rooms:    ${ROOMS.length} (polygons still to be authored)`);
+console.log(`  railings: ${railings.length}   stairs: ${stairs.length} runs`);

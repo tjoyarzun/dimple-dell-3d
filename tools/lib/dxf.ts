@@ -41,6 +41,13 @@ export interface DxfEntity {
   endAngle?: number;
   /** TEXT / MTEXT contents. */
   text?: string;
+  /**
+   * True when this entity is part of a BLOCK DEFINITION rather than placed in
+   * model space. Block geometry is authored around the origin and only an
+   * INSERT says where it actually goes, so including it puts stray fragments
+   * hundreds of feet from the building.
+   */
+  inBlock?: boolean;
 }
 
 interface Pair {
@@ -69,6 +76,8 @@ export function readDxf(path: string): DxfEntity[] {
   let cur: DxfEntity | null = null;
   // LWPOLYLINE vertices arrive as interleaved 10/20 codes.
   let pendingX: number | null = null;
+  // Depth inside BLOCK ... ENDBLK. Definitions live around the origin.
+  let blockDepth = 0;
 
   const finish = (): void => {
     if (!cur) return;
@@ -80,7 +89,10 @@ export function readDxf(path: string): DxfEntity[] {
   for (const { code, value } of pairs(raw)) {
     if (code === 0) {
       finish();
+      if (value === "BLOCK") blockDepth++;
+      else if (value === "ENDBLK") blockDepth = Math.max(0, blockDepth - 1);
       cur = { type: value, layer: "0" };
+      if (blockDepth > 0) cur.inBlock = true;
       continue;
     }
     if (!cur) continue;
@@ -168,6 +180,12 @@ export interface Seg {
  * LWPOLYLINEs are exploded into their edges so downstream code has one shape to
  * reason about. ARCs are dropped: on wall layers they are door swings and
  * rounded corner details, neither of which is a wall face.
+ *
+ * Block-definition geometry is INCLUDED. Some of it is real: Revit exports
+ * in-place elements (the guardrails) as blocks authored at world coordinates.
+ * The door and window symbol blocks are authored at the origin instead, and are
+ * excluded downstream by `clipToExtent` rather than by a blanket block filter,
+ * which would take the railings with them.
  */
 export function segmentsOnLayers(entities: DxfEntity[], layers: Set<string>): Seg[] {
   const out: Seg[] = [];
@@ -195,6 +213,42 @@ export function segmentsOnLayers(entities: DxfEntity[], layers: Set<string>): Se
     }
   }
   return out;
+}
+
+export interface Extent {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+export function extentOf(segs: Seg[], marginFt = 0): Extent | null {
+  if (segs.length === 0) return null;
+  const xs = segs.flatMap((s) => [s.a[0], s.b[0]]);
+  const ys = segs.flatMap((s) => [s.a[1], s.b[1]]);
+  return {
+    x0: Math.min(...xs) - marginFt,
+    y0: Math.min(...ys) - marginFt,
+    x1: Math.max(...xs) + marginFt,
+    y1: Math.max(...ys) + marginFt,
+  };
+}
+
+/**
+ * Drop segments outside the building's neighbourhood.
+ *
+ * Door and window SYMBOL blocks are authored around the origin — roughly 550 ft
+ * from this building — and only their INSERT knows where they belong. Rasterised
+ * as floor they appeared as two slabs floating in the distance. Clipping to the
+ * wall extent removes them without discarding block geometry that is genuinely
+ * at world coordinates, such as the guardrails.
+ */
+export function clipToExtent(segs: Seg[], ext: Extent): Seg[] {
+  return segs.filter((s) => {
+    const mx = (s.a[0] + s.b[0]) / 2;
+    const my = (s.a[1] + s.b[1]) / 2;
+    return mx >= ext.x0 && mx <= ext.x1 && my >= ext.y0 && my <= ext.y1;
+  });
 }
 
 export const segLen = (s: Seg): number => Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]);

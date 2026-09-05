@@ -2,6 +2,7 @@ import { useMemo, useEffect } from "react";
 import type { HouseModel } from "../model/schema";
 import { buildWalls, type WallGroup } from "../geometry/buildWalls";
 import { buildFloors } from "../geometry/buildFloors";
+import { buildFeatures } from "../geometry/buildFeatures";
 import { materials } from "./Materials";
 
 const MATERIAL_OF: Record<WallGroup, keyof typeof materials> = {
@@ -20,6 +21,7 @@ export interface HouseProps {
 export function House({ model, visibleLevels, onStats }: HouseProps) {
   const built = useMemo(() => buildWalls(model), [model]);
   const floors = useMemo(() => buildFloors(model), [model]);
+  const features = useMemo(() => buildFeatures(model), [model]);
 
   const shown = useMemo(() => {
     const levels = visibleLevels ?? model.levels.map((l) => l.id);
@@ -48,9 +50,40 @@ export function House({ model, visibleLevels, onStats }: HouseProps) {
     [floors, visible],
   );
 
+  const featureMeshes = useMemo(
+    () =>
+      visible.flatMap((id) =>
+        (
+          [
+            ["deck", features.decks[id], "deck"],
+            ["rail", features.railings[id], "railing"],
+            ["step", features.stairs[id], "deck"],
+          ] as const
+        )
+          .filter(([, g]) => g)
+          .map(([kind, geometry, mat]) => ({
+            key: `${kind}-${id}`,
+            geometry: geometry!,
+            mat: mat as keyof typeof materials,
+          })),
+      ),
+    [features, visible],
+  );
+
   useEffect(() => {
-    onStats?.({ wallCount: built.wallCount, meshCount: shown.length + floorMeshes.length });
-  }, [built.wallCount, shown.length, floorMeshes.length, onStats]);
+    onStats?.({
+      wallCount: built.wallCount,
+      meshCount: shown.length + floorMeshes.length + featureMeshes.length,
+    });
+  }, [built.wallCount, shown.length, floorMeshes.length, featureMeshes.length, onStats]);
+
+  useEffect(() => {
+    return () => {
+      for (const group of [features.decks, features.railings, features.stairs]) {
+        for (const g of Object.values(group)) g.dispose();
+      }
+    };
+  }, [features]);
 
   // Merged geometries are owned by this component; release them on unmount.
   useEffect(() => {
@@ -72,6 +105,9 @@ export function House({ model, visibleLevels, onStats }: HouseProps) {
     <group>
       {floorMeshes.map(({ id, geometry }) => (
         <mesh key={`floor-${id}`} geometry={geometry} material={materials.floor} receiveShadow />
+      ))}
+      {featureMeshes.map(({ key, geometry, mat }) => (
+        <mesh key={key} geometry={geometry} material={materials[mat]} castShadow receiveShadow />
       ))}
       {shown.map(({ key, group, geometry }) =>
         geometry ? (

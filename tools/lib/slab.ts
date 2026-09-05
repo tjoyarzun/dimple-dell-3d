@@ -58,8 +58,14 @@ function rasterise(segs: Seg[], closeFt: number): Grid | null {
   const minY = Math.min(...ys) - pad;
   const w = Math.ceil((Math.max(...xs) + pad - minX) / CELL_FT);
   const h = Math.ceil((Math.max(...ys) + pad - minY) / CELL_FT);
-  const cells = new Uint8Array(w * h);
+  const grid: Grid = { w, h, minX, minY, cells: new Uint8Array(w * h) };
+  stamp(segs, grid);
+  return grid;
+}
 
+/** Draw segments into a grid as a one-cell-wide ribbon. */
+function stamp(segs: Seg[], g: Grid): void {
+  const { w, h, minX, minY, cells } = g;
   for (const s of segs) {
     const len = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]);
     const n = Math.max(1, Math.ceil(len / (CELL_FT * 0.5)));
@@ -76,7 +82,6 @@ function rasterise(segs: Seg[], closeFt: number): Grid | null {
       }
     }
   }
-  return { w, h, minX, minY, cells };
 }
 
 function morph(src: Uint8Array, w: number, h: number, radius: number, dilate: boolean): Uint8Array {
@@ -179,6 +184,37 @@ function greedyRects(solid: Uint8Array, g: Grid): SlabRect[] {
     }
   }
   return rects;
+}
+
+/**
+ * Cells solid in `outer` but not in `inner` — the deck.
+ *
+ * The deck is bounded by floor edges and guardrails rather than walls, so it
+ * falls out as the difference between "everything that encloses floor" and
+ * "just the building". Both rasters share one grid so the subtraction is exact.
+ */
+export function buildDifference(outer: Seg[], inner: Seg[], closeFt = CLOSE_RADIUS_FT): Slab {
+  const all = [...outer, ...inner];
+  const grid = rasterise(all, closeFt);
+  if (!grid) return { rects: [], areaSF: 0 };
+
+  const solidOf = (segs: Seg[]): Uint8Array => {
+    const g: Grid = { ...grid, cells: new Uint8Array(grid.cells.length) };
+    stamp(segs, g);
+    const r = Math.round(closeFt / CELL_FT);
+    const closed = morph(morph(g.cells, g.w, g.h, r, true), g.w, g.h, r, false);
+    return fillInterior(closed, g.w, g.h);
+  };
+
+  const outerSolid = solidOf(outer);
+  const innerSolid = solidOf(inner);
+  const diff = new Uint8Array(outerSolid.length);
+  for (let i = 0; i < diff.length; i++) {
+    diff[i] = outerSolid[i] === 1 && innerSolid[i] === 0 ? 1 : 0;
+  }
+
+  const rects = greedyRects(diff, grid);
+  return { rects, areaSF: rects.reduce((s, [, , rw, rh]) => s + rw * rh, 0) };
 }
 
 export function buildSlab(segs: Seg[], closeFt = CLOSE_RADIUS_FT): Slab {
