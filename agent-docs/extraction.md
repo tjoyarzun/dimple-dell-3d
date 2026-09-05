@@ -158,6 +158,23 @@ The schema therefore carries `ceilingHeight` per **room**, with `defaultCeilingH
 a fallback. Ceiling tags are on A401 (first level, page 18) and A402 (second level, page 19); the
 sections cross-check them.
 
+## Deriving the building envelope: four approaches, none sufficient
+
+Recorded in full because each failed for a *different* reason, and the pattern is the point.
+
+| # | Approach | Result | Why it failed |
+|---|---|---|---|
+| 1 | Snap/extend/close the detected walls | 83 -> 89 dangling ends (L1) | The dangling endpoints are **missing walls, not misaligned corners**. There is nothing on the far side to snap to. |
+| 2 | Rasterise floor-plan linework, close, flood-fill | converged ~1,330 SF vs ~1,735 expected | The garage door `D217A` is **18'-0" wide** — an 18 ft hole in the perimeter. No closing radius bridges it without rounding every corner by 9 ft. |
+| 3 | Same, but bridge gaps *along* wall lines (up to 20 ft) + open to shave spurs | garage still missing; boundary cut diagonally | Any single remaining perimeter gap lets the fill escape; the trace then follows an interior ridge line instead of the eaves. |
+| 4 | Concave hull of roof-plan linework | 4,355-5,029 SF vs ~1,735 expected | The roof sheet also carries decks, contours and property lines. A hull cannot tell them from the roof, because a hull only knows "outermost". |
+
+**One real bug was found and fixed along the way.** `isPageAligned` tested `bearingDelta(bearing, 0) < 1.5`, which is true only for *horizontal* lines — `bearingDelta(90, 0)` returns 90, not 0. Every **vertical** sheet-border and title-block rule passed the filter. On A103 that admitted three 93.9 ft verticals at x = 3.0, 130.9 and 142.9 ft, which dominated the raster grid. Fixed in both `walls.ts` and `footprint.ts`; the filter now tests both axes.
+
+**Conclusion: the envelope must be authored by hand.** This is not a tuning problem. The drawing's exterior boundary is genuinely broken — by large openings, by walls the pairing never saw, and by site linework that is indistinguishable from building linework without human judgement. The approved plan anticipated exactly this fallback, and the JSON schema is the boundary that makes it cost time rather than architecture.
+
+The hand-trace is bounded: one closed polygon per level, roughly 20 vertices, read against A101/A102 with the extracted segment coordinates as snap targets. `tools/lib/outline.ts` (`polygonArea`, hull helpers) and `tools/lib/footprint.ts` (`planSegments`) stay because that trace will use them.
+
 ## What this does not solve
 
 - **Openings.** Door and window positions are *not* derived from the linework. They come from the

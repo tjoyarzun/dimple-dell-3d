@@ -69,7 +69,9 @@ const SAME_LINE_UNITS = 0.75; // 0.5"
  * page-aligned. This is what keeps the 2518-unit sheet border out of the data.
  */
 function isPageAligned(bearing: number): boolean {
-  return bearingDelta(bearing, 0) < 1.5;
+  // Both axes. bearingDelta(90, 0) is 90, not 0, so testing against 0 alone
+  // lets every VERTICAL sheet-border and title-block rule through.
+  return bearingDelta(bearing, 0) < 1.5 || bearingDelta(bearing, 90) < 1.5;
 }
 
 export function detectFrames(segments: Segment[]): Frame[] {

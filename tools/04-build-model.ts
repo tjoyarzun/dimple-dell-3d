@@ -13,6 +13,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DOORS, WINDOWS, ROOMS, parseFeetInches } from "./data/a501-schedules.ts";
 import type { DraftWall } from "./lib/walls.ts";
+import { cleanupWalls, dangling } from "./lib/cleanup.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, "out");
@@ -63,10 +64,19 @@ const frames = frameIds.map((id) => {
   };
 });
 
-const walls = drafts.flatMap(({ draft, level }) =>
-  draft.walls
+const walls = drafts.flatMap(({ draft, level }) => {
+  const kept = draft.walls.filter((w) => w.lengthFt >= 2);
+  const before = dangling(kept);
+  const { walls: tidy, stats } = cleanupWalls(kept);
+  const after = dangling(tidy);
+  console.log(
+    `  ${level}: ${stats.before} -> ${stats.after} walls; ` +
+      `dangling endpoints ${before.free}/${before.total} -> ${after.free}/${after.total}`,
+  );
+
+  return tidy
     // Under 3 ft is jamb returns and closet stubs; they add clutter without
-    // changing the read of the space, and each one is a hand-review burden.
+    // changing the read of the space, and each is a hand-review burden.
     .filter((w) => w.lengthFt >= 3)
     .map((w, i) => ({
       id: `W-${level}-${String(i + 1).padStart(3, "0")}`,
@@ -78,8 +88,8 @@ const walls = drafts.flatMap(({ draft, level }) =>
       kind: classify(w.thicknessIn, level),
       height: null,
       openings: [],
-    })),
-);
+    }));
+});
 
 const openings: Record<string, unknown> = {};
 for (const d of DOORS) {
