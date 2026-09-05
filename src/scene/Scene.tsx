@@ -19,6 +19,7 @@ export interface SceneProps {
   debug: boolean;
   /** Id of the active camera preset. */
   view: string;
+  showRoof: boolean;
   /** Walk on this level, or null for orbit mode. */
   walkLevel: string | null;
   onExitWalk: () => void;
@@ -64,6 +65,7 @@ export function Scene({
   reducedMotion,
   debug,
   view,
+  showRoof,
   walkLevel,
   onExitWalk,
   onRoomChange,
@@ -91,7 +93,7 @@ export function Scene({
       {walkLevel === null && <CameraRig view={view} extent={extent} />}
       <Lighting azimuth={sunAzimuth} elevation={sunElevation} extent={extent} />
 
-      <House model={model} visibleLevels={visibleLevels} onStats={onStats} />
+      <House model={model} visibleLevels={visibleLevels} showRoof={showRoof} onStats={onStats} />
 
       {/* A simple pad, not terrain. The site sits on a slope; modelling it is
           out of scope, but a ground plane is needed to catch shadows. */}

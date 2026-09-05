@@ -145,14 +145,23 @@ export const Room = z.object({
   ceilingHeight: z.number().positive().nullable().default(null),
 });
 
-export const RoofPlane = z.object({
-  id: z.string(),
-  frame: z.string(),
-  polygon: z.array(Point).min(3),
-  /** Elevations of the plane at its low and high edges, architect's datum. */
-  lowZ: z.number(),
-  highZ: z.number(),
-  material: z.enum(["standing-seam", "flat"]).default("standing-seam"),
+/**
+ * Roof, as axis-aligned rectangles in PLAN coordinates plus the height of its
+ * top surface above the level's floor.
+ *
+ * Pitch is NOT modelled. A103 carries no slope callouts, and it cites the code's
+ * "low slope roof provisions ... from 2 units vertical in 12" — so these are
+ * shallow sheds, and a flat plane at the right height is a close approximation
+ * rather than a crude one. What it does not capture is the stepping between
+ * roof areas that gives the house its character; that needs eave and ridge
+ * heights read off elevations A201/A202.
+ */
+export const Roof = z.object({
+  level: z.string(),
+  /** Top of the roof above the level's floor, feet. */
+  topFt: z.number(),
+  thicknessFt: z.number().positive(),
+  rects: z.array(z.tuple([z.number(), z.number(), z.number(), z.number()])).default([]),
 });
 
 /** A guardrail centreline in PLAN coordinates. */
@@ -191,7 +200,7 @@ export const HouseModel = z
     openings: z.record(z.string(), Opening),
     walls: z.array(Wall),
     rooms: z.array(Room),
-    roof: z.array(RoofPlane).default([]),
+    roof: z.array(Roof).default([]),
     railings: z.array(Railing).default([]),
     stairs: z.array(Stair).default([]),
   })
@@ -233,7 +242,7 @@ export const HouseModel = z
     });
 
     m.roof.forEach((r, i) => {
-      if (!frames.has(r.frame)) fail(["roof", i, "frame"], `unknown frame "${r.frame}"`);
+      if (!levels.has(r.level)) fail(["roof", i, "level"], `unknown level "${r.level}"`);
     });
     m.railings.forEach((r, i) => {
       if (!levels.has(r.level)) fail(["railings", i, "level"], `unknown level "${r.level}"`);
@@ -249,7 +258,7 @@ export type Frame = z.infer<typeof Frame>;
 export type Opening = z.infer<typeof Opening>;
 export type Wall = z.infer<typeof Wall>;
 export type Room = z.infer<typeof Room>;
-export type RoofPlane = z.infer<typeof RoofPlane>;
+export type Roof = z.infer<typeof Roof>;
 export type Railing = z.infer<typeof Railing>;
 export type Stair = z.infer<typeof Stair>;
 export type HouseModel = z.infer<typeof HouseModel>;

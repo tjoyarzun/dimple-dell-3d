@@ -125,6 +125,46 @@ Two traps in the geometry:
   unrounded length and rounding afterwards leaves it thousandths past the wall end, which the
   schema's overrun check correctly rejects.
 
+### Decks, guardrails, stairs and roof
+
+All four come from layers the drawing states directly, so there is far less inference than the walls
+needed.
+
+| Feature | Layer | How |
+|---|---|---|
+| Deck | `A-FLOR`, `A-FLOR-HRAL` | Bounded by floor edges and rails rather than walls, so it is *what encloses floor* **minus** the building, subtracted on one shared raster grid. 1,054 SF (L1), 559 SF (L2). |
+| Guardrails | `A-FLOR-HRAL` | Drawn as two lines a few inches apart; merged to one centreline and extruded 3'-0" per the sheet note *"36" MIN. … GUARDRAIL"*. 75 rails. |
+| Stairs | `S-STRS` | A ladder of tread lines, grouped by parallel bearing and proximity. 13 runs. |
+| Roof | `A-ROOF-OTLN`, `A-ROOF` (A103) | Outline rasterised like a slab. 2,725 SF including overhangs. |
+
+**Stair direction is stated, not guessed.** `S-STRS-IDEN` carries `UP`/`DN` labels: "UP" sits where a
+climb starts, "DN" where a descent does, so the nearest label orients the run.
+
+**Riser height is derived where it can be** — floor-to-floor over the riser count, so the top tread
+lands exactly on the upper floor. It falls back to 7.5" only for short exterior runs whose drop to
+grade is not in the drawing; that is the ordinary riser and just under the 2021 IRC maximum of 7.75".
+
+**Roof height is derived, and is not `T.O. ROOF`.** A201's `23'-8 7/8"` is the top of the tall
+clerestory-and-chimney mass, not the typical roof plane — putting a roof there would float it 12 ft
+above the ceilings. The plane used is `11'-0"` (highest L2 ceiling tag, A402) + `11 7/8"` (TJI/210
+rafter depth, structural general notes) = **11.99 ft** above the second floor.
+
+**Roof pitch is not modelled.** A103 carries no slope callouts. It does cite the code's *"low slope
+roof provisions … from 2 units vertical in 12"*, so these are shallow sheds and a flat plane is a
+close approximation rather than a crude one. What it misses is the stepping between roof areas that
+gives the house its character; that needs eave and ridge heights read off elevations A201/A202.
+
+### The origin trap: block definitions are not model geometry
+
+Two floor slabs appeared floating ~550 ft from the building. `readDxf` reads the whole file including
+the **BLOCKS section**, where door and window SYMBOL blocks are authored around the ORIGIN; only
+their INSERT knows where they belong. Rasterised as floor, they became islands in the distance.
+
+**Skipping all block-definition geometry is the wrong fix** — it also removed every guardrail
+(75 → 0), because Revit exports in-place elements as blocks authored at WORLD coordinates. "Is it in
+a block" does not separate real geometry from symbols. Clipping to the wall extent does, because
+walls are all genuine model geometry.
+
 ### One bug worth remembering
 
 Pairing originally used a greedy "each face pairs at most once, take the nearest partner" rule. That

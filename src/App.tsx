@@ -49,6 +49,7 @@ function Viewer({ model }: { model: HouseModel }) {
   const [stats, setStats] = useState({ wallCount: 0, meshCount: 0 });
   const [showRooms, setShowRooms] = useState(false);
   const [walkLevel, setWalkLevel] = useState<string | null>(null);
+  const [showRoof, setShowRoof] = useState(true);
   const [currentRoom, setCurrentRoom] = useState<string | null>(null);
   const [view, setView] = useState(
     () => new URLSearchParams(window.location.search).get("view") ?? "iso",
@@ -88,6 +89,7 @@ function Viewer({ model }: { model: HouseModel }) {
           reducedMotion={reducedMotion}
           debug={debug}
           view={view}
+          showRoof={showRoof}
           walkLevel={walkLevel}
           onExitWalk={onExitWalk}
           onRoomChange={onRoomChange}
@@ -168,6 +170,17 @@ function Viewer({ model }: { model: HouseModel }) {
           />
         </label>
 
+        <button
+          type="button"
+          onClick={() => setShowRoof((v) => !v)}
+          aria-pressed={showRoof}
+          className={`rounded px-3 py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 ${
+            showRoof ? "bg-neutral-900 text-white" : "bg-neutral-200 text-neutral-700"
+          }`}
+        >
+          Roof
+        </button>
+
         <fieldset className="flex items-center gap-1">
           <legend className="sr-only">Walk through a level</legend>
           <span className="text-xs font-medium uppercase tracking-wide text-neutral-500">Walk</span>
@@ -175,7 +188,12 @@ function Viewer({ model }: { model: HouseModel }) {
             <button
               key={l.id}
               type="button"
-              onClick={() => setWalkLevel(walkLevel === l.id ? null : l.id)}
+              onClick={() => {
+                const next = walkLevel === l.id ? null : l.id;
+                setWalkLevel(next);
+                // Inside the house the roof only blocks the light.
+                if (next !== null) setShowRoof(false);
+              }}
               aria-pressed={walkLevel === l.id}
               className={`rounded px-2 py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 ${
                 walkLevel === l.id ? "bg-emerald-700 text-white" : "bg-neutral-200 text-neutral-700"

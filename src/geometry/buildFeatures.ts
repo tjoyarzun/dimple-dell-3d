@@ -64,6 +64,7 @@ export interface BuiltFeatures {
   decks: Record<string, THREE.BufferGeometry>;
   railings: Record<string, THREE.BufferGeometry>;
   stairs: Record<string, THREE.BufferGeometry>;
+  roof: THREE.BufferGeometry | null;
 }
 
 export function buildFeatures(model: HouseModel): BuiltFeatures {
@@ -109,5 +110,18 @@ export function buildFeatures(model: HouseModel): BuiltFeatures {
     if (step) stairs[level.id] = step;
   }
 
-  return { decks, railings, stairs };
+  // The roof is drawn once, on A103, and belongs to the building rather than to
+  // a level; it is toggled separately so the interior can be seen from above.
+  let roof: THREE.BufferGeometry | null = null;
+  const roofParts: THREE.BufferGeometry[] = [];
+  for (const r of model.roof) {
+    const level = model.levels.find((l) => l.id === r.level);
+    if (!level) continue;
+    const top = level.elevation + off.y + r.topFt;
+    const g = rectsGeometry(r.rects, top, r.thicknessFt, off);
+    if (g) roofParts.push(g);
+  }
+  roof = merge(roofParts);
+
+  return { decks, railings, stairs, roof };
 }

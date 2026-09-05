@@ -40,6 +40,21 @@ const SLAB_LAYERS = new Set(["A-WALL", "I-WALL", "A-DOOR", "A-DOOR-FRAM", "A-GLA
 /** Edges that bound exterior floor: deck perimeters and their guardrails. */
 const DECK_LAYERS = new Set(["A-FLOR", "A-FLOR-HRAL", "A-FLOR-HRAL-MBND"]);
 
+/** The roof outline (eaves), from A103. A-ROOF adds ridges and valleys. */
+const ROOF_LAYERS = new Set(["A-ROOF-OTLN", "A-ROOF"]);
+
+/**
+ * Top of the roof above the second-floor datum, DERIVED:
+ *   11'-0"    highest L2 ceiling tagged on A402
+ * + 11 7/8"   TJI/210 rafter depth, from the structural general notes
+ * = 11.99 ft
+ *
+ * Note this is NOT A201's "T.O. ROOF 23'-8 7/8"", which is the top of the tall
+ * clerestory-and-chimney mass, not the typical roof plane.
+ */
+const ROOF_TOP_FT = 11 + 11.875 / 12;
+const ROOF_THICKNESS_FT = 11.875 / 12;
+
 const SHEETS = [
   { file: "a101", level: "L1" },
   { file: "a102", level: "L2" },
@@ -95,7 +110,14 @@ const stairs: {
 /** L2 elevation minus L1 elevation, from A301. Used to derive stair risers. */
 const FLOOR_TO_FLOOR_FT = 11;
 
-for (const { level, slabSegs, ents, clip } of loaded) {
+const roofPlanes: {
+  level: string;
+  topFt: number;
+  thicknessFt: number;
+  rects: SlabRect[];
+}[] = [];
+
+for (const { level, slabSegs, ents, clip, ext } of loaded) {
   const slab = buildSlab(slabSegs);
   slabs[level] = slab.rects;
 
@@ -137,6 +159,25 @@ for (const { level, slabSegs, ents, clip } of loaded) {
       ),
     });
   });
+
+  // The roof is drawn once, on A103, so build it from the upper level only.
+  if (level === "L2") {
+    // A103 is a separate sheet: read it here rather than from this level's
+    // entities, and clip it to the wall extent like everything else.
+    const roofEnts = readDxf(join(OUT, "a103.dxf"));
+    const roofRaw = segmentsOnLayers(roofEnts, ROOF_LAYERS);
+    const roofSegs = ext ? clipToExtent(roofRaw, ext) : roofRaw;
+    const roof = buildSlab(roofSegs, 3);
+    if (roof.rects.length > 0) {
+      roofPlanes.push({
+        level,
+        topFt: Number(ROOF_TOP_FT.toFixed(4)),
+        thicknessFt: Number(ROOF_THICKNESS_FT.toFixed(4)),
+        rects: roof.rects,
+      });
+      console.log(`   roof: ${roof.areaSF.toFixed(0)} SF in ${roof.rects.length} rects at +${ROOF_TOP_FT.toFixed(2)} ft`);
+    }
+  }
 
   console.log(
     `   ${level}: slab ${slab.areaSF.toFixed(0)} SF, deck ${deck.areaSF.toFixed(0)} SF, ` +
@@ -332,7 +373,7 @@ const model = {
     floorFinish: r.floorFinish,
     ceilingHeight: null,
   })),
-  roof: [],
+  roof: roofPlanes,
   railings,
   stairs,
 };

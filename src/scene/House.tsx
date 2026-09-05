@@ -13,12 +13,13 @@ const MATERIAL_OF: Record<WallGroup, keyof typeof materials> = {
 
 export interface HouseProps {
   model: HouseModel;
+  showRoof?: boolean;
   /** Level ids to show. Empty array shows nothing; undefined shows all. */
   visibleLevels?: string[];
   onStats?: (stats: { wallCount: number; meshCount: number }) => void;
 }
 
-export function House({ model, visibleLevels, onStats }: HouseProps) {
+export function House({ model, visibleLevels, showRoof = true, onStats }: HouseProps) {
   const built = useMemo(() => buildWalls(model), [model]);
   const floors = useMemo(() => buildFloors(model), [model]);
   const features = useMemo(() => buildFeatures(model), [model]);
@@ -73,15 +74,25 @@ export function House({ model, visibleLevels, onStats }: HouseProps) {
   useEffect(() => {
     onStats?.({
       wallCount: built.wallCount,
-      meshCount: shown.length + floorMeshes.length + featureMeshes.length,
+      meshCount:
+        shown.length + floorMeshes.length + featureMeshes.length + (showRoof && features.roof ? 1 : 0),
     });
-  }, [built.wallCount, shown.length, floorMeshes.length, featureMeshes.length, onStats]);
+  }, [
+    built.wallCount,
+    shown.length,
+    floorMeshes.length,
+    featureMeshes.length,
+    showRoof,
+    features.roof,
+    onStats,
+  ]);
 
   useEffect(() => {
     return () => {
       for (const group of [features.decks, features.railings, features.stairs]) {
         for (const g of Object.values(group)) g.dispose();
       }
+      features.roof?.dispose();
     };
   }, [features]);
 
@@ -106,6 +117,9 @@ export function House({ model, visibleLevels, onStats }: HouseProps) {
       {floorMeshes.map(({ id, geometry }) => (
         <mesh key={`floor-${id}`} geometry={geometry} material={materials.floor} receiveShadow />
       ))}
+      {showRoof && features.roof && (
+        <mesh geometry={features.roof} material={materials.roof} castShadow receiveShadow />
+      )}
       {featureMeshes.map(({ key, geometry, mat }) => (
         <mesh key={key} geometry={geometry} material={materials[mat]} castShadow receiveShadow />
       ))}
