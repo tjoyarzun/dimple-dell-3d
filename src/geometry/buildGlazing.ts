@@ -6,9 +6,19 @@
  * come from the same placement that cut the hole, so the glass cannot drift out
  * of its opening.
  *
- * Doors are glazed only where the schedule says so. A501 records the door type
- * verbatim, and a solid-core interior door with a glass pane in it would be a
- * lie about the house.
+ * Only WINDOWS are glazed. Doors get a frame and an open reveal.
+ *
+ * An earlier version also glazed any door whose type string matched
+ * /GLASS|LITE|GLAZ/, which caught three of the schedule's families
+ * ("Single_Door_Full Glass", "…Half Flat Adjustable Glass…"). Those names come
+ * from Revit's stock door library rather than from a decision about this house,
+ * and the result — tinted panels filling doorways — was wrong on the render.
+ * Door leaves are not modelled at all, so an unglazed doorway is an empty
+ * opening, which is what you want to walk through anyway.
+ *
+ * Geometry is grouped BY LEVEL so the level toggles can hide it. Merging the
+ * whole house into one glass mesh left panes hanging in mid-air when a level
+ * was switched off.
  */
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -19,18 +29,17 @@ const GLASS_INSET_FT = 0.05;
 const FRAME_DEPTH_FT = 0.18;
 const FRAME_WIDTH_FT = 0.2;
 
-/** Door types from A501 that actually carry glass. */
-const GLAZED_DOOR = /GLASS|LITE|GLAZ/i;
-
 export interface BuiltGlazing {
-  glass: THREE.BufferGeometry | null;
-  frames: THREE.BufferGeometry | null;
+  /** Glass panes by level id. */
+  glass: Record<string, THREE.BufferGeometry>;
+  /** Frame surrounds by level id. */
+  frames: Record<string, THREE.BufferGeometry>;
 }
 
 export function buildGlazing(model: HouseModel): BuiltGlazing {
   const off = planOffset(model);
-  const glassParts: THREE.BufferGeometry[] = [];
-  const frameParts: THREE.BufferGeometry[] = [];
+  const glassParts: Record<string, THREE.BufferGeometry[]> = {};
+  const frameParts: Record<string, THREE.BufferGeometry[]> = {};
 
   for (const wall of model.walls) {
     const frame = model.frames.find((f) => f.id === wall.frame);
@@ -47,7 +56,6 @@ export function buildGlazing(model: HouseModel): BuiltGlazing {
     for (const o of wall.openings) {
       const spec = model.openings[o.ref];
       if (!spec || spec.sill === null) continue;
-      const glazed = spec.kind === "window" || GLAZED_DOOR.test(spec.type);
 
       // Centre of the opening, along the wall and up from the floor.
       const along = o.offset + spec.width / 2;
@@ -61,13 +69,13 @@ export function buildGlazing(model: HouseModel): BuiltGlazing {
         return geo;
       };
 
-      if (glazed) {
+      if (spec.kind === "window") {
         const pane = new THREE.BoxGeometry(
           Math.max(spec.width - FRAME_WIDTH_FT * 2, 0.1),
           Math.max(spec.height - FRAME_WIDTH_FT * 2, 0.1),
           GLASS_INSET_FT,
         );
-        glassParts.push(place(pane));
+        (glassParts[level.id] ??= []).push(place(pane));
       }
 
       // A surround on every opening, glazed or not — it is what reads as a
@@ -95,16 +103,22 @@ export function buildGlazing(model: HouseModel): BuiltGlazing {
         bevelEnabled: false,
       });
       surround.translate(0, 0, -Math.max(wall.thickness, FRAME_DEPTH_FT) / 2);
-      frameParts.push(place(surround));
+      (frameParts[level.id] ??= []).push(place(surround));
     }
   }
 
-  const merge = (parts: THREE.BufferGeometry[]): THREE.BufferGeometry | null => {
-    if (parts.length === 0) return null;
-    const m = mergeGeometries(parts, false);
-    for (const p of parts) p.dispose();
-    return m ?? null;
+  const mergeByLevel = (
+    parts: Record<string, THREE.BufferGeometry[]>,
+  ): Record<string, THREE.BufferGeometry> => {
+    const out: Record<string, THREE.BufferGeometry> = {};
+    for (const [id, list] of Object.entries(parts)) {
+      if (list.length === 0) continue;
+      const m = mergeGeometries(list, false);
+      for (const p of list) p.dispose();
+      if (m) out[id] = m;
+    }
+    return out;
   };
 
-  return { glass: merge(glassParts), frames: merge(frameParts) };
+  return { glass: mergeByLevel(glassParts), frames: mergeByLevel(frameParts) };
 }
