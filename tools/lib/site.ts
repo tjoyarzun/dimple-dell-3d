@@ -107,7 +107,10 @@ export function buildDriveway(
     return { rects: [], areaSF: 0, found: 0, anchors: anchors.length };
   }
 
-  const { rooms } = buildRooms(segs, anchors, 0.75, MAX_PAVING_SF);
+  // Holes filled: a driveway is a solid slab, and every void in the flood is a
+  // score joint, leader or detail line stamped into the raster rather than a
+  // real opening in the concrete.
+  const { rooms } = buildRooms(segs, anchors, 0.75, MAX_PAVING_SF, true);
 
   // Union the regions. Anchors often share one, so de-duplicate by rectangle.
   const seen = new Set<string>();

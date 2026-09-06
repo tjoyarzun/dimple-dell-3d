@@ -364,3 +364,67 @@ describe("driveway stays outdoors", () => {
     }
   });
 });
+
+describe("driveway is a solid slab", () => {
+  it("has no enclosed voids", () => {
+    /*
+     * The flood stops at every stamped line, so linework INSIDE the paved area
+     * — score joints, leader lines, detail linework, all thickened by the
+     * morphological close — punched ragged notches and slots across the parking
+     * pad. Concrete does not have holes in it.
+     *
+     * Checked by rasterising the paving and flooding from outside its bounding
+     * box: anything unreached is enclosed.
+     */
+    const model = loadModel();
+    const rects = model.driveway.rects;
+    expect(rects.length).toBeGreaterThan(0);
+
+    const CELL = 0.25;
+    const xs = rects.flatMap((r) => [r[0], r[0] + r[2]]);
+    const ys = rects.flatMap((r) => [r[1], r[1] + r[3]]);
+    const x0 = Math.min(...xs) - 1;
+    const y0 = Math.min(...ys) - 1;
+    const w = Math.ceil((Math.max(...xs) + 1 - x0) / CELL);
+    const h = Math.ceil((Math.max(...ys) + 1 - y0) / CELL);
+
+    const solid = new Uint8Array(w * h);
+    for (const [rx, ry, rw, rh] of rects) {
+      for (let y = Math.round((ry - y0) / CELL); y < Math.round((ry + rh - y0) / CELL); y++) {
+        for (let x = Math.round((rx - x0) / CELL); x < Math.round((rx + rw - x0) / CELL); x++) {
+          if (x >= 0 && y >= 0 && x < w && y < h) solid[y * w + x] = 1;
+        }
+      }
+    }
+
+    const outside = new Uint8Array(w * h);
+    const stack: number[] = [];
+    const push = (i: number): void => {
+      if (solid[i] === 0 && outside[i] === 0) {
+        outside[i] = 1;
+        stack.push(i);
+      }
+    };
+    for (let x = 0; x < w; x++) {
+      push(x);
+      push((h - 1) * w + x);
+    }
+    for (let y = 0; y < h; y++) {
+      push(y * w);
+      push(y * w + w - 1);
+    }
+    while (stack.length > 0) {
+      const i = stack.pop()!;
+      const x = i % w;
+      const y = (i / w) | 0;
+      if (x > 0) push(i - 1);
+      if (x < w - 1) push(i + 1);
+      if (y > 0) push(i - w);
+      if (y < h - 1) push(i + w);
+    }
+
+    let voidCells = 0;
+    for (let i = 0; i < solid.length; i++) if (solid[i] === 0 && outside[i] === 0) voidCells++;
+    expect(voidCells * CELL * CELL, "square feet of hole in the paving").toBeLessThan(1);
+  });
+});

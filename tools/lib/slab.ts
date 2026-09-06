@@ -242,6 +242,83 @@ export function buildSlab(segs: Seg[], closeFt = CLOSE_RADIUS_FT): Slab {
  * whose region escapes to the sheet edge, are reported as failures rather than
  * returned — a room that leaked is worse than a room that is missing.
  */
+
+/**
+ * Fill voids enclosed by a flooded region.
+ *
+ * A flood stops at every stamped line, so any linework INSIDE an area punches a
+ * hole in it — score joints, leader lines, detail linework and the morphological
+ * close that thickens them all. On a room that barely shows; on the driveway it
+ * cut ragged slots and notches across the parking pad.
+ *
+ * Holes are found by flooding the region's own bounding box from its border
+ * through non-region cells. Anything that flood cannot reach is enclosed, and
+ * is filled. Using the bounding box rather than the whole grid keeps this cheap
+ * and stops it swallowing unrelated space.
+ */
+function fillEnclosedHoles(mask: Uint8Array, w: number, h: number): Uint8Array {
+  let x0 = w;
+  let y0 = h;
+  let x1 = -1;
+  let y1 = -1;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (mask[y * w + x] !== 1) continue;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    }
+  }
+  if (x1 < x0) return mask;
+
+  // Pad by one so the border ring is always outside the region.
+  x0 = Math.max(0, x0 - 1);
+  y0 = Math.max(0, y0 - 1);
+  x1 = Math.min(w - 1, x1 + 1);
+  y1 = Math.min(h - 1, y1 + 1);
+
+  const bw = x1 - x0 + 1;
+  const bh = y1 - y0 + 1;
+  const outside = new Uint8Array(bw * bh);
+  const stack: number[] = [];
+  const push = (bx: number, by: number): void => {
+    if (bx < 0 || by < 0 || bx >= bw || by >= bh) return;
+    const bi = by * bw + bx;
+    if (outside[bi] === 1) return;
+    if (mask[(by + y0) * w + (bx + x0)] === 1) return;
+    outside[bi] = 1;
+    stack.push(bi);
+  };
+  for (let bx = 0; bx < bw; bx++) {
+    push(bx, 0);
+    push(bx, bh - 1);
+  }
+  for (let by = 0; by < bh; by++) {
+    push(0, by);
+    push(bw - 1, by);
+  }
+  while (stack.length > 0) {
+    const bi = stack.pop()!;
+    const bx = bi % bw;
+    const by = (bi / bw) | 0;
+    push(bx - 1, by);
+    push(bx + 1, by);
+    push(bx, by - 1);
+    push(bx, by + 1);
+  }
+
+  const out = new Uint8Array(mask.length);
+  out.set(mask);
+  for (let by = 0; by < bh; by++) {
+    for (let bx = 0; bx < bw; bx++) {
+      if (outside[by * bw + bx] === 1) continue;
+      out[(by + y0) * w + (bx + x0)] = 1;
+    }
+  }
+  return out;
+}
+
 export function buildRooms(
   segs: Seg[],
   anchors: { id: string; at: [number, number] }[],
@@ -252,6 +329,12 @@ export function buildRooms(
    * pass their own cap.
    */
   maxAreaSF = 900,
+  /**
+   * Fill voids enclosed by the region. Wanted for paving, where interior
+   * linework punches holes in what is physically a solid slab; NOT wanted for
+   * rooms, where a hole is usually a real obstruction such as a stair opening.
+   */
+  fillHoles = false,
 ): { rooms: Record<string, SlabRect[]>; failed: string[] } {
   const grid = rasterise(segs, closeFt);
   const rooms: Record<string, SlabRect[]> = {};
@@ -303,8 +386,9 @@ export function buildRooms(
       continue;
     }
 
-    const mask = new Uint8Array(walls.length);
+    let mask: Uint8Array = new Uint8Array(walls.length);
     for (const i of cells) mask[i] = 1;
+    if (fillHoles) mask = fillEnclosedHoles(mask, w, h);
     rooms[a.id] = greedyRects(mask, grid);
   }
 
