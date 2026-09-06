@@ -26,6 +26,7 @@ import {
 import { extractRailings, extractStairs, resolveRun, type DirectionLabel } from "./lib/features.ts";
 import { DOORS, WINDOWS, ROOMS, parseFeetInches } from "./data/a501-schedules.ts";
 import { registerRcp, ceilingCallouts, assignCeilings } from "./lib/rcp.ts";
+import { readDimensions, type PlanDimension } from "./lib/dimensions.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, "out");
@@ -125,8 +126,16 @@ const roofPlanes: {
   rects: SlabRect[];
 }[] = [];
 
+const dimensions: (PlanDimension & { level: string })[] = [];
+
 for (const { level, slabSegs, ents, clip, ext } of loaded) {
   const slab = buildSlab(slabSegs);
+
+  // The architect's own dimensions. `ext` already carries a 40 ft margin, which
+  // is needed: dimension strings are drawn OUTSIDE the walls, so a tight clip
+  // would discard every one of them.
+  const dims = readDimensions(ents, ext);
+  for (const d of dims) dimensions.push({ ...d, level });
   slabs[level] = slab.rects;
 
   // The deck is bounded by floor edges and guardrails rather than walls, so it
@@ -190,7 +199,8 @@ for (const { level, slabSegs, ents, clip, ext } of loaded) {
 
   console.log(
     `   ${level}: slab ${slab.areaSF.toFixed(0)} SF, deck ${deck.areaSF.toFixed(0)} SF, ` +
-      `${railings.filter((x) => x.level === level).length} railings, ${runs.length} stair runs`,
+      `${railings.filter((x) => x.level === level).length} railings, ${runs.length} stair runs, ` +
+      `${dims.length} plan dimensions`,
   );
 }
 
@@ -661,6 +671,7 @@ const model = {
   project: {
     name: "Dimple Dell Residence",
   },
+  dimensions,
   levels: [
     {
       id: "L1",

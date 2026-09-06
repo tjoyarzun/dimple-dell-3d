@@ -221,6 +221,34 @@ export const StairConnection = z.object({
   widthFt: z.number().positive(),
 });
 
+/**
+ * One of the architect's own dimensions, lifted from a DXF `DIMENSION` entity.
+ *
+ * These are the numbers the house is built to. The entity stores the measured
+ * value directly (code 42) and the two points it spans (codes 13/23, 14/24), so
+ * a dimension is placed in the model at its true position rather than quoted in
+ * a list. Everything here is authoritative; measurements computed from the
+ * extracted geometry are derived at runtime instead, and the UI distinguishes
+ * the two.
+ */
+export const Dimension = z.object({
+  level: z.string(),
+  /** Exact span in feet, as stored. `label` is the rounded form. */
+  valueFt: z.number().positive(),
+  /**
+   * What the sheet prints: `11'-6 1/8"`, rounded to 1/8" to match the
+   * architect's dimension style — or the sheet's own override string.
+   */
+  label: z.string(),
+  /** The two points spanned, PLAN coordinates. */
+  a: Point,
+  b: Point,
+  /** Where the sheet draws the text, PLAN coordinates. */
+  textAt: Point.nullable().default(null),
+  /** The sheet replaced the number with its own text ("EQ", "V.I.F."). */
+  overridden: z.boolean().default(false),
+});
+
 export const HouseModel = z
   .object({
     units: z.literal("feet"),
@@ -243,6 +271,8 @@ export const HouseModel = z
       permit: z.string().optional(),
     }),
     levels: z.array(Level).min(1),
+    /** The architect's dimensions, from A101/A102. Empty until re-extracted. */
+    dimensions: z.array(Dimension).default([]),
     frames: z.array(Frame).min(1),
     openings: z.record(z.string(), Opening),
     walls: z.array(Wall),
@@ -262,6 +292,10 @@ export const HouseModel = z
     const fail = (path: (string | number)[], message: string): void => {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path, message });
     };
+
+    m.dimensions.forEach((d, i) => {
+      if (!levels.has(d.level)) fail(["dimensions", i, "level"], `unknown level "${d.level}"`);
+    });
 
     m.walls.forEach((w, i) => {
       if (!levels.has(w.level)) fail(["walls", i, "level"], `unknown level "${w.level}"`);
@@ -309,6 +343,7 @@ export const HouseModel = z
     });
   });
 
+export type Dimension = z.infer<typeof Dimension>;
 export type Point = z.infer<typeof Point>;
 export type Level = z.infer<typeof Level>;
 export type Frame = z.infer<typeof Frame>;

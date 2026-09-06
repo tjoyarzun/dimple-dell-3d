@@ -42,6 +42,24 @@ export interface DxfEntity {
   /** TEXT / MTEXT contents. */
   text?: string;
   /**
+   * DIMENSION. The architect's own dimensioning, and much better than reading
+   * the drawn text: code 42 carries the measured value directly, and codes
+   * 13/23 and 14/24 carry the two points it spans, so a dimension can be placed
+   * in the model rather than merely quoted.
+   *
+   * `measurement` is in DRAWING UNITS (inches), like every other coordinate
+   * here. `override` is code 1 — when non-empty the drawing shows that string
+   * instead of the measured value, which is how "V.I.F." and "EQ" get onto a
+   * sheet, so it must win over the number.
+   */
+  measurement?: number;
+  /** Extension-line origins: the two points actually being measured. */
+  dimA?: Pt;
+  dimB?: Pt;
+  /** Where the dimension text is drawn. */
+  textAt?: Pt;
+  override?: string;
+  /**
    * True when this entity is part of a BLOCK DEFINITION rather than placed in
    * model space. Block geometry is authored around the origin and only an
    * INSERT says where it actually goes, so including it puts stray fragments
@@ -130,10 +148,24 @@ export function readDxf(path: string): DxfEntity[] {
         }
         break;
       case 11:
-        cur.b = [Number(value), cur.b?.[1] ?? 0];
+        if (cur.type === "DIMENSION") cur.textAt = [Number(value), cur.textAt?.[1] ?? 0];
+        else cur.b = [Number(value), cur.b?.[1] ?? 0];
         break;
       case 21:
-        cur.b = [cur.b?.[0] ?? 0, Number(value)];
+        if (cur.type === "DIMENSION") cur.textAt = [cur.textAt?.[0] ?? 0, Number(value)];
+        else cur.b = [cur.b?.[0] ?? 0, Number(value)];
+        break;
+      case 13:
+        if (cur.type === "DIMENSION") cur.dimA = [Number(value), cur.dimA?.[1] ?? 0];
+        break;
+      case 23:
+        if (cur.type === "DIMENSION") cur.dimA = [cur.dimA?.[0] ?? 0, Number(value)];
+        break;
+      case 14:
+        if (cur.type === "DIMENSION") cur.dimB = [Number(value), cur.dimB?.[1] ?? 0];
+        break;
+      case 24:
+        if (cur.type === "DIMENSION") cur.dimB = [cur.dimB?.[0] ?? 0, Number(value)];
         break;
       case 40:
         if (cur.type === "ARC" || cur.type === "CIRCLE") cur.radius = Number(value);
@@ -143,6 +175,7 @@ export function readDxf(path: string): DxfEntity[] {
         break;
       case 42:
         if (cur.type === "INSERT") cur.scale = [cur.scale?.[0] ?? 1, Number(value)];
+        else if (cur.type === "DIMENSION") cur.measurement = Number(value);
         break;
       case 50:
         if (cur.type === "INSERT") cur.rotation = Number(value);
@@ -156,6 +189,7 @@ export function readDxf(path: string): DxfEntity[] {
         break;
       case 1:
         if (cur.type === "TEXT" || cur.type === "MTEXT") cur.text = value;
+        else if (cur.type === "DIMENSION") cur.override = value;
         break;
     }
   }
