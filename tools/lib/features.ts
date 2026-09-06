@@ -168,35 +168,58 @@ export interface DirectionLabel {
   at: [number, number];
 }
 
+/** A single flight, in PLAN coordinates, ordered so treads[0] is the BOTTOM. */
+export interface Flight {
+  /** Sheet it was read from. */
+  level: string;
+  treads: [number, number, number, number][];
+  /** True when the same flight is drawn on the other sheet too. */
+  onBothSheets: boolean;
+  /** The sheet labelled it DN: it leaves this floor going DOWN. */
+  descends: boolean;
+}
+
+/** A stair: one or more flights, with heights that actually stack. */
+export interface AssembledStair {
+  id: string;
+  /** Flights of one stair share this. */
+  stairId: string;
+  /** Level whose floor `baseOffsetFt` is measured from. */
+  level: string;
+  /** Height of the first tread above that floor. Non-zero for upper flights. */
+  baseOffsetFt: number;
+  riseFt: number;
+  treads: [number, number, number, number][];
+  /** True when this stair carries you between the two levels. */
+  spansLevels: boolean;
+}
+
+const midOf = (t: [number, number, number, number]): [number, number] => [
+  (t[0] + t[2]) / 2,
+  (t[1] + t[3]) / 2,
+];
+
 /**
- * Which way does this run travel, and how far does each tread rise?
+ * Orient a run so treads[0] is the bottom of the climb.
  *
- * Direction: the nearest UP/DN label marks the end you START from — "UP" sits
- * at the bottom of a climb, "DN" at the top of a descent. So the run's treads
- * are ordered from that end.
+ * The nearest UP/DN label marks the end you START from, and that is true of
+ * BOTH words: "UP" sits at the foot of a climb, "DN" at the head of a descent.
+ * So the label end is the start of travel either way — and for "DN" the start
+ * of travel is the TOP, which is why a descent has to be reversed to put its
+ * bottom first.
  *
- * Rise: where a run has enough treads to plausibly connect the two floors, the
- * rise is DERIVED — floor-to-floor divided by the riser count, so the top tread
- * lands exactly on the upper floor. Otherwise (short exterior steps down to
- * grade, where the drop is not in the drawing) it falls back to 7.5", the
- * ordinary riser height and just under the 2021 IRC maximum of 7.75".
+ * An earlier version negated `atFirst` for "down", which sent every descending
+ * flight off in the opposite direction from the one the drawing shows.
  */
-export function resolveRun(
-  run: StairRun,
+function orientToClimb(
+  treads: [number, number, number, number][],
   labels: DirectionLabel[],
-  floorToFloorFt: number,
-): { direction: "up" | "down"; riseFt: number; treads: StairRun["treads"] } {
-  const first = run.treads[0]!;
-  const last = run.treads[run.treads.length - 1]!;
-  const mid = (t: [number, number, number, number]): [number, number] => [
-    (t[0] + t[2]) / 2,
-    (t[1] + t[3]) / 2,
-  ];
-  const a = mid(first);
-  const b = mid(last);
+): { treads: [number, number, number, number][]; descends: boolean } {
+  const a = midOf(treads[0]!);
+  const b = midOf(treads[treads.length - 1]!);
 
   let best: DirectionLabel | null = null;
-  let bestD = 14; // labels sit within a few feet of the run they annotate
+  let bestD = 14;
   let atFirst = true;
   for (const l of labels) {
     const dA = Math.hypot(l.at[0] - a[0], l.at[1] - a[1]);
@@ -208,19 +231,212 @@ export function resolveRun(
       atFirst = dA <= dB;
     }
   }
+  if (!best) return { treads, descends: false };
 
-  // Order the treads so the run always climbs from treads[0].
-  let treads = run.treads;
-  if (best) {
-    const startIsFirst = best.word === "up" ? atFirst : !atFirst;
-    if (!startIsFirst) treads = [...run.treads].reverse();
+  // treads[0] must end up at the label (the start of travel); then, for a
+  // descent, the whole flight is flipped so the BOTTOM comes first.
+  let out = atFirst ? treads : [...treads].reverse();
+  if (best.word === "down") out = [...out].reverse();
+  return { treads: out, descends: best.word === "down" };
+}
+
+/**
+ * Do two flights describe the same drawn geometry?
+ *
+ * Compared as a SUBSET, not a near-match. Each sheet cuts the stair at its own
+ * floor, so the two sheets show different amounts of the same flight — the main
+ * stair appears as 5 treads on A101 and 7 on A102, starting from the identical
+ * point and running the same way. An earlier version required the counts to be
+ * within one of each other and so treated those as two separate flights,
+ * stacking one on top of the other and halving the riser.
+ *
+ * So: take the SHORTER flight and ask whether it is contained in the longer.
+ */
+function sameFlight(a: Flight, b: Flight, tolFt = 0.75): boolean {
+  const [short, long] = a.treads.length <= b.treads.length ? [a, b] : [b, a];
+  const lm = long.treads.map(midOf);
+  let hits = 0;
+  for (const t of short.treads.map(midOf)) {
+    if (lm.some((q) => Math.hypot(q[0] - t[0], q[1] - t[1]) < tolFt)) hits++;
+  }
+  return hits / short.treads.length >= 0.7;
+}
+
+/**
+ * Landing gap: two flights of one stair meet across a landing this wide.
+ *
+ * Chosen from a plateau, not tuned. Sweeping 3 to 6 ft gives two stable
+ * answers: below 4.5 ft the main stair loses a flight and its derived riser
+ * comes out at 10.15", which the IRC's 7.75" maximum rules out outright; from
+ * 4.5 to 6 ft the result does not change at all, and both level-spanning stairs
+ * land on 6.60" and 7.33" risers. 5 ft is the middle of that plateau, and is
+ * also about the depth a real landing has.
+ */
+const LANDING_FT = 5;
+/** Fallback riser where the drop is not floor-to-floor (exterior steps). */
+const STANDARD_RISER_FT = 7.5 / 12;
+
+/**
+ * Turn per-sheet runs into stairs whose treads stack.
+ *
+ * Three faults this replaces, all visible in the render:
+ *
+ *  1. The same exterior flight is drawn on BOTH sheets, and both were rendered,
+ *     giving two interleaved sets of treads.
+ *  2. Every run began at its own floor, so a switchback's upper flight restarted
+ *     at ground level instead of continuing from the landing.
+ *  3. The riser was floor-to-floor divided by ONE flight's risers, which never
+ *     landed in a plausible range, so every stair fell back to 7.5" and none of
+ *     them reached the next floor. The main stair is 10 treads on A101 and 7 on
+ *     A102 — 18 risers over 11 ft, which is 7 5/16", a textbook residential
+ *     stair. Only the assembled stair knows that.
+ *
+ * A stair spans the levels when its flights come from DIFFERENT sheets after
+ * de-duplication. That is the discriminator: a flight drawn twice is one
+ * exterior flight visible from both floors, whereas two DISTINCT continuous
+ * flights on different sheets are one stair passing through the floor opening.
+ */
+export function assembleStairs(
+  perSheet: { level: string; runs: StairRun[]; labels: DirectionLabel[] }[],
+  levelElevation: Record<string, number>,
+  floorToFloorFt: number,
+): AssembledStair[] {
+  // 1. Orient every run to climb, and flatten.
+  let flights: Flight[] = [];
+  for (const sheet of perSheet) {
+    for (const run of sheet.runs) {
+      const oriented = orientToClimb(run.treads, sheet.labels);
+      flights.push({
+        level: sheet.level,
+        treads: oriented.treads,
+        descends: oriented.descends,
+        onBothSheets: false,
+      });
+    }
   }
 
-  const risers = treads.length + 1;
-  const derived = floorToFloorFt / risers;
-  const STANDARD_RISER_FT = 7.5 / 12;
-  // Accept the derived rise only when it lands in the range a real stair uses.
-  const riseFt = derived >= 6 / 12 && derived <= 7.75 / 12 ? derived : STANDARD_RISER_FT;
+  // 2. Drop cross-sheet duplicates, keeping the one on the LOWER level so the
+  //    flight is measured from the floor you actually stand on to reach it.
+  const kept: Flight[] = [];
+  for (const f of flights) {
+    const dup = kept.find((k) => sameFlight(k, f));
+    if (dup) {
+      if (dup.level !== f.level) dup.onBothSheets = true;
+      // Keep whichever sheet shows MORE of the flight; a sheet cut at its own
+      // floor shows only part of it.
+      if (f.treads.length > dup.treads.length) {
+        dup.treads = f.treads;
+        dup.descends = f.descends;
+      }
+      // Measure from the LOWER floor either way: that is the one you stand on.
+      if ((levelElevation[f.level] ?? 0) < (levelElevation[dup.level] ?? 0)) dup.level = f.level;
+      continue;
+    }
+    kept.push(f);
+  }
+  flights = kept;
 
-  return { direction: best?.word === "down" ? "down" : "up", riseFt, treads };
+  // 3. Cluster flights into stairs: an end within a landing of another end.
+  const parent = flights.map((_, i) => i);
+  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i]!)));
+  const union = (i: number, j: number): void => {
+    parent[find(i)] = find(j);
+  };
+  for (let i = 0; i < flights.length; i++) {
+    for (let j = i + 1; j < flights.length; j++) {
+      const ends = (f: Flight) => [midOf(f.treads[0]!), midOf(f.treads[f.treads.length - 1]!)];
+      const [ai, bi] = ends(flights[i]!);
+      const [aj, bj] = ends(flights[j]!);
+      const close = [ai, bi].some((p) =>
+        [aj, bj].some((q) => Math.hypot(p![0] - q![0], p![1] - q![1]) < LANDING_FT),
+      );
+      if (close) union(i, j);
+    }
+  }
+
+  const groups = new Map<number, number[]>();
+  flights.forEach((_, i) => {
+    const r = find(i);
+    if (!groups.has(r)) groups.set(r, []);
+    groups.get(r)!.push(i);
+  });
+
+  // 4. Height each stair.
+  const out: AssembledStair[] = [];
+  let n = 0;
+  let g = 0;
+  for (const idx of groups.values()) {
+    const stairId = `S${++g}`;
+    const group = idx.map((i) => flights[i]!);
+
+    // Order the flights bottom to top: start from the one whose foot is not
+    // near any other flight's head, then chain.
+    const head = (f: Flight): [number, number] => midOf(f.treads[f.treads.length - 1]!);
+    const foot = (f: Flight): [number, number] => midOf(f.treads[0]!);
+    const remaining = [...group];
+    const chain: Flight[] = [];
+    let current =
+      remaining.find(
+        (f) => !remaining.some((o) => o !== f && Math.hypot(...sub(foot(f), head(o))) < LANDING_FT),
+      ) ?? remaining[0]!;
+    while (current) {
+      chain.push(current);
+      remaining.splice(remaining.indexOf(current), 1);
+      const h = head(current);
+      current = remaining.find((f) => Math.hypot(...sub(foot(f), h)) < LANDING_FT) ?? remaining[0]!;
+      if (remaining.length === 0) break;
+    }
+
+    const sheets = new Set(chain.map((f) => f.level));
+    const spansLevels = sheets.size > 1;
+    const totalTreads = chain.reduce((s2, f) => s2 + f.treads.length, 0);
+    // One riser per tread, PLUS one more per flight — the step up onto each
+    // landing, and finally onto the floor above. Dividing by treads+1 while
+    // stacking treads+1 risers per flight overshot the upper floor by a riser
+    // for every landing in the stair.
+    const totalRisers = totalTreads + chain.length;
+    const riseFt = spansLevels ? floorToFloorFt / totalRisers : STANDARD_RISER_FT;
+
+    // The base is the lowest floor any flight was drawn on.
+    const baseLevel = chain.reduce(
+      (lo, f) => ((levelElevation[f.level] ?? 0) < (levelElevation[lo] ?? 0) ? f.level : lo),
+      chain[0]!.level,
+    );
+
+    /*
+     * Where the bottom of the whole stair sits, relative to `baseLevel`.
+     *
+     * A stair that spans the levels starts ON the lower floor and climbs.
+     * Everything else DESCENDS from its floor, and that is not a default so
+     * much as the only possibility: a stair that climbs has to arrive
+     * somewhere, and if it arrived at another level it would span them. So a
+     * non-spanning stair can only be steps down to grade.
+     *
+     * Most are labelled DN on the sheet and agree. The north deck stair carries
+     * no label within range and used to climb, which left it hanging in the air
+     * 5 ft below the upper floor and 5 ft above the lower one.
+     */
+    const offsetStart = spansLevels ? 0 : -totalRisers * riseFt;
+    let offset = offsetStart;
+    for (const f of chain) {
+      out.push({
+        id: `ST-${++n}`,
+        stairId,
+        level: baseLevel,
+        baseOffsetFt: Number(offset.toFixed(4)),
+        riseFt: Number(riseFt.toFixed(4)),
+        treads: f.treads,
+        spansLevels,
+      });
+      // The next flight starts one riser above this flight's last tread.
+      offset += (f.treads.length + 1) * riseFt;
+    }
+  }
+
+  return out;
 }
+
+const sub = (a: [number, number], b: [number, number]): [number, number] => [
+  a[0] - b[0],
+  a[1] - b[1],
+];

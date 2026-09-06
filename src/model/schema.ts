@@ -192,12 +192,27 @@ export const Railing = z.object({
  * Direction comes from the UP/DN label on S-STRS-IDEN nearest the run: "UP"
  * marks where you start going up, "DN" where you start going down.
  */
+/**
+ * One FLIGHT of a stair. Flights of the same stair share `stairId`.
+ *
+ * Every flight climbs from `treads[0]`, so there is no direction to get wrong —
+ * the old `direction: "up" | "down"` field was inverted for descents, which
+ * sent half the stairs off the wrong way.
+ *
+ * `baseOffsetFt` is what makes a switchback work: the upper flight starts where
+ * the lower one finished rather than back at the floor.
+ */
 export const Stair = z.object({
   id: z.string(),
+  /** Flights of one stair share this. */
+  stairId: z.string(),
+  /** The level whose floor `baseOffsetFt` is measured from. */
   level: z.string(),
-  /** "up" means the run climbs from its first tread to its last. */
-  direction: z.enum(["up", "down"]),
+  /** Height of the first tread above that floor. 0 for the first flight. */
+  baseOffsetFt: z.number().default(0),
   riseFt: z.number().positive(),
+  /** True when this stair carries you between the two levels. */
+  spansLevels: z.boolean().default(false),
   treads: z.array(z.tuple([z.number(), z.number(), z.number(), z.number()])).min(2),
 });
 

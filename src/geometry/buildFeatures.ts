@@ -92,9 +92,10 @@ export function buildFeatures(model: HouseModel): BuiltFeatures {
     for (const run of model.stairs) {
       if (run.level !== level.id) continue;
       run.treads.forEach((t, i) => {
-        // treads[0] is the bottom of the climb; a "down" run descends from it.
-        const step = run.direction === "up" ? i + 1 : -(i + 1);
-        const y = floorY + step * run.riseFt;
+        // Every flight climbs from treads[0]. `baseOffsetFt` carries the height
+        // reached by the flight below, so a switchback's upper flight starts at
+        // its landing rather than back down at the floor.
+        const y = floorY + run.baseOffsetFt + (i + 1) * run.riseFt;
         const g = panel(
           [t[0], t[1]],
           [t[2], t[3]],

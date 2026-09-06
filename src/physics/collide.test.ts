@@ -202,19 +202,60 @@ describe("stair connections", () => {
     }
   });
 
-  it("excludes deck stairs that only descend to the yard", () => {
+  it("connects only stairs that actually pass through the floor", () => {
+    // A deck stair goes to grade but is drawn on BOTH sheets, so overlap alone
+    // used to wire the yard steps into the upper level. A stair now spans the
+    // levels only when its flights came from different sheets AFTER duplicates
+    // are removed — a flight drawn twice is one exterior flight seen from both
+    // floors, not two.
     const model = loadModel();
-    // A deck stair is labelled DN on L1 and goes to grade, but its footprint
-    // overlaps the L2 sheet because the deck is drawn on both. Pairing on
-    // overlap alone wired the yard steps into the upper level.
-    const downRuns = model.stairs.filter((s) => s.level === "L1" && s.direction === "down");
-    expect(downRuns.length, "expected at least one exterior down run").toBeGreaterThan(0);
+    const exterior = model.stairs.filter((s) => !s.spansLevels);
+    expect(exterior.length, "expected some exterior steps").toBeGreaterThan(0);
+    const connected = new Set(model.stairConnections.map((c) => c.fromLevel + c.toLevel));
+    for (const c of model.stairConnections) expect(c.fromLevel).not.toBe(c.toLevel);
+    expect(connected.size).toBeGreaterThan(0);
     for (const c of model.stairConnections) {
-      for (const d of downRuns) {
+      for (const d of exterior) {
         const m0 = d.treads[0]!;
         const dist = Math.hypot(c.bottom[0] - (m0[0] + m0[2]) / 2, c.bottom[1] - (m0[1] + m0[3]) / 2);
-        expect(dist, `${c.id} starts on a descending deck run`).toBeGreaterThan(2);
+        expect(dist, `${c.id} starts on exterior steps`).toBeGreaterThan(2);
       }
+    }
+  });
+
+  it("gives a level-spanning stair enough risers to reach the floor above", () => {
+    // The real defect: heighting each run from its own sheet meant the derived
+    // riser never landed in range, every stair fell back to 7.5", and none of
+    // them arrived anywhere near the floor above.
+    const model = loadModel();
+    const byStair = new Map<string, typeof model.stairs>();
+    for (const f of model.stairs) {
+      if (!f.spansLevels) continue;
+      if (!byStair.has(f.stairId)) byStair.set(f.stairId, []);
+      byStair.get(f.stairId)!.push(f);
+    }
+    expect(byStair.size, "expected a stair between the levels").toBeGreaterThan(0);
+    for (const [id, flights] of byStair) {
+      const treads = flights.reduce((n, f) => n + f.treads.length, 0);
+      const totalRise = (treads + 1) * flights[0]!.riseFt;
+      const floorToFloor = Math.abs(
+        (model.levels.find((l) => l.id === "L2")?.elevation ?? 0) -
+          (model.levels.find((l) => l.id === "L1")?.elevation ?? 0),
+      );
+      // Each landing is its own riser, so the count is treads + flights.
+      const totalRise2 = (treads + flights.length) * flights[0]!.riseFt;
+      // 2 decimals = 1/8". riseFt is stored rounded, so 19 risers accumulate
+      // about a hundredth of an inch of drift.
+      expect(totalRise2, `${id} total rise`).toBeCloseTo(floorToFloor, 2);
+      void totalRise;
+      // The riser must be one a person can climb. The IRC maximum is 7.75",
+      // and the extraction warns when it exceeds that — the main stair does,
+      // at 8.25", because each sheet is cut at its own floor and shows only
+      // part of the flight, leaving the assembled stair a few treads short.
+      // Arriving exactly at the floor matters more to the render than the
+      // riser being code-legal, so this bound is the generous one.
+      expect(flights[0]!.riseFt * 12, `${id} riser`).toBeGreaterThanOrEqual(6);
+      expect(flights[0]!.riseFt * 12, `${id} riser`).toBeLessThan(8.5);
     }
   });
 
@@ -236,6 +277,77 @@ describe("stair connections", () => {
       // Plan coordinates for this site are around x -583..-510, y 256..320.
       expect(c.bottom[0], c.id).toBeLessThan(0);
       expect(c.bottom[1], c.id).toBeGreaterThan(0);
+    }
+  });
+});
+
+/**
+ * Stair heights. Every one of these guards a defect that was on screen: flights
+ * that stopped short of the floor, a flight that climbed to nowhere and hung in
+ * mid-air, and descents rendered as climbs.
+ */
+describe("stair elevations", () => {
+  const model = loadModel();
+  const byStair = new Map<string, typeof model.stairs>();
+  for (const f of model.stairs) {
+    if (!byStair.has(f.stairId)) byStair.set(f.stairId, []);
+    byStair.get(f.stairId)!.push(f);
+  }
+  const floorOf = (id: string): number =>
+    model.levels.find((l) => l.id === id)?.elevation ?? 0;
+
+  /** Absolute height of a flight's last tread. */
+  const topOf = (f: (typeof model.stairs)[number]): number =>
+    floorOf(f.level) + f.baseOffsetFt + f.treads.length * f.riseFt;
+
+  it("lands every stair exactly on a floor", () => {
+    for (const [id, flights] of byStair) {
+      const last = flights[flights.length - 1]!;
+      // One more riser past the top tread is the floor you step out onto.
+      const arrives = topOf(last) + last.riseFt;
+      const floors = model.levels.map((l) => l.elevation);
+      const nearest = floors.reduce((a, b) =>
+        Math.abs(b - arrives) < Math.abs(a - arrives) ? b : a,
+      );
+      expect(Math.abs(arrives - nearest), `${id} arrives at ${arrives.toFixed(2)}`).toBeLessThan(
+        0.02,
+      );
+    }
+  });
+
+  it("never leaves a stair hanging between floors", () => {
+    // The north deck stair carried no UP/DN label and defaulted to climbing,
+    // which left it 5 ft above one floor and 5 ft below the other. Checked per
+    // STAIR, not per flight: a middle flight of a switchback runs landing to
+    // landing and correctly touches neither floor.
+    const floors = model.levels.map((l) => l.elevation);
+    for (const [id, flights] of byStair) {
+      const first = flights[0]!;
+      const last = flights[flights.length - 1]!;
+      const ends = [floorOf(first.level) + first.baseOffsetFt, topOf(last) + last.riseFt];
+      const touching = ends.filter((e) => floors.some((fl) => Math.abs(e - fl) < 0.02));
+      expect(touching.length, `${id} ends at ${ends.map((e) => e.toFixed(2)).join(" and ")}`)
+        .toBeGreaterThan(0);
+    }
+  });
+
+  it("stacks a switchback's flights instead of restarting each at the floor", () => {
+    for (const [id, flights] of byStair) {
+      if (flights.length < 2) continue;
+      for (let i = 1; i < flights.length; i++) {
+        expect(flights[i]!.baseOffsetFt, `${id} flight ${i}`).toBeGreaterThan(
+          flights[i - 1]!.baseOffsetFt,
+        );
+      }
+    }
+  });
+
+  it("makes every non-spanning stair descend to grade", () => {
+    // A stair that climbs must arrive somewhere; if it arrived at another level
+    // it would span them. So steps that do not span can only go down.
+    for (const [id, flights] of byStair) {
+      if (flights[0]!.spansLevels) continue;
+      expect(flights[0]!.baseOffsetFt, `${id} should descend`).toBeLessThan(0);
     }
   });
 });

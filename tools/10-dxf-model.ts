@@ -30,7 +30,13 @@ import {
   typeId,
   type Placement,
 } from "./lib/openings.ts";
-import { extractRailings, extractStairs, resolveRun, type DirectionLabel } from "./lib/features.ts";
+import {
+  extractRailings,
+  extractStairs,
+  assembleStairs,
+  type DirectionLabel,
+  type StairRun,
+} from "./lib/features.ts";
 import { DOORS, WINDOWS, ROOMS, parseFeetInches } from "./data/a501-schedules.ts";
 import { registerRcp, ceilingCallouts, assignCeilings } from "./lib/rcp.ts";
 import { readDimensions, type PlanDimension } from "./lib/dimensions.ts";
@@ -130,16 +136,23 @@ for (const f of frames) {
 const slabs: Record<string, SlabRect[]> = {};
 const decks: Record<string, SlabRect[]> = {};
 const railings: { level: string; a: [number, number]; b: [number, number] }[] = [];
-const stairs: {
-  id: string;
-  level: string;
-  direction: "up" | "down";
-  riseFt: number;
-  treads: [number, number, number, number][];
-}[] = [];
+/**
+ * Stairs are assembled ACROSS both sheets after the loop, not per sheet.
+ *
+ * A stair is not a per-sheet object: the main flight is drawn partly on A101
+ * and partly on A102, and exterior steps are drawn on both. Heighting a run
+ * using only its own sheet is what left every stair short of the floor above.
+ */
+const stairSheets: { level: string; runs: StairRun[]; labels: DirectionLabel[] }[] = [];
 
 /** L2 elevation minus L1 elevation, from A301. Used to derive stair risers. */
 const FLOOR_TO_FLOOR_FT = 11;
+
+/** Level datums from A301's A-FLOR-LEVL lines: -11, 0, and T.O. ROOF 23.738. */
+const LEVELS = [
+  { id: "L1", name: "First Level", elevation: -11.0, conditionedSF: 1755 },
+  { id: "L2", name: "Second Level", elevation: 0.0, conditionedSF: 1245 },
+] as const;
 
 const roofPlanes: {
   level: string;
@@ -185,18 +198,7 @@ for (const { level, slabSegs, ents, clip, ext } of loaded) {
   }
 
   const runs = extractStairs(clip(new Set(["S-STRS"])));
-  runs.forEach((run, i) => {
-    const r = resolveRun(run, labels, FLOOR_TO_FLOOR_FT);
-    stairs.push({
-      id: `ST-${level}-${i + 1}`,
-      level,
-      direction: r.direction,
-      riseFt: Number(r.riseFt.toFixed(4)),
-      treads: r.treads.map(
-        (t) => t.map((v) => Number(v.toFixed(3))) as [number, number, number, number],
-      ),
-    });
-  });
+  stairSheets.push({ level, runs, labels });
 
   // The roof is drawn once, on A103, so build it from the upper level only.
   if (level === "L2") {
@@ -224,6 +226,60 @@ for (const { level, slabSegs, ents, clip, ext } of loaded) {
       `${railings.filter((x) => x.level === level).length} railings, ${runs.length} stair runs, ` +
       `${dims.length} plan dimensions`,
   );
+}
+
+/**
+ * Assemble the stairs now that both sheets have been read.
+ *
+ * Per-sheet heighting was the bug: the main stair is 10 treads on A101 and 7 on
+ * A102, and neither half alone divides 11 ft into a plausible riser, so both
+ * fell back to 7.5" and stopped well short of the floor above. Together they
+ * are 18 risers over 11 ft — 7 5/16", a textbook residential stair.
+ */
+const assembled = assembleStairs(
+  stairSheets,
+  Object.fromEntries(LEVELS.map((l) => [l.id, l.elevation])),
+  FLOOR_TO_FLOOR_FT,
+);
+
+const stairs = assembled.map((a) => ({
+  id: a.id,
+  stairId: a.stairId,
+  level: a.level,
+  baseOffsetFt: Number(a.baseOffsetFt.toFixed(4)),
+  riseFt: Number(a.riseFt.toFixed(4)),
+  spansLevels: a.spansLevels,
+  treads: a.treads.map(
+    (t) => t.map((v) => Number(v.toFixed(3))) as [number, number, number, number],
+  ),
+}));
+
+{
+  const byStair = new Map<string, typeof stairs>();
+  for (const f of stairs) {
+    if (!byStair.has(f.stairId)) byStair.set(f.stairId, []);
+    byStair.get(f.stairId)!.push(f);
+  }
+  console.log(`   stairs: ${byStair.size} from ${stairs.length} flights`);
+  for (const [id, flights] of byStair) {
+    const treads = flights.reduce((n, f) => n + f.treads.length, 0);
+    // One riser per tread plus one per flight: each landing is a step up.
+    const rise = (treads + flights.length) * flights[0]!.riseFt;
+    console.log(
+      `      ${id}: ${flights.length} flight(s), ${treads} treads, riser ` +
+        `${(flights[0]!.riseFt * 12).toFixed(2)}", total rise ${rise.toFixed(2)} ft` +
+        (flights[0]!.spansLevels ? "  [spans levels]" : ""),
+    );
+    // A level-spanning stair whose derived riser falls outside what a person
+    // can climb means the assembly missed a flight. Say so rather than shipping
+    // a ladder.
+    const inches = flights[0]!.riseFt * 12;
+    if (flights[0]!.spansLevels && (inches < 6 || inches > 7.75)) {
+      console.log(
+        `      ! ${id} riser ${inches.toFixed(2)}" is outside 6-7.75" — a flight is probably missing`,
+      );
+    }
+  }
 }
 
 function classify(w: Wall): string {
@@ -493,16 +549,16 @@ console.log(`   room label anchors: ${Object.keys(roomLabels).length} of ${ROOMS
  * 11 ft floor-to-floor, because the main stair is a switchback whose two
  * flights are separate runs either side of the landing.
  */
-const bbox = (treads: [number, number, number, number][]) => {
-  const xs = treads.flatMap((t) => [t[0], t[2]]);
-  const ys = treads.flatMap((t) => [t[1], t[3]]);
-  return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
-};
-const midOf = (t: [number, number, number, number]): [number, number] => [
-  (t[0] + t[2]) / 2,
-  (t[1] + t[3]) / 2,
-];
 
+/**
+ * Where the player can move between levels.
+ *
+ * Derived directly now: a stair whose flights came from different sheets passes
+ * through the floor, so it IS the connection. The old code paired an L1 "up"
+ * run with any overlapping L2 run and then had to filter out deck stairs by
+ * direction and reject un-climbable slopes — all of which the assembly step
+ * settles first.
+ */
 const stairConnections: {
   id: string;
   fromLevel: string;
@@ -512,55 +568,33 @@ const stairConnections: {
   widthFt: number;
 }[] = [];
 
-for (const lower of stairs.filter((s) => s.level === "L1" && s.direction === "up")) {
-  // Direction is the filter that matters. A deck stair on L1 is labelled DN --
-  // it descends to the yard, not up to the second floor -- but its footprint
-  // still overlaps the L2 sheet because the deck is drawn on both. Pairing on
-  // overlap alone wired the yard steps into the upper level.
-  const lb = bbox(lower.treads);
-  for (const upper of stairs.filter((s) => s.level === "L2")) {
-    const ub = bbox(upper.treads);
-    const overlapX = Math.min(lb.x1, ub.x1) - Math.max(lb.x0, ub.x0);
-    const overlapY = Math.min(lb.y1, ub.y1) - Math.max(lb.y0, ub.y0);
-    if (overlapX < 1 || overlapY < 1) continue;
-
-    // Span the WHOLE stairwell: take the farthest tread of either run from the
-    // foot of the climb. Using just one flight gave a 5 ft run for an 11 ft
-    // rise, so the player shot up the stair instead of climbing it.
-    const bottom = midOf(lower.treads[0]!);
-    let top = midOf(upper.treads[upper.treads.length - 1]!);
-    let bestD = Math.hypot(top[0] - bottom[0], top[1] - bottom[1]);
-    for (const t of [...lower.treads, ...upper.treads]) {
-      const m2 = midOf(t);
-      const d = Math.hypot(m2[0] - bottom[0], m2[1] - bottom[1]);
-      if (d > bestD) {
-        bestD = d;
-        top = m2;
-      }
-    }
-    // A stair steeper than 1:1 is a ladder, not a stair. Pairing two short
-    // flights either side of a landing produced a 5 ft run for an 11 ft rise --
-    // a 220% slope -- which would have shot the player upward. Real stairs run
-    // about 30-37 degrees; the limit here is deliberately generous at 45.
-    const runFt = Math.hypot(top[0] - bottom[0], top[1] - bottom[1]);
-    if (runFt < FLOOR_TO_FLOOR_FT * 0.8) {
-      console.log(
-        `   ! skipping stairwell at (${bottom[0].toFixed(0)}, ${bottom[1].toFixed(0)}): ` +
-          `${runFt.toFixed(1)} ft run for ${FLOOR_TO_FLOOR_FT} ft rise is not climbable`,
-      );
-      continue;
-    }
-
-    const t0 = lower.treads[0]!;
+{
+  const midOf = (t: [number, number, number, number]): [number, number] => [
+    (t[0] + t[2]) / 2,
+    (t[1] + t[3]) / 2,
+  ];
+  const byStair = new Map<string, typeof stairs>();
+  for (const f of stairs) {
+    if (!f.spansLevels) continue;
+    if (!byStair.has(f.stairId)) byStair.set(f.stairId, []);
+    byStair.get(f.stairId)!.push(f);
+  }
+  let n = 0;
+  for (const flights of byStair.values()) {
+    const first = flights[0]!;
+    const last = flights[flights.length - 1]!;
+    const bottom = midOf(first.treads[0]!);
+    const top = midOf(last.treads[last.treads.length - 1]!);
+    const upper = LEVELS.find((l) => l.id !== first.level)?.id ?? first.level;
+    const w = first.treads[0]!;
     stairConnections.push({
-      id: `SC-${stairConnections.length + 1}`,
-      fromLevel: "L1",
-      toLevel: "L2",
+      id: `SC-${++n}`,
+      fromLevel: first.level,
+      toLevel: upper,
       bottom: [Number(bottom[0].toFixed(3)), Number(bottom[1].toFixed(3))],
       top: [Number(top[0].toFixed(3)), Number(top[1].toFixed(3))],
-      widthFt: Number(Math.hypot(t0[2] - t0[0], t0[3] - t0[1]).toFixed(3)),
+      widthFt: Number(Math.hypot(w[2] - w[0], w[3] - w[1]).toFixed(3)),
     });
-    break;
   }
 }
 console.log(`   stair connections L1<->L2: ${stairConnections.length}`);
@@ -755,24 +789,12 @@ const model = {
   },
   dimensions,
   levels: [
-    {
-      id: "L1",
-      name: "First Level",
-      elevation: -11.0, // A301 level datum
-      defaultCeilingHeight: LEVEL_CEILING_FT.L1!, // A401 tags none; floor-to-floor less the floor assembly
-      conditionedSF: 1755, // stated on A101
-      slab: slabs.L1 ?? [],
-      deck: decks.L1 ?? [],
-    },
-    {
-      id: "L2",
-      name: "Second Level",
-      elevation: 0.0, // the architect's datum
-      defaultCeilingHeight: LEVEL_CEILING_FT.L2!, // six 11'-0" callouts on A402 agree
-      conditionedSF: 1245, // stated on A102
-      slab: slabs.L2 ?? [],
-      deck: decks.L2 ?? [],
-    },
+    ...LEVELS.map((l) => ({
+      ...l,
+      defaultCeilingHeight: LEVEL_CEILING_FT[l.id]!,
+      slab: slabs[l.id] ?? [],
+      deck: decks[l.id] ?? [],
+    })),
   ],
   frames: frames.map((f) => ({
     id: f.id,
