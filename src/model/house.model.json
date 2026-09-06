@@ -7134,7 +7134,7 @@
       ],
       "thickness": 0.6667,
       "kind": "foundation",
-      "height": null,
+      "height": 3,
       "openings": []
     },
     {
@@ -7168,7 +7168,7 @@
       ],
       "thickness": 0.6667,
       "kind": "foundation",
-      "height": null,
+      "height": 3,
       "openings": []
     },
     {
@@ -7219,7 +7219,7 @@
       ],
       "thickness": 0.6667,
       "kind": "foundation",
-      "height": null,
+      "height": 3,
       "openings": []
     },
     {
@@ -7478,7 +7478,7 @@
       ],
       "thickness": 0.6667,
       "kind": "foundation",
-      "height": null,
+      "height": 3,
       "openings": []
     },
     {
@@ -7546,7 +7546,7 @@
       ],
       "thickness": 0.7171,
       "kind": "foundation",
-      "height": null,
+      "height": 3,
       "openings": []
     },
     {
@@ -7559,7 +7559,7 @@
       ],
       "end": [
         81.3865,
-        626.3459
+        627.2231
       ],
       "thickness": 0.3296,
       "kind": "interior-2x4",
@@ -7571,7 +7571,7 @@
         },
         {
           "ref": "D-32x84",
-          "offset": 13.7291
+          "offset": 13.7292
         }
       ]
     },
@@ -7649,7 +7649,7 @@
       ],
       "thickness": 0.6667,
       "kind": "foundation",
-      "height": null,
+      "height": 3,
       "openings": []
     },
     {
@@ -7709,7 +7709,7 @@
       "frame": "main",
       "start": [
         94.1001,
-        629.6661
+        629.5333
       ],
       "end": [
         94.1001,
@@ -7833,7 +7833,7 @@
       "level": "L1",
       "frame": "wing",
       "start": [
-        163.5615,
+        163.2281,
         591.8322
       ],
       "end": [
@@ -8061,7 +8061,7 @@
         614.002
       ],
       "end": [
-        170.5562,
+        172.7646,
         614.002
       ],
       "thickness": 0.3167,
@@ -8143,12 +8143,12 @@
         619.4936
       ],
       "end": [
-        162.8949,
+        165.643,
         619.4936
       ],
       "thickness": 0.6667,
       "kind": "foundation",
-      "height": null,
+      "height": 3,
       "openings": []
     },
     {
@@ -8165,7 +8165,7 @@
       ],
       "thickness": 0.6667,
       "kind": "foundation",
-      "height": null,
+      "height": 3,
       "openings": []
     },
     {
@@ -8178,11 +8178,11 @@
       ],
       "end": [
         156.1291,
-        609.3988
+        612.0093
       ],
       "thickness": 0.6667,
       "kind": "foundation",
-      "height": null,
+      "height": 3,
       "openings": []
     },
     {
@@ -8199,7 +8199,7 @@
       ],
       "thickness": 0.6667,
       "kind": "foundation",
-      "height": null,
+      "height": 3,
       "openings": []
     },
     {
@@ -8208,7 +8208,7 @@
       "frame": "wing",
       "start": [
         160.1292,
-        600.3114
+        599.8218
       ],
       "end": [
         160.1292,
@@ -8242,7 +8242,7 @@
       "frame": "wing",
       "start": [
         163.2281,
-        592.5044
+        591.8322
       ],
       "end": [
         163.2281,
@@ -8430,7 +8430,7 @@
       ],
       "thickness": 0.6667,
       "kind": "foundation",
-      "height": null,
+      "height": 3,
       "openings": []
     },
     {
@@ -8769,7 +8769,7 @@
       ],
       "thickness": 0.6867,
       "kind": "foundation",
-      "height": null,
+      "height": 3,
       "openings": []
     },
     {
@@ -8803,7 +8803,7 @@
       ],
       "thickness": 0.6667,
       "kind": "foundation",
-      "height": null,
+      "height": 3,
       "openings": []
     },
     {
@@ -8855,7 +8855,7 @@
       ],
       "end": [
         85.1543,
-        626.5462
+        627.1659
       ],
       "thickness": 0.5313,
       "kind": "exterior-2x6",
@@ -8873,7 +8873,7 @@
       "frame": "main",
       "start": [
         85.1543,
-        628.63
+        627.9183
       ],
       "end": [
         85.1543,
@@ -8920,7 +8920,7 @@
       ],
       "thickness": 0.6607,
       "kind": "foundation",
-      "height": null,
+      "height": 3,
       "openings": []
     },
     {
@@ -9044,7 +9044,7 @@
       "level": "L2",
       "frame": "wing",
       "start": [
-        159.8525,
+        159.6198,
         587.3062
       ],
       "end": [
@@ -9053,7 +9053,7 @@
       ],
       "thickness": 0.6667,
       "kind": "foundation",
-      "height": null,
+      "height": 3,
       "openings": []
     },
     {
@@ -9134,11 +9134,11 @@
       "level": "L2",
       "frame": "wing",
       "start": [
-        192.846,
+        192.6689,
         602.2043
       ],
       "end": [
-        195.7035,
+        195.7824,
         602.2043
       ],
       "thickness": 0.3715,
@@ -9246,7 +9246,7 @@
       ],
       "thickness": 0.6667,
       "kind": "foundation",
-      "height": null,
+      "height": 3,
       "openings": []
     },
     {
@@ -9263,7 +9263,7 @@
       ],
       "thickness": 0.6667,
       "kind": "foundation",
-      "height": null,
+      "height": 3,
       "openings": []
     },
     {
@@ -9297,7 +9297,7 @@
       ],
       "thickness": 0.6667,
       "kind": "foundation",
-      "height": null,
+      "height": 3,
       "openings": []
     },
     {
@@ -9417,7 +9417,7 @@
       ],
       "thickness": 0.6667,
       "kind": "foundation",
-      "height": null,
+      "height": 3,
       "openings": []
     },
     {
@@ -9434,7 +9434,7 @@
       ],
       "thickness": 0.6667,
       "kind": "foundation",
-      "height": null,
+      "height": 3,
       "openings": []
     }
   ],

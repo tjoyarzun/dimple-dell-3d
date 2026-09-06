@@ -41,6 +41,13 @@ convert "A101 - FIRST LEVEL FLOOR PLAN"  a101
 convert "A102 - SECOND LEVEL FLOOR PLAN" a102
 convert "A103 - ROOF PLAN"               a103
 convert "A301 - BUILDING SECTIONS"       a301
+# Reflected ceiling plans: the only source for per-room ceiling heights.
+convert "A401 - FIRST LEVEL REFLECTED CEILING PLAN"  a401
+convert "A402 - SECOND LEVEL REFLECTED CEILING PLAN" a402
+# Site plan: states the retaining-wall heights (36" and 42" minimum), which is
+# what keeps the walls at the garage and the east stairs from standing full
+# storey height.
+convert "A002 - SITE PLAN"               a002
 
 echo
 ls -la "$OUT"/*.dxf

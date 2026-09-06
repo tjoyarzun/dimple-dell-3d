@@ -290,6 +290,188 @@ export function joinCorners(walls: Wall[], reachFt = 1.25): Wall[] {
   return out;
 }
 
+
+/**
+ * Close the gaps `joinCorners` cannot reach.
+ *
+ * That pass only joins PERPENDICULAR walls inside a single frame, which leaves
+ * three kinds of hole measured on the real model:
+ *
+ *   collinear  (28) two walls on the same line with a gap between them, where
+ *                   detection broke one run into two. Never perpendicular, so
+ *                   the old pass skipped every one.
+ *   long reach (15) perpendicular and same-frame, but further apart than the
+ *                   1.25 ft reach — some are 2.7 ft.
+ *   cross-frame (9) the main and wing blocks meet at 10.3 degrees, and joins
+ *                   across that boundary were skipped on the grounds that they
+ *                   would invent geometry.
+ *
+ * The cross-frame case is worth stating plainly, because the old comment was
+ * too cautious. Extending a wall along ITS OWN axis to where it crosses another
+ * wall's line invents nothing: the direction is the wall's own, and the meeting
+ * point is where the drawing already puts the two lines. What would be
+ * invention is moving a wall sideways or inventing a length out of nothing,
+ * which the reach limit and the span test both prevent.
+ *
+ * Runs in PLAN coordinates so frames are irrelevant, then converts back.
+ */
+export function closeGaps(walls: Wall[], frames: Frame[], reachFt = 3): Wall[] {
+  const byId = new Map(frames.map((f) => [f.id, f]));
+
+  const toPlan = (p: [number, number], frameId: string): [number, number] => {
+    const f = byId.get(frameId);
+    if (!f) return [...p];
+    const t = (f.rotationDeg * Math.PI) / 180;
+    const c = Math.cos(t);
+    const s = Math.sin(t);
+    return [p[0] * c - p[1] * s, p[0] * s + p[1] * c];
+  };
+  const toLocal = (p: [number, number], frameId: string): [number, number] => {
+    const f = byId.get(frameId);
+    if (!f) return [...p];
+    const t = (-f.rotationDeg * Math.PI) / 180;
+    const c = Math.cos(t);
+    const s = Math.sin(t);
+    return [p[0] * c - p[1] * s, p[0] * s + p[1] * c];
+  };
+
+  const plan = walls.map((w) => ({
+    w,
+    a: toPlan(w.start, w.frame),
+    b: toPlan(w.end, w.frame),
+  }));
+
+  const dist2seg = (p: number[], a: number[], b: number[]): number => {
+    const dx = b[0]! - a[0]!;
+    const dy = b[1]! - a[1]!;
+    const l2 = dx * dx + dy * dy;
+    const t = l2 === 0 ? 0 : Math.max(0, Math.min(1, ((p[0]! - a[0]!) * dx + (p[1]! - a[1]!) * dy) / l2));
+    return Math.hypot(p[0]! - (a[0]! + t * dx), p[1]! - (a[1]! + t * dy));
+  };
+
+  const TOUCH_FT = 0.35;
+
+  for (const cur of plan) {
+    for (const which of ["a", "b"] as const) {
+      const end = cur[which];
+      const other = which === "a" ? cur.b : cur.a;
+
+      // Already meeting something? Leave it alone.
+      if (plan.some((o) => o !== cur && dist2seg(end, o.a, o.b) < TOUCH_FT)) continue;
+
+      // Unit vector pointing OUT of the wall at this end.
+      const ux = end[0] - other[0];
+      const uy = end[1] - other[1];
+      const ulen = Math.hypot(ux, uy);
+      if (ulen < 1e-9) continue;
+      const dx = ux / ulen;
+      const dy = uy / ulen;
+
+      let bestT: number | null = null;
+
+      for (const o of plan) {
+        if (o === cur) continue;
+        const ox = o.b[0] - o.a[0];
+        const oy = o.b[1] - o.a[1];
+        const olen = Math.hypot(ox, oy);
+        if (olen < 1e-9) continue;
+
+        const denom = dx * oy - dy * ox;
+
+        if (Math.abs(denom) < 1e-6) {
+          // Parallel. Only a COLLINEAR neighbour is meetable: same line, and
+          // its nearer end facing ours across a small gap.
+          const perp = Math.abs((o.a[0] - end[0]) * -dy + (o.a[1] - end[1]) * dx);
+          if (perp > 0.5) continue;
+          for (const oe of [o.a, o.b]) {
+            const along = (oe[0] - end[0]) * dx + (oe[1] - end[1]) * dy;
+            // Forward only, and within reach: extending backwards would eat
+            // the wall rather than lengthen it.
+            if (along <= 1e-6 || along > reachFt) continue;
+            if (bestT === null || along < bestT) bestT = along;
+          }
+          continue;
+        }
+
+        // Where this wall's ray crosses the other wall's infinite line.
+        const t = ((o.a[0] - end[0]) * oy - (o.a[1] - end[1]) * ox) / denom;
+        if (t <= 1e-6 || t > reachFt) continue;
+
+        // The crossing must land ON the other wall, not past its end.
+        const hit: [number, number] = [end[0] + dx * t, end[1] + dy * t];
+        const s2 = ((hit[0] - o.a[0]) * ox + (hit[1] - o.a[1]) * oy) / (olen * olen);
+        const slack = 0.75 / olen;
+        if (s2 < -slack || s2 > 1 + slack) continue;
+
+        if (bestT === null || t < bestT) bestT = t;
+      }
+
+      if (bestT === null) continue;
+      end[0] += dx * bestT;
+      end[1] += dy * bestT;
+    }
+  }
+
+  /*
+   * Mutual corners: both walls stop short.
+   *
+   * The single-sided pass above cannot fix these. If wall A ends 2.7 ft from
+   * wall B's end and they are perpendicular, extending A along its axis meets
+   * B's LINE at a point past B's end, which the span test correctly rejects —
+   * the wall really does not reach there. The answer is to extend BOTH to where
+   * their lines cross, which is the corner the drawing implies.
+   *
+   * Guarded the same way: each end must travel forward, and no further than the
+   * reach. A corner that needs more than that is not a detection gap.
+   */
+  for (let i = 0; i < plan.length; i++) {
+    for (let j = i + 1; j < plan.length; j++) {
+      const p1 = plan[i]!;
+      const p2 = plan[j]!;
+
+      const d1x = p1.b[0] - p1.a[0];
+      const d1y = p1.b[1] - p1.a[1];
+      const d2x = p2.b[0] - p2.a[0];
+      const d2y = p2.b[1] - p2.a[1];
+      const denom = d1x * d2y - d1y * d2x;
+      if (Math.abs(denom) < 1e-9) continue; // parallel: no corner to make
+
+      const t = ((p2.a[0] - p1.a[0]) * d2y - (p2.a[1] - p1.a[1]) * d2x) / denom;
+      const hit: [number, number] = [p1.a[0] + d1x * t, p1.a[1] + d1y * t];
+
+      for (const e1 of [p1.a, p1.b]) {
+        for (const e2 of [p2.a, p2.b]) {
+          const r1 = Math.hypot(hit[0] - e1[0], hit[1] - e1[1]);
+          const r2 = Math.hypot(hit[0] - e2[0], hit[1] - e2[1]);
+          if (r1 > reachFt || r2 > reachFt) continue;
+          // Act ONLY on ends that are dangling against everything. Without this
+          // the pass drags endpoints that had already found a partner, and the
+          // measured count of touching ends goes DOWN.
+          const dangling = (e: number[]): boolean =>
+            !plan.some((o) => dist2seg(e, o.a, o.b) < TOUCH_FT && o.a !== e && o.b !== e);
+          if (!dangling(e1) || !dangling(e2)) continue;
+          // Forward only: the far end must not be nearer the corner than this
+          // one, or "extending" would shorten the wall through itself.
+          const far1 = e1 === p1.a ? p1.b : p1.a;
+          const far2 = e2 === p2.a ? p2.b : p2.a;
+          if (Math.hypot(hit[0] - far1[0], hit[1] - far1[1]) < r1) continue;
+          if (Math.hypot(hit[0] - far2[0], hit[1] - far2[1]) < r2) continue;
+          e1[0] = hit[0];
+          e1[1] = hit[1];
+          e2[0] = hit[0];
+          e2[1] = hit[1];
+        }
+      }
+    }
+  }
+
+  return plan.map(({ w, a, b }) => {
+    const start = toLocal(a, w.frame);
+    const end = toLocal(b, w.frame);
+    return { ...w, start, end, lengthFt: Math.hypot(end[0] - start[0], end[1] - start[1]) };
+  });
+}
+
 /**
  * Endpoints not touching any other wall within `tol` feet — the "holes" metric.
  *

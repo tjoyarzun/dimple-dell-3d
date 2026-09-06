@@ -26,15 +26,32 @@ export interface PlanProjection {
   rotationDeg: number;
 }
 
-/** Points that should be inside the drawing: walls, slabs and decks. */
+/**
+ * Points that must all be inside the drawing.
+ *
+ * Walls are included even though slabs mostly cover them: the site retaining
+ * walls stand outside the slab entirely, and leaving them out let them fall
+ * past the panel edge. All four corners of each rectangle are used, not two —
+ * the projection rotates, so opposite corners do not bound the shape.
+ */
 function planPoints(model: HouseModel): Point[] {
   const pts: Point[] = [];
   for (const level of model.levels) {
     for (const [x, y, w, h] of [...level.slab, ...level.deck]) {
-      pts.push([x, y], [x + w, y + h]);
+      pts.push([x, y], [x + w, y], [x + w, y + h], [x, y + h]);
     }
   }
   for (const d of model.dimensions) pts.push(d.a, d.b);
+  for (const wall of model.walls) {
+    const frame = model.frames.find((f) => f.id === wall.frame);
+    if (!frame) continue;
+    const t = (frame.rotationDeg * Math.PI) / 180;
+    const c = Math.cos(t);
+    const s = Math.sin(t);
+    for (const p of [wall.start, wall.end]) {
+      pts.push([p[0] * c - p[1] * s + frame.origin[0], p[0] * s + p[1] * c + frame.origin[1]]);
+    }
+  }
   return pts;
 }
 

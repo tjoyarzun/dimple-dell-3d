@@ -59,3 +59,55 @@ describe("planProjection", () => {
     expect(proj.width * proj.height).toBeLessThan(200 * 200);
   });
 });
+
+/**
+ * The projection rotates, so an axis-aligned rectangle in PLAN space is a
+ * diamond on the page. Anything drawn from two opposite corners is wrong.
+ */
+describe("rotated rectangles", () => {
+  it("bounds a slab rect by all four corners, not two", () => {
+    const proj = planProjection(model);
+    const rect = model.levels.flatMap((l) => l.slab)[0]!;
+    const [x, y, w, h] = rect;
+    const corners: [number, number][] = [
+      [x, y],
+      [x + w, y],
+      [x + w, y + h],
+      [x, y + h],
+    ];
+    const svg = corners.map((c) => proj.toSvg(c));
+
+    // Side lengths survive the rotation, so the true shape has the real size.
+    const side = (a: number[], b: number[]): number => Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!);
+    expect(side(svg[0]!, svg[1]!)).toBeCloseTo(w, 6);
+    expect(side(svg[1]!, svg[2]!)).toBeCloseTo(h, 6);
+
+    // The bounding box of two OPPOSITE corners — what a naive <rect> would draw
+    // — has a different area, which is the bug this guards.
+    const naive =
+      Math.abs(svg[2]![0] - svg[0]![0]) * Math.abs(svg[2]![1] - svg[0]![1]);
+    expect(naive).not.toBeCloseTo(w * h, 2);
+  });
+
+  it("keeps every wall endpoint inside the viewBox", () => {
+    // Site retaining walls stand outside the slab; omitting walls from the
+    // bounds let them fall past the panel edge.
+    const proj = planProjection(model);
+    for (const wall of model.walls) {
+      const f = model.frames.find((x) => x.id === wall.frame)!;
+      const t = (f.rotationDeg * Math.PI) / 180;
+      const c = Math.cos(t);
+      const s = Math.sin(t);
+      for (const p of [wall.start, wall.end]) {
+        const [sx, sy] = proj.toSvg([
+          p[0] * c - p[1] * s + f.origin[0],
+          p[0] * s + p[1] * c + f.origin[1],
+        ]);
+        expect(sx).toBeGreaterThanOrEqual(0);
+        expect(sy).toBeGreaterThanOrEqual(0);
+        expect(sx).toBeLessThanOrEqual(proj.width);
+        expect(sy).toBeLessThanOrEqual(proj.height);
+      }
+    }
+  });
+});

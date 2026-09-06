@@ -146,21 +146,33 @@ export function PlanView({
       role="img"
       aria-label={`Plan of ${slab?.name ?? level} with measurements`}
     >
-      {/* Floor area, so rooms read as enclosed rather than as loose lines. */}
-      {slab?.slab.map(([x, y, w, h], i) => {
-        const p = proj.toSvg([x, y]);
-        const q = proj.toSvg([x + w, y + h]);
-        return (
-          <rect
-            key={`s${i}`}
-            x={Math.min(p[0], q[0])}
-            y={Math.min(p[1], q[1])}
-            width={Math.abs(q[0] - p[0])}
-            height={Math.abs(q[1] - p[1])}
-            className="fill-neutral-200/70"
-          />
-        );
-      })}
+      {/*
+        Floor area, so rooms read as enclosed rather than as loose lines.
+
+        POLYGONS, not <rect>. The slab rectangles are axis-aligned in PLAN
+        coordinates, but the projection un-rotates the building by ~70 degrees,
+        which turns each one into a diamond on the page. Drawing a <rect> from
+        two opposite corners then produced the diagonal's bounding box — a
+        different shape, a different size, in the wrong place. One 1'-6" x 2'-3"
+        rect came out as 2'-8" x 0'-8", and all ~150 of them were wrong, which
+        is what made the floor fill disagree with the walls and dimensions.
+      */}
+      {slab?.slab.map(([x, y, w, h], i) => (
+        <polygon
+          key={`s${i}`}
+          points={(
+            [
+              [x, y],
+              [x + w, y],
+              [x + w, y + h],
+              [x, y + h],
+            ] as [number, number][]
+          )
+            .map((c) => proj.toSvg(c).join(","))
+            .join(" ")}
+          className="fill-neutral-200/70"
+        />
+      ))}
 
       {walls.map((w) => (
         <line

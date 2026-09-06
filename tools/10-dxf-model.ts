@@ -14,7 +14,14 @@ import { writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readDxf, segmentsOnLayers, clipToExtent, extentOf, toFeet, type Seg } from "./lib/dxf.ts";
-import { detectFrames, detectWalls, joinCorners, dangling, type Wall } from "./lib/dxf-walls.ts";
+import {
+  detectFrames,
+  detectWalls,
+  joinCorners,
+  closeGaps,
+  dangling,
+  type Wall,
+} from "./lib/dxf-walls.ts";
 import { buildSlab, buildDifference, buildRooms, type SlabRect } from "./lib/slab.ts";
 import {
   readPlacements,
@@ -63,6 +70,21 @@ const ROOF_LAYERS = new Set(["A-ROOF-OTLN", "A-ROOF"]);
  */
 const ROOF_TOP_FT = 11 + 11.875 / 12;
 const ROOF_THICKNESS_FT = 11.875 / 12;
+
+/**
+ * Site retaining walls, from A002.
+ *
+ * The site plan states these directly: "36" MIN. HEIGHT CONCRETE RETAINING
+ * WALL", "42" MIN. HEIGHT CONCRETE RETAINING WALL", and a "3'-0" HIGH
+ * REINFORCED FENCE ON CONCRETE RETAINING" wall. They are drawn on A101/A102
+ * like any other wall, so without this they stood a full storey tall — most
+ * visibly around the garage and the east stairs.
+ *
+ * 36" is used because it is the stated minimum and covers most of the run. A002
+ * also calls for 42" in places, but never says which stretch is which, so
+ * picking per-wall would be invention.
+ */
+const RETAINING_WALL_FT = 3;
 
 const SHEETS = [
   { file: "a101", level: "L1" },
@@ -308,11 +330,53 @@ function wallHeightFor(level: string, refs: { ref: string; offset: number }[]): 
   return needed > flat ? Number(needed.toFixed(4)) : null;
 }
 
+/**
+ * Retaining walls, identified by two independent signals agreeing.
+ *
+ * A wall qualifies only when it is BOTH outside the roof footprint and drawn on
+ * the site plan's foundation/guardrail layers. On this model that is unanimous:
+ * all 20 walls outside the roof appear on A002, and every one is `foundation`
+ * kind — the two clusters being the east stairwells and the garage surround.
+ *
+ * Neither test alone is enough. Outside-the-roof alone would catch a deck wall;
+ * on-the-site-plan alone would catch the building's own foundation, which A002
+ * draws as context.
+ */
+const sitePath = join(OUT, "a002.dxf");
+const siteSegs = existsSync(sitePath)
+  ? segmentsOnLayers(readDxf(sitePath), new Set(["S-FNDN", "A-FLOR-HRAL"]))
+  : [];
+if (siteSegs.length === 0) {
+  console.log("   ! a002.dxf not converted — retaining walls will stand full height");
+}
+
+const roofRects = roofPlanes.flatMap((r) => r.rects);
+
+function isRetaining(mid: [number, number]): boolean {
+  if (siteSegs.length === 0 || roofRects.length === 0) return false;
+  const underRoof = roofRects.some(
+    (r) => mid[0] >= r[0] - 1 && mid[0] <= r[0] + r[2] + 1 && mid[1] >= r[1] - 1 && mid[1] <= r[1] + r[3] + 1,
+  );
+  if (underRoof) return false;
+  return siteSegs.some((s) => {
+    const dx = s.b[0] - s.a[0];
+    const dy = s.b[1] - s.a[1];
+    const l2 = dx * dx + dy * dy;
+    const t = l2 === 0 ? 0 : Math.max(0, Math.min(1, ((mid[0] - s.a[0]) * dx + (mid[1] - s.a[1]) * dy) / l2));
+    return Math.hypot(mid[0] - (s.a[0] + t * dx), mid[1] - (s.a[1] + t * dy)) < 1.2;
+  });
+}
+
+let retainingCount = 0;
+
 const walls = loaded.flatMap(({ segs, level, ents }) => {
   const detected = detectWalls(segs, frames);
   const { placements, unparsed } = readPlacements(ents);
   const attached = attachOpenings(detected, placements, frames);
-  const found = joinCorners(attached.walls) as typeof attached.walls;
+  // Two passes: joinCorners handles the common perpendicular same-frame case,
+  // closeGaps then reaches the collinear, long and cross-frame ones it cannot.
+  const joined = joinCorners(attached.walls) as typeof attached.walls;
+  const found = closeGaps(joined, frames) as typeof attached.walls;
   const d = dangling(found);
 
   console.log(
@@ -336,6 +400,17 @@ const walls = loaded.flatMap(({ segs, level, ents }) => {
       ];
       const end: [number, number] = [Number(w.end[0].toFixed(4)), Number(w.end[1].toFixed(4))];
       const lengthFt = Math.hypot(end[0] - start[0], end[1] - start[1]);
+
+      const fr = frames.find((f) => f.id === w.frame);
+      const rad = fr ? (fr.rotationDeg * Math.PI) / 180 : 0;
+      const toPlan = (p2: [number, number]): [number, number] => [
+        p2[0] * Math.cos(rad) - p2[1] * Math.sin(rad),
+        p2[0] * Math.sin(rad) + p2[1] * Math.cos(rad),
+      ];
+      const pa = toPlan(start);
+      const pb = toPlan(end);
+      const retaining = isRetaining([(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2]);
+      if (retaining) retainingCount++;
 
       const refs: { ref: string; offset: number }[] = [];
       for (const o of w.openings) {
@@ -370,11 +445,15 @@ const walls = loaded.flatMap(({ segs, level, ents }) => {
         end,
         thickness: Number(w.thicknessFt.toFixed(4)),
         kind: classify(w),
-        height: wallHeightFor(level, refs),
+        height: retaining ? RETAINING_WALL_FT : wallHeightFor(level, refs),
         openings: refs,
       };
     });
 });
+
+console.log(
+  `   retaining walls set to ${RETAINING_WALL_FT} ft (A002: 36" min): ${retainingCount}`,
+);
 
 if (noA501.size > 0) {
   console.log(`   ! sizes with no matching A501 row: ${[...noA501].join(", ")}`);
@@ -547,7 +626,10 @@ if (roofPlanes.length > 0) {
   /** Tall walls, in PLAN coordinates. */
   const tall: { a: [number, number]; b: [number, number]; top: number }[] = [];
   for (const w of walls) {
-    if (w.level !== plane.level || w.height === null) continue;
+    // A wall is "tall" only if it exceeds the level's flat ceiling. Retaining
+    // walls also carry an explicit height, and they are SHORT.
+    const flat = LEVEL_CEILING_FT[w.level] ?? 0;
+    if (w.level !== plane.level || w.height === null || w.height <= flat) continue;
     const f = byFrame.get(w.frame);
     if (!f) continue;
     const rad = (f.rotationDeg * Math.PI) / 180;

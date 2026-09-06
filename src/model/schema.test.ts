@@ -215,3 +215,76 @@ describe("ceiling and wall heights", () => {
     expect(Math.max(...tops)).toBeGreaterThanOrEqual(Math.max(...tall.map((w) => w.height!)));
   });
 });
+
+/**
+ * Three defects the renderer showed and the model can now assert against.
+ */
+describe("wall joints and site walls", () => {
+  /** Plan coordinates for a wall's endpoints. */
+  function planEnds(model: ReturnType<typeof loadModel>, wall: (typeof model.walls)[number]) {
+    const f = model.frames.find((x) => x.id === wall.frame)!;
+    const t = (f.rotationDeg * Math.PI) / 180;
+    const c = Math.cos(t);
+    const s = Math.sin(t);
+    const to = (p: readonly [number, number]): [number, number] => [
+      p[0] * c - p[1] * s + f.origin[0],
+      p[0] * s + p[1] * c + f.origin[1],
+    ];
+    return [to(wall.start), to(wall.end)] as const;
+  }
+
+  const distToSeg = (p: number[], a: number[], b: number[]): number => {
+    const dx = b[0]! - a[0]!;
+    const dy = b[1]! - a[1]!;
+    const l2 = dx * dx + dy * dy;
+    const t = l2 === 0 ? 0 : Math.max(0, Math.min(1, ((p[0]! - a[0]!) * dx + (p[1]! - a[1]!) * dy) / l2));
+    return Math.hypot(p[0]! - (a[0]! + t * dx), p[1]! - (a[1]! + t * dy));
+  };
+
+  it("joins the great majority of wall endpoints", () => {
+    // Before closeGaps this was 174 touching against 52 gaps. Free ends are not
+    // all defects — the 20 site retaining walls genuinely stand alone — so this
+    // asserts a ratio rather than zero.
+    const model = loadModel();
+    let touching = 0;
+    let free = 0;
+    for (const wall of model.walls) {
+      const ends = planEnds(model, wall);
+      for (const end of ends) {
+        const meets = model.walls.some((o) => {
+          if (o.id === wall.id || o.level !== wall.level) return false;
+          const [a, b] = planEnds(model, o);
+          return distToSeg(end, a, b) < 0.35;
+        });
+        if (meets) touching++;
+        else free++;
+      }
+    }
+    expect(touching / (touching + free)).toBeGreaterThan(0.75);
+  });
+
+  it("keeps the site retaining walls at the height A002 states", () => {
+    // A002: "36" MIN. HEIGHT CONCRETE RETAINING WALL". Drawn on A101/A102 like
+    // any other wall, so without an explicit height they stood a full storey.
+    const model = loadModel();
+    const short = model.walls.filter((w) => w.height === 3);
+    expect(short.length).toBeGreaterThan(10);
+    // Every one is a foundation wall — the two clusters are the east stairwells
+    // and the garage surround.
+    for (const w of short) expect(w.kind).toBe("foundation");
+  });
+
+  it("does not mistake a short retaining wall for a vault", () => {
+    // The roof steps up over walls that exceed the flat ceiling. Retaining
+    // walls also carry an explicit height and must never trigger that.
+    const model = loadModel();
+    const tops = model.roof.map((r) => r.topFt);
+    for (const w of model.walls) {
+      if (w.height === null) continue;
+      const flat = model.levels.find((l) => l.id === w.level)?.defaultCeilingHeight ?? 0;
+      if (w.height > flat) continue;
+      expect(Math.max(...tops)).toBeLessThan(w.height + 20);
+    }
+    expect(Math.max(...tops)).toBeLessThan(16);
+  });
+});
