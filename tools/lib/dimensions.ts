@@ -17,6 +17,9 @@
  * All output in FEET, in plan coordinates.
  */
 import { toFeet, type DxfEntity, type Extent } from "./dxf.ts";
+import { formatFeetInches } from "../../src/model/format.ts";
+
+export { formatFeetInches };
 
 export interface PlanDimension {
   /** Span length in feet, from the DIMENSION's own measurement. */
@@ -31,49 +34,6 @@ export interface PlanDimension {
   /** True when the sheet overrides the number with its own string. */
   overridden: boolean;
 }
-
-/**
- * Denominator the architect's dimension style rounds to.
- *
- * Not a guess. The DXF stores exact geometry — one overall run is 649.9375",
- * which is 54'-1 15/16" — while the sheet prints 54'-2". Checking every
- * disagreement between the stored value and the drawn text shows the same rule
- * each time: round to the nearest 1/8", half up. Seven independent cases,
- * no exceptions.
- *
- * Matching it matters because these labels are meant to be the numbers ON the
- * drawing. Printing 1/16" precision the drawing withholds would look more exact
- * while disagreeing with the sheet the house is built from.
- */
-const SHEET_DENOMINATOR = 8;
-
-/**
- * Feet and inches, the way the drawing writes it.
- *
- * Rounding happens on the TOTAL, before splitting into feet and inches —
- * rounding the inches separately lets 11.9999 ft print as `11'-12"` instead of
- * `12'-0"`.
- */
-export function formatFeetInches(ft: number, denominator = SHEET_DENOMINATOR): string {
-  const sign = ft < 0 ? "-" : "";
-  const perInch = denominator;
-  let parts = Math.round(Math.abs(ft) * 12 * perInch);
-
-  const feet = Math.floor(parts / (12 * perInch));
-  parts -= feet * 12 * perInch;
-  const inches = Math.floor(parts / perInch);
-  let num = parts - inches * perInch;
-
-  if (num === 0) return `${sign}${feet}'-${inches}"`;
-  // Reduce 4/8 to 1/2, 6/8 to 3/4, and so on.
-  let den = perInch;
-  while (num % 2 === 0) {
-    num /= 2;
-    den /= 2;
-  }
-  return `${sign}${feet}'-${inches} ${num}/${den}"`;
-}
-
 
 /**
  * Expand a DIMENSION's text override into what the sheet actually prints.

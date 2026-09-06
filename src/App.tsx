@@ -4,6 +4,7 @@ import { loadModel } from "./model/loadModel";
 import type { HouseModel } from "./model/schema";
 import { Scene } from "./scene/Scene";
 import { RoomList } from "./ui/RoomList";
+import { PlanView } from "./plan/PlanView";
 import {
   usePrefersReducedMotion,
   useWebGL2Support,
@@ -55,6 +56,9 @@ function Viewer({ model }: { model: HouseModel }) {
   const [sunElevation, setSunElevation] = useState(46);
   const [stats, setStats] = useState({ wallCount: 0, meshCount: 0 });
   const [showRooms, setShowRooms] = useState(false);
+  const [planLevel, setPlanLevel] = useState<string | null>(null);
+  const [showPlanDims, setShowPlanDims] = useState(true);
+  const [showDerived, setShowDerived] = useState(true);
   const [walkLevel, setWalkLevel] = useState<string | null>(null);
   const [showRoof, setShowRoof] = useState(true);
   const [currentRoom, setCurrentRoom] = useState<string | null>(null);
@@ -190,6 +194,24 @@ function Viewer({ model }: { model: HouseModel }) {
           Roof
         </button>
 
+        <fieldset className="flex items-center gap-1">
+          <legend className="sr-only">Plan and measurements</legend>
+          <span className="text-xs font-medium uppercase tracking-wide text-neutral-500">Plan</span>
+          {model.levels.map((l) => (
+            <button
+              key={l.id}
+              type="button"
+              onClick={() => setPlanLevel((cur) => (cur === l.id ? null : l.id))}
+              aria-pressed={planLevel === l.id}
+              className={`rounded px-2 py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 ${
+                planLevel === l.id ? "bg-sky-800 text-white" : "bg-neutral-200 text-neutral-700"
+              }`}
+            >
+              {l.id}
+            </button>
+          ))}
+        </fieldset>
+
         {walkSupported ? (
           <fieldset className="flex items-center gap-1">
             <legend className="sr-only">Walk through a level</legend>
@@ -257,6 +279,52 @@ function Viewer({ model }: { model: HouseModel }) {
             <kbd>Shift</kbd> run · <kbd>Esc</kbd> exit · walk a stair to change level
           </div>
         </div>
+      )}
+
+      {planLevel !== null && (
+        <aside className="absolute inset-y-0 right-0 flex w-full flex-col border-l border-neutral-300 bg-white/95 backdrop-blur sm:w-[min(46rem,60vw)]">
+          <div className="flex flex-wrap items-center gap-3 border-b border-neutral-200 px-4 py-2 text-sm">
+            <span className="font-medium">
+              {model.levels.find((l) => l.id === planLevel)?.name} &mdash; measurements
+            </span>
+            <label className="flex items-center gap-1.5 text-xs text-sky-900">
+              <input
+                type="checkbox"
+                checked={showPlanDims}
+                onChange={(e) => setShowPlanDims(e.target.checked)}
+              />
+              From the plans
+            </label>
+            <label className="flex items-center gap-1.5 text-xs text-neutral-600">
+              <input
+                type="checkbox"
+                checked={showDerived}
+                onChange={(e) => setShowDerived(e.target.checked)}
+              />
+              Derived (~)
+            </label>
+            <button
+              type="button"
+              onClick={() => setPlanLevel(null)}
+              className="ml-auto rounded px-2 py-1 text-xs text-neutral-600 hover:bg-neutral-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900"
+            >
+              Close
+            </button>
+          </div>
+          <PlanView
+            model={model}
+            level={planLevel}
+            showPlanDimensions={showPlanDims}
+            showDerived={showDerived}
+            className="min-h-0 flex-1 bg-white p-3"
+          />
+          <p className="border-t border-neutral-200 px-4 py-2 text-xs leading-relaxed text-neutral-500">
+            <span className="font-medium text-sky-900">Blue</span> is the architect&rsquo;s own
+            dimension &mdash; exact, and rounded to 1/8&quot; the way the sheet does.{" "}
+            <span className="font-medium text-neutral-700">Grey ~</span> is computed from the
+            extracted geometry and is only as good as it.
+          </p>
+        </aside>
       )}
 
       {showRooms && (
