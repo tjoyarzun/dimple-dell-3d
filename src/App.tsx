@@ -1,10 +1,12 @@
-import { Component, useCallback, useMemo, useState, type ReactNode } from "react";
+import { Component, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Analytics } from "@vercel/analytics/react";
 import { loadModel } from "./model/loadModel";
 import type { HouseModel } from "./model/schema";
 import { Scene } from "./scene/Scene";
 import { RoomList } from "./ui/RoomList";
 import { PlanView } from "./plan/PlanView";
+import { FinishPalette } from "./ui/FinishPalette";
+import { loadScheme, saveScheme, shareLink, type Scheme } from "./state/scheme";
 import {
   usePrefersReducedMotion,
   useWebGL2Support,
@@ -59,6 +61,61 @@ function Viewer({ model }: { model: HouseModel }) {
   const [planLevel, setPlanLevel] = useState<string | null>(null);
   const [showPlanDims, setShowPlanDims] = useState(true);
   const [showDerived, setShowDerived] = useState(true);
+  const [scheme, setScheme] = useState<Scheme>(() => loadScheme(model));
+  const [showFinishes, setShowFinishes] = useState(false);
+  const [selectedWall, setSelectedWall] = useState<string | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
+
+  // Autosave on every change: closing the tab should never lose an arrangement.
+  useEffect(() => saveScheme(scheme), [scheme]);
+
+  const onPickWall = useCallback((id: string | null) => {
+    setSelectedWall(id);
+    if (id) setShowFinishes(true);
+  }, []);
+
+  const assignFinish = useCallback((wallId: string, finishId: string | null) => {
+    setScheme((s) => {
+      const finishOf = { ...s.finishOf };
+      if (finishId) finishOf[wallId] = finishId;
+      else delete finishOf[wallId];
+      return { ...s, finishOf };
+    });
+  }, []);
+
+  const assignKind = useCallback(
+    (kind: string, finishId: string | null) => {
+      setScheme((s) => {
+        const finishOf = { ...s.finishOf };
+        for (const w of model.walls) {
+          if (w.kind !== kind) continue;
+          if (finishId) finishOf[w.id] = finishId;
+          else delete finishOf[w.id];
+        }
+        return { ...s, finishOf };
+      });
+    },
+    [model.walls],
+  );
+
+  const onCopyLink = useCallback(() => {
+    const link = shareLink(scheme);
+    if (!link) {
+      setCopied("Too large to share as a link");
+      return;
+    }
+    void navigator.clipboard
+      .writeText(link)
+      .then(() => setCopied("Link copied"))
+      .catch(() => setCopied("Copy failed — check clipboard permission"));
+  }, [scheme]);
+
+  // Clear the toast a few seconds after it appears.
+  useEffect(() => {
+    if (copied === null) return;
+    const t = setTimeout(() => setCopied(null), 2600);
+    return () => clearTimeout(t);
+  }, [copied]);
   const [walkLevel, setWalkLevel] = useState<string | null>(null);
   const [showRoof, setShowRoof] = useState(true);
   const [currentRoom, setCurrentRoom] = useState<string | null>(null);
@@ -102,6 +159,8 @@ function Viewer({ model }: { model: HouseModel }) {
           debug={debug}
           view={view}
           showRoof={showRoof}
+          finishOf={scheme.finishOf}
+          onPickWall={onPickWall}
           walkLevel={walkLevel}
           onExitWalk={onExitWalk}
           onWalkLevelChange={onWalkLevelChange}
@@ -253,6 +312,25 @@ function Viewer({ model }: { model: HouseModel }) {
 
         <button
           type="button"
+          onClick={() => setShowFinishes((v) => !v)}
+          aria-pressed={showFinishes}
+          className={`rounded px-3 py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 ${
+            showFinishes ? "bg-neutral-900 text-white" : "bg-neutral-200 text-neutral-700"
+          }`}
+        >
+          Finishes
+        </button>
+
+        <button
+          type="button"
+          onClick={onCopyLink}
+          className="rounded bg-neutral-200 px-3 py-1 text-neutral-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900"
+        >
+          {copied ?? "Copy link"}
+        </button>
+
+        <button
+          type="button"
           onClick={() => setShowRooms((v) => !v)}
           aria-expanded={showRooms}
           className="rounded bg-neutral-200 px-3 py-1 text-neutral-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900"
@@ -324,6 +402,20 @@ function Viewer({ model }: { model: HouseModel }) {
             <span className="font-medium text-neutral-700">Grey ~</span> is computed from the
             extracted geometry and is only as good as it.
           </p>
+        </aside>
+      )}
+
+      {showFinishes && (
+        <aside className="absolute inset-y-0 left-0 w-full border-r border-neutral-300 bg-white/95 backdrop-blur sm:w-80">
+          <FinishPalette
+            model={model}
+            selectedWall={selectedWall}
+            finishOf={scheme.finishOf}
+            onAssign={assignFinish}
+            onAssignKind={assignKind}
+            onClearAll={() => setScheme((s) => ({ ...s, finishOf: {} }))}
+            onClose={() => setShowFinishes(false)}
+          />
         </aside>
       )}
 

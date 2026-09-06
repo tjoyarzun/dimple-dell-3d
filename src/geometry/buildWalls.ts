@@ -113,12 +113,72 @@ export interface BuiltWalls {
   groups: Partial<Record<WallGroup, THREE.BufferGeometry>>;
   /** Per-level geometry, so a level can be isolated for the dollhouse view. */
   byLevel: Record<string, Partial<Record<WallGroup, THREE.BufferGeometry>>>;
+  /**
+   * Walls carrying a hand-assigned finish, merged one bucket per finish id, and
+   * again per level. Kept apart from `groups` so painting a wall costs one
+   * re-merge rather than re-extruding all 123.
+   */
+  finishes: Record<string, THREE.BufferGeometry>;
+  finishesByLevel: Record<string, Record<string, THREE.BufferGeometry>>;
   wallCount: number;
 }
 
-export function buildWalls(model: HouseModel, levelFilter?: string): BuiltWalls {
+/**
+ * Which wall is under this world-space point?
+ *
+ * Used to turn a raycast hit on the merged geometry back into a wall id. The
+ * alternative — tracking each wall's face range through `mergeGeometries` and
+ * binary-searching `faceIndex` — is more code and more fragile, and buys
+ * nothing: a hit lies ON a wall face, which is at most half a thickness from
+ * that wall's own centreline, so nearest-centreline is unambiguous except at
+ * corners, where either answer is defensible.
+ *
+ * Y is matched to the level first, so a point on the upper floor cannot select
+ * the wall directly beneath it.
+ */
+export function wallAtPoint(
+  model: HouseModel,
+  point: THREE.Vector3,
+  maxDistanceFt = 1.5,
+): string | null {
+  const off = planOffset(model);
+  let best: { id: string; d: number } | null = null;
+
+  for (const wall of model.walls) {
+    const frame = model.frames.find((f) => f.id === wall.frame);
+    const level = model.levels.find((l) => l.id === wall.level);
+    if (!frame || !level) continue;
+
+    const floor = level.elevation + off.y;
+    const top = floor + wallHeight(model, wall);
+    // A little slack: the hit can sit exactly on the top or bottom face.
+    if (point.y < floor - 0.5 || point.y > top + 0.5) continue;
+
+    const [ax, az] = frameToWorldXZ(wall.start, frame, off);
+    const [bx, bz] = frameToWorldXZ(wall.end, frame, off);
+    const dx = bx - ax;
+    const dz = bz - az;
+    const len2 = dx * dx + dz * dz;
+    const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((point.x - ax) * dx + (point.z - az) * dz) / len2));
+    const d = Math.hypot(point.x - (ax + t * dx), point.z - (az + t * dz));
+    if (d > maxDistanceFt) continue;
+    if (!best || d < best.d) best = { id: wall.id, d };
+  }
+
+  return best?.id ?? null;
+}
+
+/**
+ * @param finishOf wall id -> finish id, for walls the viewer has painted.
+ */
+export function buildWalls(
+  model: HouseModel,
+  levelFilter?: string,
+  finishOf: Readonly<Record<string, string>> = {},
+): BuiltWalls {
   const off = planOffset(model);
   const buckets = new Map<string, THREE.BufferGeometry[]>();
+  const finishBuckets = new Map<string, THREE.BufferGeometry[]>();
   let wallCount = 0;
 
   for (const wall of model.walls) {
@@ -127,10 +187,13 @@ export function buildWalls(model: HouseModel, levelFilter?: string): BuiltWalls 
     if (!geo) continue;
     wallCount++;
 
+    const finish = finishOf[wall.id];
+    const target = finish ? finishBuckets : buckets;
     const group = GROUP_OF[wall.kind];
-    for (const key of [group, `${wall.level}:${group}`]) {
-      if (!buckets.has(key)) buckets.set(key, []);
-      buckets.get(key)!.push(geo.clone());
+    const base = finish ?? group;
+    for (const key of [base, `${wall.level}:${base}`]) {
+      if (!target.has(key)) target.set(key, []);
+      target.get(key)!.push(geo.clone());
     }
     geo.dispose();
   }
@@ -157,5 +220,23 @@ export function buildWalls(model: HouseModel, levelFilter?: string): BuiltWalls 
     }
   }
 
-  return { groups, byLevel, wallCount };
+  const finishes: BuiltWalls["finishes"] = {};
+  const finishesByLevel: BuiltWalls["finishesByLevel"] = {};
+  for (const [key, list] of finishBuckets) {
+    const merged = merge(list);
+    if (!merged) continue;
+    // Finish ids contain hyphens, never colons, so the first colon is the
+    // level separator. Splitting on the last one would break "siding-lap".
+    const colon = key.indexOf(":");
+    if (colon >= 0) {
+      const level = key.slice(0, colon);
+      const finish = key.slice(colon + 1);
+      finishesByLevel[level] ??= {};
+      finishesByLevel[level]![finish] = merged;
+    } else {
+      finishes[key] = merged;
+    }
+  }
+
+  return { groups, byLevel, finishes, finishesByLevel, wallCount };
 }

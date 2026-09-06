@@ -26,6 +26,10 @@ export interface SceneProps {
   onWalkLevelChange: (levelId: string) => void;
   onRoomChange: (room: string | null) => void;
   onStats?: (s: { wallCount: number; meshCount: number }) => void;
+  /** Wall id -> finish id. */
+  finishOf?: Readonly<Record<string, string>>;
+  /** Clicking a wall in the 3D view reports it here, for the finish palette. */
+  onPickWall?: (wallId: string | null) => void;
 }
 
 /**
@@ -88,6 +92,8 @@ export function Scene({
   onWalkLevelChange,
   onRoomChange,
   onStats,
+  finishOf,
+  onPickWall,
 }: SceneProps) {
   const extent = useMemo(() => {
     const { width, depth } = planExtent(model);
@@ -111,7 +117,14 @@ export function Scene({
       {walkLevel === null && <CameraRig view={view} extent={extent} />}
       <Lighting azimuth={sunAzimuth} elevation={sunElevation} extent={extent} />
 
-      <House model={model} visibleLevels={visibleLevels} showRoof={showRoof} onStats={onStats} />
+      <House
+        model={model}
+        visibleLevels={visibleLevels}
+        showRoof={showRoof}
+        onStats={onStats}
+        finishOf={finishOf}
+        onPickWall={onPickWall}
+      />
 
       {/* A simple pad, not terrain. The site sits on a slope; modelling it is
           out of scope, but a ground plane is needed to catch shadows. */}

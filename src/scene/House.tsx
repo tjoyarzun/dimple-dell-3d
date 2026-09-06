@@ -5,6 +5,9 @@ import { buildFloors } from "../geometry/buildFloors";
 import { buildFeatures } from "../geometry/buildFeatures";
 import { buildGlazing } from "../geometry/buildGlazing";
 import { materials } from "./Materials";
+import { finishMaterialFor } from "./textures";
+import { wallAtPoint } from "../geometry/buildWalls";
+import type { ThreeEvent } from "@react-three/fiber";
 
 const MATERIAL_OF: Record<WallGroup, keyof typeof materials> = {
   exterior: "exterior",
@@ -18,13 +21,35 @@ export interface HouseProps {
   /** Level ids to show. Empty array shows nothing; undefined shows all. */
   visibleLevels?: string[];
   onStats?: (stats: { wallCount: number; meshCount: number }) => void;
+  /** Wall id -> finish id, for walls the viewer has painted. */
+  finishOf?: Readonly<Record<string, string>>;
+  /** Called with the wall under the pointer, or null when nothing was hit. */
+  onPickWall?: (wallId: string | null) => void;
 }
 
-export function House({ model, visibleLevels, showRoof = true, onStats }: HouseProps) {
-  const built = useMemo(() => buildWalls(model), [model]);
+export function House({
+  model,
+  visibleLevels,
+  showRoof = true,
+  onStats,
+  finishOf,
+  onPickWall,
+}: HouseProps) {
+  // Re-merging on every paint is cheap; re-extruding 123 walls would not be, so
+  // the assignment map is the only thing that invalidates this.
+  const built = useMemo(() => buildWalls(model, undefined, finishOf ?? {}), [model, finishOf]);
   const floors = useMemo(() => buildFloors(model), [model]);
   const features = useMemo(() => buildFeatures(model), [model]);
   const glazing = useMemo(() => buildGlazing(model), [model]);
+
+  const handlePick = useMemo(() => {
+    if (!onPickWall) return undefined;
+    return (e: ThreeEvent<MouseEvent>): void => {
+      // Only the nearest hit matters; without this every wall behind it fires.
+      e.stopPropagation();
+      onPickWall(wallAtPoint(model, e.point));
+    };
+  }, [model, onPickWall]);
 
   const shown = useMemo(() => {
     const levels = visibleLevels ?? model.levels.map((l) => l.id);
@@ -97,6 +122,23 @@ export function House({ model, visibleLevels, showRoof = true, onStats }: HouseP
     [glazing, visible],
   );
 
+  const paintedMeshes = useMemo(() => {
+    const all = visible.length === model.levels.length;
+    const entries = all
+      ? Object.entries(built.finishes).map(([id, g]) => ({ key: id, finish: id, geometry: g }))
+      : visible.flatMap((lvl) =>
+          Object.entries(built.finishesByLevel[lvl] ?? {}).map(([id, g]) => ({
+            key: `${lvl}:${id}`,
+            finish: id,
+            geometry: g,
+          })),
+        );
+    return entries.flatMap((e) => {
+      const material = finishMaterialFor(e.finish);
+      return material ? [{ ...e, material }] : [];
+    });
+  }, [built, visible, model.levels.length]);
+
   useEffect(() => {
     onStats?.({
       wallCount: built.wallCount,
@@ -105,11 +147,13 @@ export function House({ model, visibleLevels, showRoof = true, onStats }: HouseP
         floorMeshes.length +
         featureMeshes.length +
         glazingMeshes.length +
+        paintedMeshes.length +
         (showRoof && features.roof ? 1 : 0),
     });
   }, [
     built.wallCount,
     shown.length,
+    paintedMeshes.length,
     floorMeshes.length,
     featureMeshes.length,
     glazingMeshes.length,
@@ -141,6 +185,10 @@ export function House({ model, visibleLevels, showRoof = true, onStats }: HouseP
       for (const g of Object.values(built.groups)) g?.dispose();
       for (const byGroup of Object.values(built.byLevel)) {
         for (const g of Object.values(byGroup)) g?.dispose();
+      }
+      for (const g of Object.values(built.finishes)) g.dispose();
+      for (const byFinish of Object.values(built.finishesByLevel)) {
+        for (const g of Object.values(byFinish)) g.dispose();
       }
     };
   }, [built]);
@@ -184,12 +232,25 @@ export function House({ model, visibleLevels, showRoof = true, onStats }: HouseP
       {featureMeshes.map(({ key, geometry, mat }) => (
         <mesh key={key} geometry={geometry} material={materials[mat]} castShadow receiveShadow />
       ))}
+      {/* Walls the viewer has painted. Materials are shared and cached, so a
+          finish used on twenty walls still costs one texture. */}
+      {paintedMeshes.map(({ key, geometry, material }) => (
+        <mesh
+          key={key}
+          geometry={geometry}
+          material={material}
+          onClick={handlePick}
+          castShadow
+          receiveShadow
+        />
+      ))}
       {shown.map(({ key, group, geometry }) =>
         geometry ? (
           <mesh
             key={key}
             geometry={geometry}
             material={materials[MATERIAL_OF[group]]}
+            onClick={handlePick}
             castShadow
             receiveShadow
           />
