@@ -1,4 +1,5 @@
 import { Canvas, useThree } from "@react-three/fiber";
+import * as THREE from "three";
 import { OrbitControls, Stats } from "@react-three/drei";
 import { useEffect, useMemo } from "react";
 import type { Vector3 } from "three";
@@ -121,6 +122,14 @@ export function Scene({
       // The viewer's browser owns the context; if it is lost we want the
       // default restore behaviour rather than a dead canvas.
       gl={{ antialias: true, powerPreference: "high-performance" }}
+      /*
+       * Soft shadows. The default PCF filter leaves a hard, aliased edge that
+       * reads as jagged against the building's long diagonal walls; the soft
+       * variant costs a little fill rate and removes the staircase.
+       */
+      onCreated={({ gl }) => {
+        gl.shadowMap.type = THREE.PCFSoftShadowMap;
+      }}
     >
       {walkLevel === null && <CameraRig view={view} extent={extent} />}
       <Lighting azimuth={sunAzimuth} elevation={sunElevation} extent={extent} />

@@ -32,8 +32,24 @@ export function Lighting({ azimuth, elevation, extent }: LightingProps) {
         intensity={intensity}
         color={colour}
         castShadow
-        shadow-mapSize={[2048, 2048]}
-        shadow-bias={-0.0005}
+        shadow-mapSize={[4096, 4096]}
+        /*
+         * normalBias is the fix for the acne, and it was simply missing.
+         *
+         * A depth bias alone offsets along the light ray, which does nothing for
+         * a surface seen at a grazing angle — exactly the case for wall tops and
+         * the underside of the roof, where the shadow map was breaking up into
+         * dark sawtooth bands. normalBias offsets along the SURFACE NORMAL
+         * instead, which is what those faces need. It is in world units, so 0.06
+         * is under an inch: enough to clear the texel, small enough not to
+         * detach a shadow from what casts it.
+         *
+         * With it doing the work, the depth bias can come back nearly to zero,
+         * which stops thin things like the 0.5 ft slabs losing their contact
+         * shadow.
+         */
+        shadow-normalBias={0.06}
+        shadow-bias={-0.00008}
         shadow-camera-near={1}
         shadow-camera-far={extent * 4}
         shadow-camera-left={-extent}

@@ -22,7 +22,17 @@ import {
   dangling,
   type Wall,
 } from "./lib/dxf-walls.ts";
-import { buildSlab, buildDifference, buildRooms, type SlabRect } from "./lib/slab.ts";
+import {
+  buildSlab,
+  buildDifference,
+  buildRooms,
+  subtractRects,
+  intersectRects,
+  unionRects,
+  fillRectHoles,
+  remeshRects,
+  type SlabRect,
+} from "./lib/slab.ts";
 import {
   readPlacements,
   attachOpenings,
@@ -178,7 +188,10 @@ for (const { level, slabSegs, ents, clip, ext } of loaded) {
   // is what encloses floor MINUS the building itself.
   const deckBounds = clip(DECK_LAYERS);
   const deck = buildDifference([...slabSegs, ...deckBounds], slabSegs);
-  decks[level] = deck.rects;
+  // Slab and deck share an elevation, so any overlap is two coplanar faces
+  // fighting for the depth buffer. They come from separate rasterisations whose
+  // edges disagree by a cell, which left 6 SF of shimmer on L1.
+  decks[level] = remeshRects(subtractRects(deck.rects, slab.rects));
 
   for (const r of extractRailings(clip(new Set(["A-FLOR-HRAL"])))) {
     railings.push({
@@ -214,7 +227,9 @@ for (const { level, slabSegs, ents, clip, ext } of loaded) {
         level,
         topFt: Number(ROOF_TOP_FT.toFixed(4)),
         thicknessFt: Number(ROOF_THICKNESS_FT.toFixed(4)),
-        rects: roof.rects,
+        // A roof with holes in it is not a roof: ridge, valley and vent
+        // linework punch voids the same way the driveway's joints did.
+        rects: remeshRects(fillRectHoles(roof.rects)),
       });
       console.log(
         `   roof: ${roof.areaSF.toFixed(0)} SF in ${roof.rects.length} rects at +${ROOF_TOP_FT.toFixed(2)} ft`,
@@ -604,27 +619,9 @@ const drivewayRaw = existsSync(sitePath)
   ? buildDriveway(sitePath, garageApproach, buildingBounds)
   : { rects: [], areaSF: 0, found: 0, anchors: 0 };
 
-/*
- * Paving is outdoors, so drop any rectangle whose centre lands on conditioned
- * floor. Rasterising at 0.25 ft leaves the odd crumb straddling a wall where
- * the fill meets it — small, but a slab of concrete inside a room is wrong at
- * any size.
- */
-const allSlab = Object.values(slabs).flat();
-const driveway = {
-  ...drivewayRaw,
-  rects: drivewayRaw.rects.filter((r) => {
-    const cx = r[0] + r[2] / 2;
-    const cy = r[1] + r[3] / 2;
-    return !allSlab.some((q) => cx >= q[0] && cx <= q[0] + q[2] && cy >= q[1] && cy <= q[1] + q[3]);
-  }),
-};
-driveway.areaSF = driveway.rects.reduce((sum, r) => sum + r[2] * r[3], 0);
-if (driveway.rects.length !== drivewayRaw.rects.length) {
-  console.log(
-    `   driveway: dropped ${drivewayRaw.rects.length - driveway.rects.length} rect(s) landing on floor`,
-  );
-}
+// Trimming waits until the room regions exist — see the consolidation pass
+// below, which grows the slab to include them first.
+const driveway = { ...drivewayRaw, rects: drivewayRaw.rects };
 console.log(
   `   driveway: ${driveway.areaSF.toFixed(0)} SF in ${driveway.rects.length} rects ` +
     `(${driveway.found}/${driveway.anchors} anchors filled` +
@@ -744,10 +741,30 @@ for (const { level, ents, slabSegs } of loaded) {
     (r) => (r.num.startsWith("1") ? "L1" : "L2") === level && roomLabels[r.num],
   ).map((r) => ({ id: r.num, at: roomLabels[r.num]! }));
 
-  const { rooms: found, failed } = buildRooms([...slabSegs, ...seals], anchors);
+  /*
+   * Flood against the JOINED wall centrelines as well as the raw layers. The
+   * raw layers are the drawing's own face lines, which stop short at every
+   * corner the extraction had to close, and a fill escapes through a gap of any
+   * size.
+   */
+  const wallSegs: Seg[] = [];
+  for (const w of walls) {
+    if (w.level !== level) continue;
+    const f = frames.find((x) => x.id === w.frame);
+    if (!f) continue;
+    const rad = (f.rotationDeg * Math.PI) / 180;
+    const toPlan = (q: readonly [number, number]): [number, number] => [
+      q[0] * Math.cos(rad) - q[1] * Math.sin(rad),
+      q[0] * Math.sin(rad) + q[1] * Math.cos(rad),
+    ];
+    wallSegs.push({ a: toPlan(w.start), b: toPlan(w.end), layer: "model-wall" });
+  }
+
+  const { rooms: found, failed, why } = buildRooms([...slabSegs, ...wallSegs, ...seals], anchors);
 
   // Rooms whose fill produced the same rectangles are one space.
   const byKey = new Map<string, number>();
+  const mine = new Set<number>();
   for (const [num, rects] of Object.entries(found)) {
     const key = JSON.stringify(rects);
     let idx = byKey.get(key);
@@ -756,14 +773,40 @@ for (const { level, ents, slabSegs } of loaded) {
       roomRegions.push(rects);
       byKey.set(key, idx);
     }
+    mine.add(idx);
     regionOf[num] = idx;
+  }
+
+  /*
+   * Clip each region to the slab it is drawn on: 71 of 630 finish rectangles
+   * hung over nothing, which renders as floor floating past the wall line.
+   *
+   * Only regions created on THIS pass. `roomRegions` accumulates across levels,
+   * and clipping an L1 region against the L2 slab cut a 461 SF room to 6 SF the
+   * first time this was written.
+   */
+  const lvlSlab = slabs[level] ?? [];
+  for (const idx of mine) {
+    const region = roomRegions[idx];
+    if (!region) continue;
+    const clipped = intersectRects(region, lvlSlab);
+    const before = region.reduce((n, r) => n + r[2] * r[3], 0);
+    const after = clipped.reduce((n, r) => n + r[2] * r[3], 0);
+    // Keep the original if clipping all but destroys it: that means the region
+    // is genuinely off-slab, which is a finding rather than something to trim.
+    if (after >= before * 0.5) roomRegions[idx] = remeshRects(clipped);
+    else if (before - after > 1) {
+      console.log(
+        `   ! region ${idx} on ${level}: ${(before - after).toFixed(0)} of ${before.toFixed(0)} SF sits off the slab — left as traced`,
+      );
+    }
   }
 
   const shared = [...byKey.values()].length;
   console.log(
     `   ${level} rooms: ${Object.keys(found).length} of ${anchors.length} filled ` +
       `into ${shared} distinct regions` +
-      (failed.length ? `; failed: ${failed.join(", ")}` : ""),
+      (failed.length ? `; failed: ${failed.map((f) => `${f} (${why[f]})`).join(", ")}` : ""),
   );
 }
 
@@ -864,6 +907,52 @@ if (roofPlanes.length > 0) {
   } else if (tall.length > 0) {
     console.log(`   ! ${tall.length} tall wall(s) but no room region to step the roof over`);
   }
+}
+
+/*
+ * Consolidate the horizontal surfaces so none overlap and none has a hole.
+ *
+ * Each step exists because the audit measured something:
+ *
+ *  1. Traced room floors JOIN the slab. The garage is unconditioned, so it is
+ *     not on the layers the slab is traced from, and its 461 SF floor was
+ *     simply absent — a hole in the model exactly where the driveway arrives.
+ *     A room's floor is floor.
+ *  2. The deck loses whatever the slab now covers; they share an elevation, so
+ *     an overlap is two coplanar faces fighting for the depth buffer.
+ *  3. The driveway loses whatever either now covers, for the same reason.
+ *
+ * Each step is an exact raster operation rather than a tolerance, so the result
+ * cannot overlap or leave a sliver.
+ */
+for (const level of Object.keys(slabs)) {
+  const regions = [
+    ...new Set(
+      Object.entries(regionOf)
+        .filter(([num]) => (num.startsWith("1") ? "L1" : "L2") === level)
+        .map(([, i]) => i),
+    ),
+  ].flatMap((i) => roomRegions[i] ?? []);
+  if (regions.length === 0) continue;
+  const before = (slabs[level] ?? []).reduce((n, r) => n + r[2] * r[3], 0);
+  slabs[level] = remeshRects(fillRectHoles(unionRects(slabs[level] ?? [], regions)));
+  const after = slabs[level]!.reduce((n, r) => n + r[2] * r[3], 0);
+  if (after - before > 1) {
+    console.log(
+      `   ${level} slab: +${(after - before).toFixed(0)} SF of traced room floor merged in`,
+    );
+  }
+}
+for (const level of Object.keys(decks)) {
+  decks[level] = remeshRects(fillRectHoles(subtractRects(decks[level] ?? [], slabs[level] ?? [])));
+}
+{
+  const occupied = [...Object.values(slabs).flat(), ...Object.values(decks).flat()];
+  const before = driveway.rects.reduce((sum, r) => sum + r[2] * r[3], 0);
+  driveway.rects = remeshRects(fillRectHoles(subtractRects(driveway.rects, occupied)));
+  driveway.areaSF = driveway.rects.reduce((sum, r) => sum + r[2] * r[3], 0);
+  const cut = before - driveway.areaSF;
+  if (cut > 0.05) console.log(`   driveway: ${cut.toFixed(1)} SF trimmed off floor and deck`);
 }
 
 /**

@@ -186,6 +186,111 @@ function greedyRects(solid: Uint8Array, g: Grid): SlabRect[] {
   return rects;
 }
 
+
+/**
+ * Exact boolean operations on rectangle sets, via a shared raster.
+ *
+ * The rect sets come from separate rasterisations with their own morphological
+ * close, so their edges disagree by a cell or two: the deck overlapped the slab
+ * by 6 SF across 110 pairs, and the driveway overlapped the deck by 8 SF. Both
+ * sit at the same elevation, and coplanar overlapping faces z-fight — a
+ * shimmering seam that reads as the model being rough.
+ *
+ * Rasterising both onto ONE grid and subtracting makes the result exact by
+ * construction rather than nearly right.
+ */
+function rectsToGrid(sets: SlabRect[][], cell = CELL_FT): { g: Grid; masks: Uint8Array[] } | null {
+  const all = sets.flat();
+  if (all.length === 0) return null;
+  const xs = all.flatMap((r) => [r[0], r[0] + r[2]]);
+  const ys = all.flatMap((r) => [r[1], r[1] + r[3]]);
+  const minX = Math.min(...xs) - cell;
+  const minY = Math.min(...ys) - cell;
+  const w = Math.ceil((Math.max(...xs) + cell - minX) / cell);
+  const h = Math.ceil((Math.max(...ys) + cell - minY) / cell);
+  const g: Grid = { w, h, minX, minY, cells: new Uint8Array(w * h) };
+  const masks = sets.map((set) => {
+    const mask = new Uint8Array(w * h);
+    for (const [rx, ry, rw, rh] of set) {
+      const x0 = Math.round((rx - minX) / cell);
+      const y0 = Math.round((ry - minY) / cell);
+      const x1 = Math.round((rx + rw - minX) / cell);
+      const y1 = Math.round((ry + rh - minY) / cell);
+      for (let y = y0; y < y1; y++) {
+        for (let x = x0; x < x1; x++) {
+          if (x >= 0 && y >= 0 && x < w && y < h) mask[y * w + x] = 1;
+        }
+      }
+    }
+    return mask;
+  });
+  return { g, masks };
+}
+
+/** `a` with every cell of `b` removed. */
+export function subtractRects(a: SlabRect[], b: SlabRect[]): SlabRect[] {
+  if (a.length === 0 || b.length === 0) return a;
+  const built = rectsToGrid([a, b]);
+  if (!built) return a;
+  const [ma, mb] = built.masks as [Uint8Array, Uint8Array];
+  const out = new Uint8Array(ma.length);
+  for (let i = 0; i < ma.length; i++) out[i] = ma[i] === 1 && mb[i] !== 1 ? 1 : 0;
+  return greedyRects(out, built.g);
+}
+
+/**
+ * Fill voids enclosed by a rectangle set.
+ *
+ * Unioning the garage floor into the slab left 14 SF of slivers along the seam
+ * where the two rasterisations disagreed. They are holes in a floor.
+ */
+export function fillRectHoles(a: SlabRect[]): SlabRect[] {
+  if (a.length === 0) return a;
+  const built = rectsToGrid([a]);
+  if (!built) return a;
+  const filled = fillEnclosedHoles(built.masks[0]!, built.g.w, built.g.h);
+  return greedyRects(filled, built.g);
+}
+
+/** Every cell present in either. */
+export function unionRects(a: SlabRect[], b: SlabRect[]): SlabRect[] {
+  if (a.length === 0) return b;
+  if (b.length === 0) return a;
+  const built = rectsToGrid([a, b]);
+  if (!built) return a;
+  const [ma, mb] = built.masks as [Uint8Array, Uint8Array];
+  const out = new Uint8Array(ma.length);
+  for (let i = 0; i < ma.length; i++) out[i] = ma[i] === 1 || mb[i] === 1 ? 1 : 0;
+  return greedyRects(out, built.g);
+}
+
+/** Cells present in both. */
+export function intersectRects(a: SlabRect[], b: SlabRect[]): SlabRect[] {
+  if (a.length === 0 || b.length === 0) return [];
+  const built = rectsToGrid([a, b]);
+  if (!built) return [];
+  const [ma, mb] = built.masks as [Uint8Array, Uint8Array];
+  const out = new Uint8Array(ma.length);
+  for (let i = 0; i < ma.length; i++) out[i] = ma[i] === 1 && mb[i] === 1 ? 1 : 0;
+  return greedyRects(out, built.g);
+}
+
+/**
+ * Re-mesh a rectangle set into as few rectangles as possible.
+ *
+ * The sets arrive from greedy meshing already, but after a subtraction or a
+ * hole fill they fragment. Round-tripping through the grid re-runs the greedy
+ * pass over the whole shape: the L1 slab drops from 148 rectangles to well
+ * under half that, which is fewer coplanar seams to shimmer and less geometry
+ * to merge.
+ */
+export function remeshRects(a: SlabRect[]): SlabRect[] {
+  if (a.length === 0) return a;
+  const built = rectsToGrid([a]);
+  if (!built) return a;
+  return greedyRects(built.masks[0]!, built.g);
+}
+
 /**
  * Cells solid in `outer` but not in `inner` — the deck.
  *
@@ -335,11 +440,17 @@ export function buildRooms(
    * rooms, where a hole is usually a real obstruction such as a stair opening.
    */
   fillHoles = false,
-): { rooms: Record<string, SlabRect[]>; failed: string[] } {
+): { rooms: Record<string, SlabRect[]>; failed: string[]; why: Record<string, string> } {
   const grid = rasterise(segs, closeFt);
   const rooms: Record<string, SlabRect[]> = {};
   const failed: string[] = [];
-  if (!grid) return { rooms, failed: anchors.map((a) => a.id) };
+  // Why each anchor failed. Without this a failure is just a room number, and
+  // "the fill leaked" and "the label sits on a wall" need opposite fixes.
+  const why: Record<string, string> = {};
+  if (!grid) {
+    for (const a of anchors) why[a.id] = "no grid";
+    return { rooms, failed: anchors.map((a) => a.id), why };
+  }
 
   const r = Math.round(closeFt / CELL_FT);
   const walls = morph(morph(grid.cells, grid.w, grid.h, r, true), grid.w, grid.h, r, false);
@@ -351,8 +462,14 @@ export function buildRooms(
   for (const a of anchors) {
     const sx = Math.round((a.at[0] - minX) / CELL_FT);
     const sy = Math.round((a.at[1] - minY) / CELL_FT);
-    if (sx < 0 || sy < 0 || sx >= w || sy >= h || walls[sy * w + sx] === 1) {
+    if (sx < 0 || sy < 0 || sx >= w || sy >= h) {
       failed.push(a.id);
+      why[a.id] = "anchor outside the drawing";
+      continue;
+    }
+    if (walls[sy * w + sx] === 1) {
+      failed.push(a.id);
+      why[a.id] = "anchor lands on a wall";
       continue;
     }
 
@@ -383,6 +500,11 @@ export function buildRooms(
     const MIN_ROOM_CELLS = Math.round(12 / (CELL_FT * CELL_FT));
     if (escaped || cells.length > MAX_ROOM_CELLS || cells.length < MIN_ROOM_CELLS) {
       failed.push(a.id);
+      why[a.id] = escaped
+        ? "fill escaped to the sheet edge"
+        : cells.length > MAX_ROOM_CELLS
+          ? `fill leaked (${(cells.length * CELL_FT * CELL_FT).toFixed(0)}+ SF)`
+          : `too small (${(cells.length * CELL_FT * CELL_FT).toFixed(1)} SF)`;
       continue;
     }
 
@@ -392,5 +514,5 @@ export function buildRooms(
     rooms[a.id] = greedyRects(mask, grid);
   }
 
-  return { rooms, failed };
+  return { rooms, failed, why };
 }
