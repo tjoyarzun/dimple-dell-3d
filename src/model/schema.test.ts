@@ -325,7 +325,11 @@ describe("driveway", () => {
       const dy = Math.max(y - centre[1], 0, centre[1] - (y + h));
       nearest = Math.min(nearest, Math.hypot(dx, dy));
     }
-    expect(nearest, "paving does not reach the garage door").toBeLessThan(2);
+    // Under 1 ft: the paving runs to the wall FACE, and the measurement is
+    // taken from the door's centreline, so roughly half a wall thickness
+    // remains. It was 2.79 ft while the flood was bounded by the roof outline,
+    // which overhangs the wall by about 2 ft.
+    expect(nearest, "paving does not reach the garage door").toBeLessThan(1.5);
   });
 
   it("sits on the level the garage is on", () => {
@@ -341,5 +345,22 @@ describe("driveway", () => {
     const area = model.driveway.rects.reduce((s, r) => s + r[2] * r[3], 0);
     expect(area).toBeGreaterThan(300);
     expect(area).toBeLessThan(2500);
+  });
+});
+
+describe("driveway stays outdoors", () => {
+  it("puts no paving on conditioned floor", () => {
+    // The 0.25 ft raster leaves crumbs straddling a wall where the fill meets
+    // it, and a slab of concrete inside a room is wrong at any size.
+    const model = loadModel();
+    const slab = model.levels.flatMap((l) => l.slab);
+    for (const [x, y, w, h] of model.driveway.rects) {
+      const cx = x + w / 2;
+      const cy = y + h / 2;
+      const inside = slab.some(
+        (q) => cx >= q[0] && cx <= q[0] + q[2] && cy >= q[1] && cy <= q[1] + q[3],
+      );
+      expect(inside, `paving at ${cx.toFixed(1)},${cy.toFixed(1)} is indoors`).toBe(false);
+    }
   });
 });

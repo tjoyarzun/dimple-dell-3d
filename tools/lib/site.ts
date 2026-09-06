@@ -33,18 +33,27 @@ const BOUNDARY_LAYERS = new Set([
   "A-FLOR-OVHD",
   "A-FLOR-HRAL",
   "S-FNDN",
-  "A-ROOF-OTLN",
-  "A-ROOF",
   "A-DETL",
   "A-DETL-HDLN",
   "A-DETL-MEDM",
   "A-DETL-THIN",
   "A-DETL-DEMO",
   "S-STRS",
-  "A-WALL",
-  "I-WALL",
 ]);
 
+/*
+ * Why the roof outline is NOT a boundary.
+ *
+ * A002 carries no `A-WALL` layer at all — on the site plan the building is
+ * drawn as its ROOF outline, which overhangs the walls by about 2 ft. Flooding
+ * against that stopped the paving 2.79 ft short of the garage door, leaving a
+ * visible gap where in reality the concrete runs under the eave right up to the
+ * threshold.
+ *
+ * So the caller passes the real walls instead, in plan coordinates, together
+ * with seals across their openings — otherwise the fill escapes through the
+ * 18 ft garage door and swallows the building.
+ */
 /** A002's second view sits east of this; the first is in model coordinates. */
 const VIEW_SPLIT_X = -460;
 
@@ -74,11 +83,13 @@ export interface Paving {
 export function buildDriveway(
   dxfPath: string,
   garageDoorApproach: [number, number] | null,
+  /** The building's own walls and opening seals, in PLAN coordinates. */
+  buildingBounds: Seg[] = [],
 ): Paving {
   const entities = readDxf(dxfPath);
 
   const inView1 = (s: Seg): boolean => s.a[0] < VIEW_SPLIT_X && s.b[0] < VIEW_SPLIT_X;
-  const segs = segmentsOnLayers(entities, BOUNDARY_LAYERS).filter(inView1);
+  const segs = [...segmentsOnLayers(entities, BOUNDARY_LAYERS).filter(inView1), ...buildingBounds];
 
   const anchors: { id: string; at: [number, number] }[] = [];
   for (const e of entities) {

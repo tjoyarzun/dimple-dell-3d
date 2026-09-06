@@ -535,15 +535,35 @@ const garageApproach: [number, number] | null = (() => {
       if (len < 1e-6) continue;
       const t = (o.offset + spec.width / 2) / len;
       const c: [number, number] = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-      // Step 6 ft off the wall, on the side that is not floor.
+      /*
+       * Step 6 ft off the wall, on the OUTSIDE.
+       *
+       * Tested against the ROOF footprint, not the floor slab. The slab is
+       * traced from the conditioned floor and does not include the garage, so
+       * both sides of this particular door tested "outside" and the first one
+       * won — which put the anchor 6 ft INSIDE the garage and lost the parking
+       * pad in front of it entirely. The roof covers the garage, so it is the
+       * footprint that actually separates indoors from out.
+       */
       const nx = -(b[1] - a[1]) / len;
       const ny = (b[0] - a[0]) / len;
-      const slab = slabs[w.level] ?? [];
-      const inside = (p: [number, number]): boolean =>
-        slab.some((r) => p[0] >= r[0] && p[0] <= r[0] + r[2] && p[1] >= r[1] && p[1] <= r[1] + r[3]);
+      const underRoof = (p: [number, number]): boolean =>
+        roofRects.some(
+          (r) =>
+            p[0] >= r[0] - 0.5 &&
+            p[0] <= r[0] + r[2] + 0.5 &&
+            p[1] >= r[1] - 0.5 &&
+            p[1] <= r[1] + r[3] + 0.5,
+        );
       const plus: [number, number] = [c[0] + nx * 6, c[1] + ny * 6];
       const minus: [number, number] = [c[0] - nx * 6, c[1] - ny * 6];
-      return inside(plus) ? minus : plus;
+      if (underRoof(plus) === underRoof(minus)) {
+        // Neither test discriminated. Say so rather than picking blind.
+        console.log(
+          `   ! garage door at ${c.map((v) => v.toFixed(0)).join(",")}: cannot tell inside from out`,
+        );
+      }
+      return underRoof(plus) ? minus : plus;
     }
   }
   return null;
@@ -557,9 +577,54 @@ const garageApproach: [number, number] | null = (() => {
  * flat, which is right at the door and increasingly approximate away from it.
  */
 const drivewayLevel = "L2";
-const driveway = existsSync(sitePath)
-  ? buildDriveway(sitePath, garageApproach)
+/*
+ * The building's own outline, for the driveway flood.
+ *
+ * A002 has no wall layer — it draws the building as its roof outline, which
+ * overhangs by ~2 ft — so the walls come from A101/A102 instead, converted to
+ * plan coordinates. Opening seals go with them: without a seal the fill pours
+ * through the 18 ft garage door and fills the house.
+ */
+const buildingBounds: Seg[] = [];
+for (const w of walls) {
+  const f = frames.find((x) => x.id === w.frame);
+  if (!f) continue;
+  const rad = (f.rotationDeg * Math.PI) / 180;
+  const toPlan = (p: readonly [number, number]): [number, number] => [
+    p[0] * Math.cos(rad) - p[1] * Math.sin(rad),
+    p[0] * Math.sin(rad) + p[1] * Math.cos(rad),
+  ];
+  buildingBounds.push({ a: toPlan(w.start), b: toPlan(w.end), layer: "model-wall" });
+}
+for (const { ents } of loaded) {
+  buildingBounds.push(...openingSeals(readPlacements(ents).placements));
+}
+
+const drivewayRaw = existsSync(sitePath)
+  ? buildDriveway(sitePath, garageApproach, buildingBounds)
   : { rects: [], areaSF: 0, found: 0, anchors: 0 };
+
+/*
+ * Paving is outdoors, so drop any rectangle whose centre lands on conditioned
+ * floor. Rasterising at 0.25 ft leaves the odd crumb straddling a wall where
+ * the fill meets it — small, but a slab of concrete inside a room is wrong at
+ * any size.
+ */
+const allSlab = Object.values(slabs).flat();
+const driveway = {
+  ...drivewayRaw,
+  rects: drivewayRaw.rects.filter((r) => {
+    const cx = r[0] + r[2] / 2;
+    const cy = r[1] + r[3] / 2;
+    return !allSlab.some((q) => cx >= q[0] && cx <= q[0] + q[2] && cy >= q[1] && cy <= q[1] + q[3]);
+  }),
+};
+driveway.areaSF = driveway.rects.reduce((sum, r) => sum + r[2] * r[3], 0);
+if (driveway.rects.length !== drivewayRaw.rects.length) {
+  console.log(
+    `   driveway: dropped ${drivewayRaw.rects.length - driveway.rects.length} rect(s) landing on floor`,
+  );
+}
 console.log(
   `   driveway: ${driveway.areaSF.toFixed(0)} SF in ${driveway.rects.length} rects ` +
     `(${driveway.found}/${driveway.anchors} anchors filled` +
