@@ -428,3 +428,111 @@ describe("driveway is a solid slab", () => {
     expect(voidCells * CELL * CELL, "square feet of hole in the paving").toBeLessThan(1);
   });
 });
+
+/**
+ * Invariants for the horizontal surfaces, from `pnpm model:audit`.
+ *
+ * Each one is a defect that was visible in the render: holes in the floor where
+ * the garage was, and shimmering seams where two surfaces at the same elevation
+ * overlapped by a few square feet.
+ */
+describe("surfaces are solid and do not overlap", () => {
+  const model = loadModel();
+  type Rect = readonly [number, number, number, number];
+
+  /** Square feet of void fully enclosed by a rectangle set. */
+  function enclosedVoidSF(rects: readonly Rect[]): number {
+    if (rects.length === 0) return 0;
+    const C = 0.5;
+    const xs = rects.flatMap((r) => [r[0], r[0] + r[2]]);
+    const ys = rects.flatMap((r) => [r[1], r[1] + r[3]]);
+    const x0 = Math.min(...xs) - 1;
+    const y0 = Math.min(...ys) - 1;
+    const w = Math.ceil((Math.max(...xs) + 1 - x0) / C);
+    const h = Math.ceil((Math.max(...ys) + 1 - y0) / C);
+    const solid = new Uint8Array(w * h);
+    for (const [rx, ry, rw, rh] of rects) {
+      for (let y = Math.round((ry - y0) / C); y < Math.round((ry + rh - y0) / C); y++) {
+        for (let x = Math.round((rx - x0) / C); x < Math.round((rx + rw - x0) / C); x++) {
+          if (x >= 0 && y >= 0 && x < w && y < h) solid[y * w + x] = 1;
+        }
+      }
+    }
+    const out = new Uint8Array(w * h);
+    const st: number[] = [];
+    const push = (i: number): void => {
+      if (solid[i] === 0 && out[i] === 0) {
+        out[i] = 1;
+        st.push(i);
+      }
+    };
+    for (let x = 0; x < w; x++) {
+      push(x);
+      push((h - 1) * w + x);
+    }
+    for (let y = 0; y < h; y++) {
+      push(y * w);
+      push(y * w + w - 1);
+    }
+    while (st.length > 0) {
+      const i = st.pop()!;
+      const x = i % w;
+      const y = (i / w) | 0;
+      if (x > 0) push(i - 1);
+      if (x < w - 1) push(i + 1);
+      if (y > 0) push(i - w);
+      if (y < h - 1) push(i + w);
+    }
+    let n = 0;
+    for (let i = 0; i < solid.length; i++) if (solid[i] === 0 && out[i] === 0) n++;
+    return n * C * C;
+  }
+
+  /** Square feet where two rectangle sets overlap. */
+  function overlapSF(a: readonly Rect[], b: readonly Rect[]): number {
+    let sf = 0;
+    for (const r of a) {
+      for (const q of b) {
+        const w = Math.min(r[0] + r[2], q[0] + q[2]) - Math.max(r[0], q[0]);
+        const h = Math.min(r[1] + r[3], q[1] + q[3]) - Math.max(r[1], q[1]);
+        if (w > 0 && h > 0) sf += w * h;
+      }
+    }
+    return sf;
+  }
+
+  const surfaces: [string, readonly Rect[]][] = [
+    ...model.levels.flatMap(
+      (l): [string, readonly Rect[]][] => [
+        [`${l.id} slab`, l.slab],
+        [`${l.id} deck`, l.deck],
+      ],
+    ),
+    ...model.roof.map((r, i): [string, readonly Rect[]] => [`roof ${i}`, r.rects]),
+    ["driveway", model.driveway.rects],
+  ];
+
+  it.each(surfaces)("%s has no enclosed voids", (_name, rects) => {
+    // A hole in a floor, roof or driveway is a hole you can see through.
+    expect(enclosedVoidSF(rects)).toBeLessThan(2);
+  });
+
+  it("never puts two surfaces at the same elevation on top of each other", () => {
+    // Coplanar faces z-fight, and the shimmer reads as the model being rough.
+    for (const level of model.levels) {
+      expect(overlapSF(level.slab, level.deck), `${level.id} slab/deck`).toBeLessThan(1);
+      if (model.driveway.level !== level.id) continue;
+      expect(overlapSF(model.driveway.rects, level.slab), "driveway/slab").toBeLessThan(1);
+      expect(overlapSF(model.driveway.rects, level.deck), "driveway/deck").toBeLessThan(1);
+    }
+  });
+
+  it("traces most of each level's floor", () => {
+    // Room floors join the slab, so a level whose rooms mostly failed to trace
+    // shows as a slab far short of the area the sheet states.
+    for (const level of model.levels) {
+      const sf = level.slab.reduce((n, r) => n + r[2] * r[3], 0);
+      expect(sf, `${level.id} slab`).toBeGreaterThan(level.conditionedSF * 0.9);
+    }
+  });
+});

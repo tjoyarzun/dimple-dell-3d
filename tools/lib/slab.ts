@@ -204,8 +204,18 @@ function rectsToGrid(sets: SlabRect[][], cell = CELL_FT): { g: Grid; masks: Uint
   if (all.length === 0) return null;
   const xs = all.flatMap((r) => [r[0], r[0] + r[2]]);
   const ys = all.flatMap((r) => [r[1], r[1] + r[3]]);
-  const minX = Math.min(...xs) - cell;
-  const minY = Math.min(...ys) - cell;
+  /*
+   * Snap the origin to a GLOBAL lattice.
+   *
+   * Every call would otherwise pick its own origin from its own inputs, so two
+   * rectangle sets re-meshed in separate calls land on lattices offset by a
+   * fraction of a cell — and then a subtraction that should be exact leaves a
+   * sliver. That is where 1.01 SF of coplanar slab-over-deck survived a
+   * subtraction whose whole job was removing it. Flooring to a multiple of the
+   * cell puts every set on the same grid.
+   */
+  const minX = Math.floor(Math.min(...xs) / cell) * cell - cell;
+  const minY = Math.floor(Math.min(...ys) / cell) * cell - cell;
   const w = Math.ceil((Math.max(...xs) + cell - minX) / cell);
   const h = Math.ceil((Math.max(...ys) + cell - minY) / cell);
   const g: Grid = { w, h, minX, minY, cells: new Uint8Array(w * h) };

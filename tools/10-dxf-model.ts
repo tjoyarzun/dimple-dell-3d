@@ -37,6 +37,7 @@ import {
   readPlacements,
   attachOpenings,
   openingSeals,
+  fallbackSeals,
   typeId,
   type Placement,
 } from "./lib/openings.ts";
@@ -735,7 +736,7 @@ console.log(`   stair connections L1<->L2: ${stairConnections.length}`);
 const roomRegions: SlabRect[][] = [];
 const regionOf: Record<string, number> = {};
 
-for (const { level, ents, slabSegs } of loaded) {
+for (const { level, ents, slabSegs, ext } of loaded) {
   const seals = openingSeals(readPlacements(ents).placements);
   const anchors = ROOMS.filter(
     (r) => (r.num.startsWith("1") ? "L1" : "L2") === level && roomLabels[r.num],
@@ -760,7 +761,14 @@ for (const { level, ents, slabSegs } of loaded) {
     wallSegs.push({ a: toPlan(w.start), b: toPlan(w.end), layer: "model-wall" });
   }
 
-  const { rooms: found, failed, why } = buildRooms([...slabSegs, ...wallSegs, ...seals], anchors);
+  // Openings whose block name has no size are sealed too — on A101 those were
+  // the leak that failed 9 of 20 rooms.
+  const extraSeals = fallbackSeals(ents, wallSegs, ext);
+
+  const { rooms: found, failed, why } = buildRooms(
+    [...slabSegs, ...wallSegs, ...seals, ...extraSeals],
+    anchors,
+  );
 
   // Rooms whose fill produced the same rectangles are one space.
   const byKey = new Map<string, number>();
@@ -944,7 +952,11 @@ for (const level of Object.keys(slabs)) {
   }
 }
 for (const level of Object.keys(decks)) {
-  decks[level] = remeshRects(fillRectHoles(subtractRects(decks[level] ?? [], slabs[level] ?? [])));
+  // NOT hole-filled. A deck legitimately has openings — it wraps around the
+  // building and around stair wells, and those read as enclosed voids. Filling
+  // them puts decking back over the slab, which is both wrong and the coplanar
+  // overlap this subtraction exists to remove.
+  decks[level] = remeshRects(subtractRects(decks[level] ?? [], slabs[level] ?? []));
 }
 {
   const occupied = [...Object.values(slabs).flat(), ...Object.values(decks).flat()];

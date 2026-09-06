@@ -31,6 +31,7 @@ URL for the perf overlay (frame rate, draw calls, triangles).
 | `pnpm lint` | ESLint |
 | `pnpm dxf:convert` | DWG -> DXF (needs `brew install libredwg`) |
 | `pnpm model:build` | Rebuild `house.model.json` from the DXF |
+| `pnpm model:audit` | Measure the model's defects — voids, edge roughness, wall gaps |
 
 ## Privacy
 

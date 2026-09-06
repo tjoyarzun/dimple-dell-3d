@@ -16,7 +16,7 @@
  *
  * All output in FEET.
  */
-import type { DxfEntity, Seg } from "./dxf.ts";
+import type { DxfEntity, Seg, Extent } from "./dxf.ts";
 import { toFeet } from "./dxf.ts";
 
 export interface Placement {
@@ -386,4 +386,75 @@ export function openingSeals(placements: Placement[]): Seg[] {
       layer: "SEAL",
     };
   });
+}
+
+
+/** Layers an opening block can be placed on. */
+const OPENING_LAYERS = new Set(["A-DOOR", "A-DOOR-FRAM", "A-GLAZ"]);
+
+/**
+ * Casework, which Revit also files under A-DOOR.
+ *
+ * A kitchen cabinet has a door, so its family lands on the door layer. Sealing
+ * against those would put boundary in the middle of a room.
+ */
+const CASEWORK =
+  /cabinet|base[_ ]unit|undersink|refrigerator|appliance|shelf|trim|counter|vanity|closet_rod/i;
+
+/**
+ * Seals for openings whose block name carries no size.
+ *
+ * `openingSeals` can only seal what `parseBlockSize` understood. The rest are
+ * families named for what they are rather than how big they are —
+ * `Door_Sliding_Atrium-SafeHarbor_352-XO`, `Dining Window Door`, `Entry Door`,
+ * `Side Door` — and every one of them is a hole in the room-flood boundary. On
+ * A101 they were the leak: the fill escaped the building through them and 9 of
+ * 20 rooms failed to trace. Sealing them takes L1 from 11 filled to 15.
+ *
+ * The width is not known, so a fixed span is laid along the nearest wall. That
+ * sounds arbitrary and is not: sweeping it from 2 ft to 8 ft changes nothing at
+ * all, because the seal only has to bridge the opening's gap in the raster, and
+ * the wall either side already carries boundary. The low end of that plateau is
+ * used, since a longer seal risks dividing an open-plan space that should read
+ * as one region.
+ */
+export function fallbackSeals(
+  entities: DxfEntity[],
+  wallSegs: Seg[],
+  within: Extent | null,
+  halfFt = 3,
+): Seg[] {
+  const out: Seg[] = [];
+  for (const e of entities) {
+    if (e.type !== "INSERT" || !e.name || !e.at) continue;
+    if (!OPENING_LAYERS.has(e.layer)) continue;
+    if (CASEWORK.test(e.name)) continue;
+
+    const at: [number, number] = [toFeet(e.at[0]), toFeet(e.at[1])];
+    if (within && (at[0] < within.x0 || at[0] > within.x1 || at[1] < within.y0 || at[1] > within.y1))
+      continue;
+
+    // The nearest wall gives the direction to seal along; too far from any wall
+    // and this is not an opening in one.
+    let best: { d: number; s: Seg } | null = null;
+    for (const s of wallSegs) {
+      const dx = s.b[0] - s.a[0];
+      const dy = s.b[1] - s.a[1];
+      const l2 = dx * dx + dy * dy;
+      const t = l2 === 0 ? 0 : Math.max(0, Math.min(1, ((at[0] - s.a[0]) * dx + (at[1] - s.a[1]) * dy) / l2));
+      const d = Math.hypot(at[0] - (s.a[0] + t * dx), at[1] - (s.a[1] + t * dy));
+      if (!best || d < best.d) best = { d, s };
+    }
+    if (!best || best.d > 3) continue;
+
+    const len = Math.hypot(best.s.b[0] - best.s.a[0], best.s.b[1] - best.s.a[1]) || 1;
+    const ux = (best.s.b[0] - best.s.a[0]) / len;
+    const uy = (best.s.b[1] - best.s.a[1]) / len;
+    out.push({
+      a: [at[0] - ux * halfFt, at[1] - uy * halfFt],
+      b: [at[0] + ux * halfFt, at[1] + uy * halfFt],
+      layer: "SEAL-FALLBACK",
+    });
+  }
+  return out;
 }
