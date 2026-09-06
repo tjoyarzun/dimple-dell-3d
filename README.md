@@ -120,6 +120,42 @@ and why the schema is the swap point for a future IFC/DWG: see
 Extraction findings — stroke-width filtering, the two-rotated-blocks discovery, scale calibration —
 are in [agent-docs/extraction.md](agent-docs/extraction.md).
 
+## Measuring, materials and furniture
+
+Three tools layered on the model, all sharing one save.
+
+**Measurements** — `Plan L1 / L2`. Two sources, deliberately styled apart:
+
+| | Source | Shown as |
+|---|---|---|
+| **Plan** | The architect's 178 `DIMENSION` entities from A101/A102 | Blue, with extension lines and ticks |
+| **Derived** | Computed from the extracted geometry (room areas) | Grey, prefixed `~` |
+
+Plan dimensions carry the measured value *and* the two points spanned, so they are drawn where the
+sheet draws them. Labels round to **1/8"** because that is what the architect's dimension style
+does — the DXF stores one run as `649.9375"` while the sheet prints `54'-2"`. Derived numbers are
+only as good as the extraction, hence the `~`.
+
+**Finishes** — click a wall in 3D, pick a material. Textures are drawn to a canvas at real-world
+scale rather than bundled as photographs: the question is whether 8" lap siding looks right, which
+is a question about scale, and a photo has its scale baked in. `ExtrudeGeometry` already emits UVs
+in feet, so `repeat = 1/tileFt` lands the pattern at true size. The whole set costs ~13 KB gzipped.
+
+> Which wall gets which material is **not in the drawings**. The elevations name the materials in
+> leader notes but never tag a wall, and the `A-WALL-PATT` hatches carry Revit's generic `FP_1` /
+> `FP_2` ids. That is why this is assigned by hand rather than extracted.
+
+**Furniture** — the plan panel is a split editor: drag in the plan, watch the 3D. Placement happens
+in plan because that is where it is accurate — no foreshortening, and the gap to a wall is a real
+distance. Catalogue sizes are US standards (king 76×80", 84" sofa, 36" fridge) and every dimension
+is editable, because the sofa you own is not a catalogue sofa. Toggle the 3'-0" clearance ring: a
+bed that fits but leaves 14" to the wall does not really fit.
+
+**Saving.** Everything autosaves to `localStorage`, and **Copy link** encodes the whole arrangement
+into the URL — there is no backend, so the link *is* the save file. A shared link wins over local
+state on load, so the recipient sees what the sender saw. Links above ~6 KB are refused rather than
+truncated, since a truncated scheme decodes to a plausible-looking partial layout.
+
 ## Sheet index
 
 The pages of the permit set that matter, by PDF page number:

@@ -6,6 +6,9 @@ import { Scene } from "./scene/Scene";
 import { RoomList } from "./ui/RoomList";
 import { PlanView } from "./plan/PlanView";
 import { FinishPalette } from "./ui/FinishPalette";
+import { FurniturePanel } from "./furniture/FurniturePanel";
+import { FurnitureLayer } from "./furniture/FurnitureLayer";
+import { CATALOGUE_BY_KIND } from "./furniture/catalogue";
 import { loadScheme, saveScheme, shareLink, type Scheme } from "./state/scheme";
 import {
   usePrefersReducedMotion,
@@ -65,6 +68,47 @@ function Viewer({ model }: { model: HouseModel }) {
   const [showFinishes, setShowFinishes] = useState(false);
   const [selectedWall, setSelectedWall] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
+  const [selectedPiece, setSelectedPiece] = useState<string | null>(null);
+  const [showClearance, setShowClearance] = useState(true);
+
+  const addPiece = useCallback(
+    (kind: string) => {
+      const item = CATALOGUE_BY_KIND.get(kind);
+      const level = planLevel ?? model.levels[0]!.id;
+      if (!item) return;
+      // Land it in the middle of this level's floor, where it is certainly
+      // visible and easy to grab, rather than at the plan origin.
+      const rects = model.levels.find((l) => l.id === level)?.slab ?? [];
+      const at: [number, number] = rects.length
+        ? [
+            rects.reduce((s2, r) => s2 + r[0] + r[2] / 2, 0) / rects.length,
+            rects.reduce((s2, r) => s2 + r[1] + r[3] / 2, 0) / rects.length,
+          ]
+        : [0, 0];
+      const id = `${kind}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+      setScheme((s2) => ({
+        ...s2,
+        furniture: [
+          ...s2.furniture,
+          { id, kind, level, at, size: item.size, heightFt: item.heightFt, rotationDeg: 0 },
+        ],
+      }));
+      setSelectedPiece(id);
+    },
+    [model.levels, planLevel],
+  );
+
+  const updatePiece = useCallback((id: string, patch: Partial<(typeof scheme)["furniture"][number]>) => {
+    setScheme((s2) => ({
+      ...s2,
+      furniture: s2.furniture.map((p) => (p.id === id ? { ...p, ...patch } : p)),
+    }));
+  }, []);
+
+  const removePiece = useCallback((id: string) => {
+    setScheme((s2) => ({ ...s2, furniture: s2.furniture.filter((p) => p.id !== id) }));
+    setSelectedPiece((cur) => (cur === id ? null : cur));
+  }, []);
 
   // Autosave on every change: closing the tab should never lose an arrangement.
   useEffect(() => saveScheme(scheme), [scheme]);
@@ -161,6 +205,9 @@ function Viewer({ model }: { model: HouseModel }) {
           showRoof={showRoof}
           finishOf={scheme.finishOf}
           onPickWall={onPickWall}
+          furniture={scheme.furniture}
+          selectedFurniture={selectedPiece}
+          onSelectFurniture={setSelectedPiece}
           walkLevel={walkLevel}
           onExitWalk={onExitWalk}
           onWalkLevelChange={onWalkLevelChange}
@@ -360,7 +407,7 @@ function Viewer({ model }: { model: HouseModel }) {
       )}
 
       {planLevel !== null && (
-        <aside className="absolute inset-y-0 right-0 flex w-full flex-col border-l border-neutral-300 bg-white/95 backdrop-blur sm:w-[min(46rem,60vw)]">
+        <aside className="absolute inset-y-0 right-0 flex w-full flex-col border-l border-neutral-300 bg-white/95 backdrop-blur sm:w-[min(64rem,72vw)]">
           <div className="flex flex-wrap items-center gap-3 border-b border-neutral-200 px-4 py-2 text-sm">
             <span className="font-medium">
               {model.levels.find((l) => l.id === planLevel)?.name} &mdash; measurements
@@ -389,13 +436,45 @@ function Viewer({ model }: { model: HouseModel }) {
               Close
             </button>
           </div>
-          <PlanView
-            model={model}
-            level={planLevel}
-            showPlanDimensions={showPlanDims}
-            showDerived={showDerived}
-            className="min-h-0 flex-1 bg-white p-3"
-          />
+          <div className="flex min-h-0 flex-1">
+            <PlanView
+              model={model}
+              level={planLevel}
+              showPlanDimensions={showPlanDims}
+              showDerived={showDerived}
+              className="min-h-0 flex-1 bg-white p-3"
+            >
+              {(proj) => (
+                <FurnitureLayer
+                  pieces={scheme.furniture.filter((p) => p.level === planLevel)}
+                  proj={proj}
+                  selectedId={selectedPiece}
+                  showClearance={showClearance}
+                  onSelect={setSelectedPiece}
+                  onMove={(id, at) => updatePiece(id, { at })}
+                />
+              )}
+            </PlanView>
+            <div className="w-64 shrink-0 overflow-hidden border-l border-neutral-200">
+              <FurniturePanel
+                level={planLevel}
+                levelName={model.levels.find((l) => l.id === planLevel)?.name ?? planLevel}
+                pieces={scheme.furniture}
+                selectedId={selectedPiece}
+                showClearance={showClearance}
+                onToggleClearance={setShowClearance}
+                onAdd={addPiece}
+                onUpdate={updatePiece}
+                onRemove={removePiece}
+                onClearLevel={() =>
+                  setScheme((s2) => ({
+                    ...s2,
+                    furniture: s2.furniture.filter((p) => p.level !== planLevel),
+                  }))
+                }
+              />
+            </div>
+          </div>
           <p className="border-t border-neutral-200 px-4 py-2 text-xs leading-relaxed text-neutral-500">
             <span className="font-medium text-sky-900">Blue</span> is the architect&rsquo;s own
             dimension &mdash; exact, and rounded to 1/8&quot; the way the sheet does.{" "}

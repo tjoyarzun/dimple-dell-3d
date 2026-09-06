@@ -20,7 +20,7 @@
 import { useMemo } from "react";
 import type { HouseModel, Point } from "../model/schema";
 import { frameToPage } from "../geometry/coords";
-import { planProjection } from "./projection";
+import { planProjection, type PlanProjection } from "./projection";
 import { formatFeetInches } from "../model/format";
 
 export interface PlanViewProps {
@@ -32,7 +32,13 @@ export interface PlanViewProps {
   /** Hide plan dimensions shorter than this; the short ones crowd the drawing. */
   minDimensionFt?: number;
   className?: string;
-  children?: React.ReactNode;
+  /**
+   * Overlay content, given the projection so it lands in the same coordinate
+   * space as the walls and dimensions. A render prop rather than plain children
+   * because the furniture layer has to convert pointer positions to plan feet
+   * with exactly this projection — sharing it any other way invites drift.
+   */
+  children?: (proj: PlanProjection) => React.ReactNode;
 }
 
 /** Sum of a region's rectangles, square feet. */
@@ -171,7 +177,7 @@ export function PlanView({
 
       {/* Anything the caller overlays — furniture, selection — sits above the
           shell but below the annotation, so labels stay readable. */}
-      {children}
+      {children?.(proj)}
 
       {dims.map((d) => (
         <g key={d.key} className="stroke-sky-800 text-sky-900">

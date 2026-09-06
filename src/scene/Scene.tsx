@@ -9,6 +9,8 @@ import { Lighting } from "./Lighting";
 import { materials } from "./Materials";
 import { presetById, presetPosition } from "./cameraPresets";
 import { WalkMode } from "../modes/WalkMode";
+import { Furniture3D } from "../furniture/Furniture3D";
+import type { FurniturePiece } from "../state/scheme";
 
 export interface SceneProps {
   model: HouseModel;
@@ -30,6 +32,9 @@ export interface SceneProps {
   finishOf?: Readonly<Record<string, string>>;
   /** Clicking a wall in the 3D view reports it here, for the finish palette. */
   onPickWall?: (wallId: string | null) => void;
+  furniture?: FurniturePiece[];
+  selectedFurniture?: string | null;
+  onSelectFurniture?: (id: string) => void;
 }
 
 /**
@@ -94,6 +99,9 @@ export function Scene({
   onStats,
   finishOf,
   onPickWall,
+  furniture = [],
+  selectedFurniture = null,
+  onSelectFurniture,
 }: SceneProps) {
   const extent = useMemo(() => {
     const { width, depth } = planExtent(model);
@@ -124,6 +132,14 @@ export function Scene({
         onStats={onStats}
         finishOf={finishOf}
         onPickWall={onPickWall}
+      />
+
+      <Furniture3D
+        model={model}
+        pieces={furniture}
+        visibleLevels={visibleLevels}
+        selectedId={selectedFurniture}
+        onSelect={onSelectFurniture}
       />
 
       {/* A simple pad, not terrain. The site sits on a slope; modelling it is
