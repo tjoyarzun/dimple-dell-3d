@@ -174,6 +174,26 @@ export function PlanView({
         />
       ))}
 
+      {/* Driveway, on the level it meets. Polygons for the same reason the slab
+          is: the projection rotates, so a plan-aligned rect is a diamond here. */}
+      {model.driveway.level === level &&
+        model.driveway.rects.map(([x, y, w, h], i) => (
+          <polygon
+            key={`d${i}`}
+            points={(
+              [
+                [x, y],
+                [x + w, y],
+                [x + w, y + h],
+                [x, y + h],
+              ] as [number, number][]
+            )
+              .map((c) => proj.toSvg(c).join(","))
+              .join(" ")}
+            className="fill-neutral-300/80"
+          />
+        ))}
+
       {walls.map((w) => (
         <line
           key={w.id}

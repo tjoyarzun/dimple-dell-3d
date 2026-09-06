@@ -65,6 +65,11 @@ export interface BuiltFeatures {
   railings: Record<string, THREE.BufferGeometry>;
   stairs: Record<string, THREE.BufferGeometry>;
   roof: THREE.BufferGeometry | null;
+  /** Driveway paving, and the graded fill holding it up. */
+  driveway: THREE.BufferGeometry | null;
+  grade: THREE.BufferGeometry | null;
+  /** Level the driveway sits on, for the visibility toggles. */
+  drivewayLevel: string;
 }
 
 export function buildFeatures(model: HouseModel): BuiltFeatures {
@@ -124,5 +129,38 @@ export function buildFeatures(model: HouseModel): BuiltFeatures {
   }
   roof = merge(roofParts);
 
-  return { decks, railings, stairs, roof };
+  /*
+   * The driveway, and the ground it stands on.
+   *
+   * It is placed at the garage floor because that is the only elevation the
+   * drawings fix — A002 defers grading to civil and carries no spot elevations.
+   * The site drops about 11 ft from there to the walk-out side, where the flat
+   * ground pad sits, so paving alone would hang in the air. The second mesh is
+   * the embankment between the two, which is really there: it is why A002 calls
+   * for 36-42" retaining walls around the garage.
+   */
+  const dLevel = model.levels.find((l) => l.id === model.driveway.level);
+  let driveway: THREE.BufferGeometry | null = null;
+  let grade: THREE.BufferGeometry | null = null;
+  if (dLevel && model.driveway.rects.length > 0) {
+    const topY = dLevel.elevation + off.y;
+    driveway = rectsGeometry(model.driveway.rects, topY, DECK_THICKNESS_FT, off);
+
+    // Ground level is the lowest floor, which planOffset puts at y = 0.
+    const groundY = 0;
+    const fill = topY - DECK_THICKNESS_FT - groundY;
+    if (fill > 0.1) {
+      grade = rectsGeometry(model.driveway.rects, topY - DECK_THICKNESS_FT, fill, off);
+    }
+  }
+
+  return {
+    decks,
+    railings,
+    stairs,
+    roof,
+    driveway,
+    grade,
+    drivewayLevel: model.driveway.level,
+  };
 }

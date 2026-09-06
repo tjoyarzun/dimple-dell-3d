@@ -246,6 +246,12 @@ export function buildRooms(
   segs: Seg[],
   anchors: { id: string; at: [number, number] }[],
   closeFt = 0.75,
+  /**
+   * Largest a filled region may be before it is treated as a leak. 900 SF suits
+   * rooms; exterior areas like a driveway are legitimately far larger, so they
+   * pass their own cap.
+   */
+  maxAreaSF = 900,
 ): { rooms: Record<string, SlabRect[]>; failed: string[] } {
   const grid = rasterise(segs, closeFt);
   const rooms: Record<string, SlabRect[]> = {};
@@ -256,8 +262,8 @@ export function buildRooms(
   const walls = morph(morph(grid.cells, grid.w, grid.h, r, true), grid.w, grid.h, r, false);
   const { w, h, minX, minY } = grid;
 
-  // Cap a room's size: anything larger has leaked through a gap in the walls.
-  const MAX_ROOM_CELLS = Math.round(900 / (CELL_FT * CELL_FT));
+  // Cap the size: anything larger has leaked through a gap in the boundary.
+  const MAX_ROOM_CELLS = Math.round(maxAreaSF / (CELL_FT * CELL_FT));
 
   for (const a of anchors) {
     const sx = Math.round((a.at[0] - minX) / CELL_FT);

@@ -148,6 +148,8 @@ export function House({
         featureMeshes.length +
         glazingMeshes.length +
         paintedMeshes.length +
+        (features.driveway ? 1 : 0) +
+        (features.grade ? 1 : 0) +
         (showRoof && features.roof ? 1 : 0),
     });
   }, [
@@ -159,6 +161,8 @@ export function House({
     glazingMeshes.length,
     showRoof,
     features.roof,
+    features.driveway,
+    features.grade,
     onStats,
   ]);
 
@@ -168,6 +172,8 @@ export function House({
         for (const g of Object.values(group)) g.dispose();
       }
       features.roof?.dispose();
+      features.driveway?.dispose();
+      features.grade?.dispose();
     };
   }, [features]);
 
@@ -219,6 +225,13 @@ export function House({
       )}
       {showRoof && features.roof && (
         <mesh geometry={features.roof} material={materials.roof} castShadow receiveShadow />
+      )}
+      {/* Site paving and the fill beneath it, shown with the level it meets. */}
+      {visible.includes(features.drivewayLevel) && features.grade && (
+        <mesh geometry={features.grade} material={materials.grade} receiveShadow />
+      )}
+      {visible.includes(features.drivewayLevel) && features.driveway && (
+        <mesh geometry={features.driveway} material={materials.paving} receiveShadow />
       )}
       {glazingMeshes.map(({ key, geometry, mat }) => (
         <mesh

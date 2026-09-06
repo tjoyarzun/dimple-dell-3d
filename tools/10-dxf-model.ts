@@ -40,6 +40,7 @@ import {
 import { DOORS, WINDOWS, ROOMS, parseFeetInches } from "./data/a501-schedules.ts";
 import { registerRcp, ceilingCallouts, assignCeilings } from "./lib/rcp.ts";
 import { readDimensions, type PlanDimension } from "./lib/dimensions.ts";
+import { buildDriveway } from "./lib/site.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, "out");
@@ -507,6 +508,68 @@ const walls = loaded.flatMap(({ segs, level, ents }) => {
     });
 });
 
+/**
+ * The driveway.
+ *
+ * Anchored on the garage door because that is the one place its position is
+ * certain: whatever the paving does elsewhere, it meets the overhead door.
+ * The door is found by size — it is the only opening over 10 ft wide — and the
+ * approach point is stepped off the wall on whichever side is NOT inside the
+ * building.
+ */
+const garageApproach: [number, number] | null = (() => {
+  for (const w of walls) {
+    for (const o of w.openings) {
+      const spec = openings[o.ref];
+      if (!spec || spec.kind !== "door" || spec.width < 10) continue;
+      const f = frames.find((x) => x.id === w.frame);
+      if (!f) continue;
+      const rad = (f.rotationDeg * Math.PI) / 180;
+      const toPlan = (p: readonly [number, number]): [number, number] => [
+        p[0] * Math.cos(rad) - p[1] * Math.sin(rad),
+        p[0] * Math.sin(rad) + p[1] * Math.cos(rad),
+      ];
+      const a = toPlan(w.start);
+      const b = toPlan(w.end);
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (len < 1e-6) continue;
+      const t = (o.offset + spec.width / 2) / len;
+      const c: [number, number] = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+      // Step 6 ft off the wall, on the side that is not floor.
+      const nx = -(b[1] - a[1]) / len;
+      const ny = (b[0] - a[0]) / len;
+      const slab = slabs[w.level] ?? [];
+      const inside = (p: [number, number]): boolean =>
+        slab.some((r) => p[0] >= r[0] && p[0] <= r[0] + r[2] && p[1] >= r[1] && p[1] <= r[1] + r[3]);
+      const plus: [number, number] = [c[0] + nx * 6, c[1] + ny * 6];
+      const minus: [number, number] = [c[0] - nx * 6, c[1] - ny * 6];
+      return inside(plus) ? minus : plus;
+    }
+  }
+  return null;
+})();
+
+/**
+ * The driveway meets the garage floor, so it is placed at THAT level — the one
+ * elevation the drawings fix. Everything else about its height is deferred to
+ * civil: A002 says "RETAINING WALLS PER CIVIL PLANS" and "FINAL SITE GRADING -
+ * SEE ELEVATIONS", and the set carries no spot elevations at all. So it is
+ * flat, which is right at the door and increasingly approximate away from it.
+ */
+const drivewayLevel = "L2";
+const driveway = existsSync(sitePath)
+  ? buildDriveway(sitePath, garageApproach)
+  : { rects: [], areaSF: 0, found: 0, anchors: 0 };
+console.log(
+  `   driveway: ${driveway.areaSF.toFixed(0)} SF in ${driveway.rects.length} rects ` +
+    `(${driveway.found}/${driveway.anchors} anchors filled` +
+    (garageApproach ? `, garage door at ${garageApproach.map((v) => v.toFixed(0)).join(",")}` : ", no garage door found") +
+    ")",
+);
+if (driveway.rects.length === 0) {
+  console.log("   ! driveway is empty — the flood found nothing or a002 is missing");
+}
+
 console.log(
   `   retaining walls set to ${RETAINING_WALL_FT} ft (A002: 36" min): ${retainingCount}`,
 );
@@ -788,6 +851,7 @@ const model = {
     name: "Dimple Dell Residence",
   },
   dimensions,
+  driveway: { level: drivewayLevel, rects: driveway.rects },
   levels: [
     ...LEVELS.map((l) => ({
       ...l,

@@ -90,6 +90,26 @@ export const materials = {
     roughness: 0.55,
     metalness: 0.2,
   }),
+  /** Broom-finished concrete driveway. */
+  paving: new THREE.MeshStandardMaterial({
+    color: "#a8a49d",
+    roughness: 0.95,
+    metalness: 0,
+  }),
+  /**
+   * The graded fill under the driveway.
+   *
+   * The site drops about 11 ft from the garage side to the walk-out side, and
+   * the model has a flat ground pad at the LOWER level. So paving placed at the
+   * garage floor would hang in the air. This is the embankment holding it up —
+   * which is really there: it is why A002 calls for 36-42" retaining walls
+   * around the garage.
+   */
+  grade: new THREE.MeshStandardMaterial({
+    color: "#7d7669",
+    roughness: 1,
+    metalness: 0,
+  }),
   ground: new THREE.MeshStandardMaterial({
     color: "#8c9184",
     roughness: 1,

@@ -41,6 +41,9 @@ function planPoints(model: HouseModel): Point[] {
       pts.push([x, y], [x + w, y], [x + w, y + h], [x, y + h]);
     }
   }
+  for (const [x, y, w, h] of model.driveway.rects) {
+    pts.push([x, y], [x + w, y], [x + w, y + h], [x, y + h]);
+  }
   for (const d of model.dimensions) pts.push(d.a, d.b);
   for (const wall of model.walls) {
     const frame = model.frames.find((f) => f.id === wall.frame);

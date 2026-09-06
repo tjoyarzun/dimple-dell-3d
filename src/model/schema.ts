@@ -288,6 +288,19 @@ export const HouseModel = z
     levels: z.array(Level).min(1),
     /** The architect's dimensions, from A101/A102. Empty until re-extracted. */
     dimensions: z.array(Dimension).default([]),
+    /**
+     * Site paving from A002, as rectangles in PLAN coordinates.
+     *
+     * Placed at `level`'s floor because that is where it meets the garage, the
+     * only elevation the set fixes — A002 defers grading to civil and carries
+     * no spot elevations, so the driveway is flat rather than sloped.
+     */
+    driveway: z
+      .object({
+        level: z.string(),
+        rects: z.array(z.tuple([z.number(), z.number(), z.number(), z.number()])).default([]),
+      })
+      .default({ level: "L2", rects: [] }),
     frames: z.array(Frame).min(1),
     openings: z.record(z.string(), Opening),
     walls: z.array(Wall),

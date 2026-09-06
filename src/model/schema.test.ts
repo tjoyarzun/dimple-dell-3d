@@ -288,3 +288,58 @@ describe("wall joints and site walls", () => {
     expect(Math.max(...tops)).toBeLessThan(16);
   });
 });
+
+describe("driveway", () => {
+  it("reaches the garage door", () => {
+    // The only elevation and position the drawings actually fix: whatever the
+    // paving does elsewhere, it meets the overhead door. A002 has no spot
+    // elevations at all, so this is the anchor the whole thing hangs on.
+    const model = loadModel();
+    expect(model.driveway.rects.length).toBeGreaterThan(0);
+
+    const door = model.walls
+      .flatMap((w) =>
+        w.openings.map((o) => ({ w, o, spec: model.openings[o.ref] })),
+      )
+      .find((x) => x.spec && x.spec.kind === "door" && x.spec.width >= 10);
+    expect(door, "expected an overhead garage door").toBeTruthy();
+
+    const f = model.frames.find((x) => x.id === door!.w.frame)!;
+    const t = (f.rotationDeg * Math.PI) / 180;
+    const toPlan = (p: readonly [number, number]): [number, number] => [
+      p[0] * Math.cos(t) - p[1] * Math.sin(t) + f.origin[0],
+      p[0] * Math.sin(t) + p[1] * Math.cos(t) + f.origin[1],
+    ];
+    const a = toPlan(door!.w.start);
+    const b = toPlan(door!.w.end);
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const frac = (door!.o.offset + door!.spec!.width / 2) / len;
+    const centre: [number, number] = [
+      a[0] + (b[0] - a[0]) * frac,
+      a[1] + (b[1] - a[1]) * frac,
+    ];
+
+    let nearest = Infinity;
+    for (const [x, y, w, h] of model.driveway.rects) {
+      const dx = Math.max(x - centre[0], 0, centre[0] - (x + w));
+      const dy = Math.max(y - centre[1], 0, centre[1] - (y + h));
+      nearest = Math.min(nearest, Math.hypot(dx, dy));
+    }
+    expect(nearest, "paving does not reach the garage door").toBeLessThan(2);
+  });
+
+  it("sits on the level the garage is on", () => {
+    const model = loadModel();
+    const garage = model.rooms.find((r) => /GARAGE/i.test(r.name));
+    expect(garage).toBeTruthy();
+    expect(model.driveway.level).toBe(garage!.level);
+  });
+
+  it("is a plausible size for a driveway, not a leaked flood", () => {
+    // The flood escaping its boundary would swallow the whole front yard.
+    const model = loadModel();
+    const area = model.driveway.rects.reduce((s, r) => s + r[2] * r[3], 0);
+    expect(area).toBeGreaterThan(300);
+    expect(area).toBeLessThan(2500);
+  });
+});
