@@ -196,9 +196,12 @@ describe("makeBackdrop", () => {
       const { makeBackdrop } = await import("./backdrop");
       const tex = makeBackdrop();
       expect(tex, "no texture came back").not.toBeNull();
-      // Equirectangular is what puts the mountains east and keeps them there.
-      expect(tex!.mapping).toBe(THREE.EquirectangularReflectionMapping);
+      // Used as a plain `map` on the sky dome, so the default UV mapping is
+      // right; `mapping` is only read for environment maps.
+      expect(tex!.mapping).toBe(THREE.UVMapping);
       expect(tex!.colorSpace).toBe(THREE.SRGBColorSpace);
+      // Wrapped in u, because the seam due west is where u passes 1 back to 0.
+      expect(tex!.wrapS).toBe(THREE.RepeatWrapping);
     } finally {
       restore();
     }
@@ -214,5 +217,64 @@ describe("makeBackdrop", () => {
   it("returns null rather than throwing where there is no canvas", async () => {
     const { makeBackdrop } = await import("./backdrop");
     expect(makeBackdrop()).toBeNull();
+  });
+});
+
+/**
+ * That the panorama lands on the dome facing the right way.
+ *
+ * This is the test the two `scene.background` attempts could not have: a render
+ * target's correctness lives in the GPU, but a sphere's UVs are just numbers.
+ * "Are the mountains east?" is now answerable here rather than only on screen.
+ */
+describe("the sky dome's UVs match the panorama's convention", () => {
+  const sphere = new THREE.SphereGeometry(1, 64, 32);
+  const pos = sphere.attributes.position!;
+  const uv = sphere.attributes.uv!;
+
+  /** u at the equator vertex pointing most nearly along `dir`. */
+  const uToward = (dir: [number, number, number]): number => {
+    let best = -1;
+    let bestDot = -Infinity;
+    for (let i = 0; i < pos.count; i++) {
+      if (Math.abs(pos.getY(i)) > 0.02) continue; // equator only
+      const dot = pos.getX(i) * dir[0] + pos.getZ(i) * dir[2];
+      if (dot > bestDot) {
+        bestDot = dot;
+        best = i;
+      }
+    }
+    return uv.getX(best);
+  };
+
+  it("puts u = 0.5 due east, where the massif is painted", () => {
+    /*
+     * East is +X in this model's world space, because planToWorldXZ maps plan
+     * north to -Z. `massifEnvelope` peaks at u = 0.5. If these two conventions
+     * ever disagree the Wasatch quietly moves to another compass point, which
+     * is not the sort of thing anyone notices from a render.
+     */
+    expect(uToward([1, 0, 0])).toBeCloseTo(0.5, 3);
+    expect(massifEnvelope(uToward([1, 0, 0]))).toBeCloseTo(1, 6);
+  });
+
+  it("puts north at u = 0.75 and the seam due west", () => {
+    expect(uToward([0, 0, -1])).toBeCloseTo(0.75, 3);
+    expect(uToward([0, 0, 1])).toBeCloseTo(0.25, 3);
+    // West is where the wash's warm glow is painted, at both edges of the image.
+    expect(uToward([-1, 0, 0])).toBeCloseTo(0, 3);
+  });
+
+  it("puts v = 1 at the top, where the sky is drawn", () => {
+    let top = -1;
+    let highest = -Infinity;
+    for (let i = 0; i < pos.count; i++) {
+      if (pos.getY(i) > highest) {
+        highest = pos.getY(i);
+        top = i;
+      }
+    }
+    // With the default flipY, image row 0 — the sky — uploads to v = 1.
+    expect(uv.getY(top)).toBeCloseTo(1, 3);
   });
 });

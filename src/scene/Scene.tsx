@@ -103,54 +103,50 @@ function CameraRig({
   return null;
 }
 
-/** Cube face size for the backdrop. The panorama is 2048 wide, so 1024 holds it. */
-const BACKDROP_CUBE_PX = 1024;
+/**
+ * How far out the sky dome sits, as a multiple of the plan's extent.
+ *
+ * Comfortably inside the camera's far plane, which is `extent * 12`.
+ */
+const BACKDROP_RADIUS = 8;
 
 /**
- * The lot's own horizon, behind everything.
+ * The lot's own horizon, as a sky DOME.
  *
- * Set as `scene.background` rather than as a mesh, so it is infinitely far
- * away, needs no geometry, and cannot be walked into.
+ * A mesh, after two failed attempts at using `scene.background`:
  *
- * ## The panorama has to become a CUBE first
+ * 1. An equirectangular texture set as the background is not skyboxed at all.
+ *    three only does that for a cube texture; everything else falls through to
+ *    a flat screen-space quad with the whole 360° squashed across the viewport,
+ *    and it fails silently — a stretched picture, no error.
+ * 2. Rendering the panorama into a `WebGLCubeRenderTarget` first IS the
+ *    supported path, and it still did not appear. Whatever the reason, none of
+ *    that machinery — a render target, six face renders, mipmap completeness,
+ *    colour-space copying — can be verified anywhere but a live browser, which
+ *    is a bad property for something that keeps not working.
  *
- * three's background only skyboxes a cube texture — `isCubeTexture` or
- * `CubeUVReflectionMapping`. Anything else, equirectangular included, falls
- * through to `background.isTexture` and is drawn as a flat screen-space quad
- * with the whole 360° squashed across the viewport. It does not sample by
- * direction, so it does not stay put as the camera orbits. Setting
- * `mapping = EquirectangularReflectionMapping` and expecting a skybox is simply
- * wrong, and it fails QUIETLY: you get a stretched image rather than an error.
+ * A dome has none of it. `SphereGeometry`'s UVs ARE equirectangular, and the
+ * conventions already agree: u = 0.5 is +X, which is east here, and u = 0.75 is
+ * north. That is asserted in backdrop.test.ts, in node, without a renderer —
+ * so "are the mountains in the right direction" is now a question with a
+ * checkable answer rather than one only Tommy's screen can settle.
  *
- * So the panorama is rendered into a cube once, at mount. That is what makes
- * the Wasatch sit east of the house and stay there — see backdrop.ts for why
- * east is the middle of the source image.
- *
- * NOT set as `scene.environment`: that would light the model from the painting,
- * and the lighting here is a controllable sun the viewer drives with a slider.
+ * `BackSide` to see it from within, `depthWrite: false` and `renderOrder: -1`
+ * so it never occludes anything, and `raycast` disabled so it cannot swallow
+ * the clicks that paint walls. Unlit on purpose — `MeshBasicMaterial` takes no
+ * light, because the sun belongs to the building, not to the painting.
  */
-function Backdrop() {
-  const scene = useThree((s) => s.scene);
-  const gl = useThree((s) => s.gl);
+function Backdrop({ extent }: { extent: number }) {
+  const texture = useMemo(() => makeBackdrop(), []);
+  useEffect(() => () => texture?.dispose(), [texture]);
+  if (!texture) return null;
 
-  useEffect(() => {
-    const panorama = makeBackdrop();
-    if (!panorama) return;
-
-    const cube = new THREE.WebGLCubeRenderTarget(BACKDROP_CUBE_PX);
-    cube.fromEquirectangularTexture(gl, panorama);
-    // The source is needed only for that one render.
-    panorama.dispose();
-
-    const previous = scene.background;
-    scene.background = cube.texture;
-    return () => {
-      scene.background = previous;
-      cube.dispose();
-    };
-  }, [scene, gl]);
-
-  return null;
+  return (
+    <mesh renderOrder={-1} raycast={() => null}>
+      <sphereGeometry args={[extent * BACKDROP_RADIUS, 64, 32]} />
+      <meshBasicMaterial map={texture} side={THREE.BackSide} depthWrite={false} />
+    </mesh>
+  );
 }
 
 export function Scene({
@@ -211,8 +207,10 @@ export function Scene({
         gl.toneMappingExposure = 1.15;
       }}
     >
-      <Backdrop />
-      {walkLevel === null && <CameraRig view={view} extent={extent} recentreNonce={recentreNonce} />}
+      <Backdrop extent={extent} />
+      {walkLevel === null && (
+        <CameraRig view={view} extent={extent} recentreNonce={recentreNonce} />
+      )}
       <Lighting azimuth={sunAzimuth} elevation={sunElevation} extent={extent} />
 
       <House
@@ -250,16 +248,16 @@ export function Scene({
       )}
 
       {walkLevel === null && (
-      <OrbitControls
-        makeDefault
-        enableDamping={!reducedMotion}
-        dampingFactor={0.08}
-        // Don't let the camera go under the ground plane.
-        maxPolarAngle={Math.PI / 2 - 0.02}
-        minDistance={8}
-        maxDistance={extent * 5}
-        target={[0, 8, 0]}
-      />
+        <OrbitControls
+          makeDefault
+          enableDamping={!reducedMotion}
+          dampingFactor={0.08}
+          // Don't let the camera go under the ground plane.
+          maxPolarAngle={Math.PI / 2 - 0.02}
+          minDistance={8}
+          maxDistance={extent * 5}
+          target={[0, 8, 0]}
+        />
       )}
 
       {debug && <Stats />}

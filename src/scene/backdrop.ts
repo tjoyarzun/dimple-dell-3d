@@ -505,7 +505,14 @@ export function makeBackdrop(): THREE.Texture | null {
   paint(ctx);
 
   const tex = new THREE.CanvasTexture(canvas);
-  tex.mapping = THREE.EquirectangularReflectionMapping;
+  /*
+   * Left on the default UVMapping, and wrapped in u.
+   *
+   * `mapping` is only consulted for environment maps; this is used as a plain
+   * `map` on a sky dome, whose own UVs are equirectangular. Wrapping in u
+   * matters at the seam due west, where u passes 1 back to 0.
+   */
+  tex.wrapS = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
