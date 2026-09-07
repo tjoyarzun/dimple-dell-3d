@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { loadModel, parseModel, ModelError } from "./loadModel";
 import { DOORS, WINDOWS, ROOMS, parseFeetInches } from "../../tools/data/a501-schedules";
+import { roofUndersideAt } from "../geometry/roofHeight";
 
 describe("house.model.json", () => {
   it("parses against the schema", () => {
@@ -176,7 +177,32 @@ describe("ceiling and wall heights", () => {
     const offenders: string[] = [];
     for (const wall of model.walls) {
       const level = model.levels.find((l) => l.id === wall.level);
-      const height = wall.height ?? level?.defaultCeilingHeight;
+      let height = wall.height ?? level?.defaultCeilingHeight;
+      /*
+       * A raked wall reaches the roof soffit, not the ceiling. The tower's vent
+       * (mark ZA, sill 18'-9") sits 8 ft above the 11 ft ceiling and is only
+       * contained because its wall runs up to a 22.2 ft soffit.
+       */
+      if (height != null && wall.risesToRoof) {
+        const frame = model.frames.find((f) => f.id === wall.frame);
+        if (frame) {
+          const t = (frame.rotationDeg * Math.PI) / 180;
+          const toPage = (q: readonly [number, number]): [number, number] => [
+            q[0] * Math.cos(t) - q[1] * Math.sin(t) + frame.origin[0],
+            q[0] * Math.sin(t) + q[1] * Math.cos(t) + frame.origin[1],
+          ];
+          const a = toPage(wall.start);
+          const b = toPage(wall.end);
+          for (let i = 0; i <= 24; i++) {
+            const f = i / 24;
+            const soffit = roofUndersideAt(model, wall.level, [
+              a[0] + (b[0] - a[0]) * f,
+              a[1] + (b[1] - a[1]) * f,
+            ]);
+            if (soffit !== null) height = Math.max(height, soffit);
+          }
+        }
+      }
       if (height == null) continue;
       for (const o of wall.openings) {
         const spec = model.openings[o.ref];
@@ -595,5 +621,70 @@ describe("roof planes", () => {
       ),
     );
     expect(covered, "no STAIR label lies under the tower").toBe(true);
+  });
+});
+
+describe("the tower's clerestory", () => {
+  const model = loadModel();
+
+  it("carries A501 mark ZA, which the floor plans never draw", () => {
+    /*
+     * A101/A102 cut at about 4 ft, so a window with an 18'-9" sill has no block
+     * on either sheet — the plan's whole window vocabulary is 21 families and
+     * none is this size. It is placed by hand from the schedule and A201.
+     */
+    const za = Object.entries(model.openings).find(([, o]) => o.a501Mark === "ZA");
+    expect(za, "mark ZA missing from the model").toBeTruthy();
+    const [ref, spec] = za!;
+    expect(spec.width).toBeCloseTo(7, 3);
+    expect(spec.height).toBeCloseTo(2, 3);
+    // The sill is the sheet's, inherited through the size lookup, not retyped.
+    expect(spec.sill).toBeCloseTo(18.75, 3);
+
+    const host = model.walls.find((w) => w.openings.some((o) => o.ref === ref));
+    expect(host, "ZA is not cut into any wall").toBeTruthy();
+    expect(host!.risesToRoof, "ZA's wall must reach the roof").toBe(true);
+  });
+
+  it("puts it under the tower with the head clear of the soffit", () => {
+    const tower = model.roof.find((r) => r.tower)!;
+    const za = Object.entries(model.openings).find(([, o]) => o.a501Mark === "ZA")!;
+    const host = model.walls.find((w) => w.openings.some((o) => o.ref === za[0]))!;
+
+    const frame = model.frames.find((f) => f.id === host.frame)!;
+    const t = (frame.rotationDeg * Math.PI) / 180;
+    const toPage = (q: readonly [number, number]): [number, number] => [
+      q[0] * Math.cos(t) - q[1] * Math.sin(t) + frame.origin[0],
+      q[0] * Math.sin(t) + q[1] * Math.cos(t) + frame.origin[1],
+    ];
+    const a = toPage(host.start);
+    const b = toPage(host.end);
+    const mid: [number, number] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+
+    // Its wall is under the tower.
+    const underTower = tower.rects.some(
+      (r) =>
+        mid[0] >= r[0] - 1 &&
+        mid[0] <= r[0] + r[2] + 1 &&
+        mid[1] >= r[1] - 1 &&
+        mid[1] <= r[1] + r[3] + 1,
+    );
+    expect(underTower, "ZA's wall is not under the tower").toBe(true);
+
+    // And the head clears the soffit above it.
+    const soffit = roofUndersideAt(model, host.level, mid)!;
+    const head = za[1].sill! + za[1].height;
+    expect(head).toBeLessThan(soffit);
+  });
+
+  it("still has mark B unplaced, and says so", () => {
+    /*
+     * The other high window: 10'-9" x 5'-0" at a 15'-10 3/4" sill, tagged in a
+     * DIFFERENT elevation view whose registration is not solved. Asserted as
+     * absent on purpose — if it ever gets placed this test should be the thing
+     * that makes someone justify where.
+     */
+    const b = Object.values(model.openings).find((o) => o.a501Mark === "B");
+    expect(b, "mark B was placed — update this test with the evidence").toBeUndefined();
   });
 });

@@ -49,6 +49,7 @@ import {
   type StairRun,
 } from "./lib/features.ts";
 import { DOORS, WINDOWS, ROOMS, parseFeetInches } from "./data/a501-schedules.ts";
+import { CLERESTORY } from "./data/clerestory.ts";
 import { registerRcp, ceilingCallouts, assignCeilings } from "./lib/rcp.ts";
 import { readDimensions, type PlanDimension } from "./lib/dimensions.ts";
 import { buildDriveway } from "./lib/site.ts";
@@ -834,6 +835,69 @@ for (const { level, ents, slabSegs, ext } of loaded) {
     `   ${level} rooms: ${Object.keys(found).length} of ${anchors.length} filled ` +
       `into ${shared} distinct regions` +
       (failed.length ? `; failed: ${failed.map((f) => `${f} (${why[f]})`).join(", ")}` : ""),
+  );
+}
+
+/*
+ * Cut in the openings the floor plans do not draw.
+ *
+ * A101/A102 cut at about 4 ft, so the two windows A501 lists with sills above
+ * the ceiling — mark B at 15'-10 3/4" and mark ZA at 18'-9" — have no block on
+ * either sheet to find. The tower's own vent is one of them, and without it the
+ * shaft is a blank box.
+ *
+ * Placed AFTER the walls exist, so the offset can be centred on the real wall
+ * length, and after `openings` is populated so the size resolves to its A501
+ * mark and inherits the sheet's sill.
+ */
+for (const c of CLERESTORY) {
+  const wall = walls.find((w) => w.id === c.wallId);
+  if (!wall) {
+    console.log(`   ! clerestory ${c.mark}: wall ${c.wallId} not found — skipped`);
+    continue;
+  }
+  const lengthFt = Math.hypot(wall.end[0] - wall.start[0], wall.end[1] - wall.start[1]);
+  if (lengthFt < c.widthFt) {
+    console.log(
+      `   ! clerestory ${c.mark}: ${c.wallId} is ${lengthFt.toFixed(2)} ft, too short for ${c.widthFt} ft`,
+    );
+    continue;
+  }
+
+  const id = typeId({
+    kind: "window",
+    widthFt: c.widthFt,
+    heightFt: c.heightFt,
+    type: c.type,
+  } as Placement);
+  const { sill, mark } = sillFor({
+    kind: "window",
+    widthFt: c.widthFt,
+    heightFt: c.heightFt,
+  } as Placement);
+
+  if (sill === null) {
+    console.log(`   ! clerestory ${c.mark}: no sill in the A501 schedule for ${id} — skipped`);
+    continue;
+  }
+
+  openings[id] ??= {
+    kind: "window",
+    width: Number(c.widthFt.toFixed(4)),
+    height: Number(c.heightFt.toFixed(4)),
+    sill: Number(sill.toFixed(4)),
+    type: c.type,
+    exterior: true,
+    a501Mark: mark,
+  };
+
+  // Centred, which for a 7 ft window in a 7.2 ft wall is nearly the full width
+  // — appropriate for what the schedule calls a louvered VENT system.
+  const offset = Number(Math.max(0, (lengthFt - c.widthFt) / 2).toFixed(4));
+  wall.openings.push({ ref: id, offset });
+  console.log(
+    `   clerestory ${c.mark} (${id}) cut into ${c.wallId}: sill ${sill.toFixed(2)} ft, ` +
+      `head ${(sill + c.heightFt).toFixed(2)} ft, offset ${offset.toFixed(2)} of ${lengthFt.toFixed(2)} ft`,
   );
 }
 

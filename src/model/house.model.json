@@ -7302,6 +7302,15 @@
       "type": "Door-Exterior-Single-Entry-Half Flat Adjustable Glass-Wood_Clad - 42_ x 96_",
       "exterior": false,
       "a501Mark": "D201"
+    },
+    "W-84x24": {
+      "kind": "window",
+      "width": 7,
+      "height": 2,
+      "sill": 18.75,
+      "type": "Metal Louvered Window System - 84_ x 24_",
+      "exterior": true,
+      "a501Mark": "ZA"
     }
   },
   "walls": [
@@ -8847,6 +8856,10 @@
         {
           "ref": "W-18x34",
           "offset": 4.8412
+        },
+        {
+          "ref": "W-84x24",
+          "offset": 0.1115
         }
       ]
     },
