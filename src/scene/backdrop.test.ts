@@ -159,6 +159,11 @@ function stubCanvas(): { ops: Op[]; restore: () => void } {
     arc: (...a: unknown[]) => ops.push({ fn: "arc", args: a }),
     fill: () => ops.push({ fn: "fill", args: [] }),
     stroke: () => ops.push({ fn: "stroke", args: [] }),
+    // Clipping, used to keep the massif's sunlit wash on the massif. Recorded
+    // in pairs so the balance assertion below can catch a missing restore.
+    save: () => ops.push({ fn: "save", args: [] }),
+    restore: () => ops.push({ fn: "restore", args: [] }),
+    clip: () => ops.push({ fn: "clip", args: [] }),
     set fillStyle(v: unknown) {
       check(v, "fillStyle");
     },
@@ -212,6 +217,29 @@ describe("makeBackdrop", () => {
     expect(ops.filter((o) => o.fn === "stroke").length).toBeGreaterThan(4);
     // Each band walks the whole panorama, so there are a great many lineTos.
     expect(ops.filter((o) => o.fn === "lineTo").length).toBeGreaterThan(2000);
+
+    /*
+     * Every clip is opened and closed.
+     *
+     * An unbalanced save/restore is the one way `clipBelow` can go badly
+     * wrong: the clip region would outlive the massif and silently swallow
+     * every band painted after it — the scrub, the oak, the gully, the ground
+     * — leaving a panorama that is mostly bare sky. Depth never goes negative
+     * and returns to zero.
+     */
+    let depth = 0;
+    let clipped = 0;
+    for (const op of ops) {
+      if (op.fn === "save") depth++;
+      if (op.fn === "restore") depth--;
+      if (op.fn === "clip") {
+        clipped++;
+        expect(depth, "clip applied outside a save/restore pair").toBeGreaterThan(0);
+      }
+      expect(depth, "restore without a matching save").toBeGreaterThanOrEqual(0);
+    }
+    expect(depth, "a save was never restored").toBe(0);
+    expect(clipped, "the massif's sunlit wash is no longer clipped to it").toBeGreaterThan(0);
   });
 
   it("returns null rather than throwing where there is no canvas", async () => {

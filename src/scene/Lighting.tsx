@@ -1,4 +1,3 @@
-import { Sky } from "@react-three/drei";
 import { useMemo } from "react";
 
 export interface LightingProps {
@@ -27,7 +26,22 @@ export function Lighting({ azimuth, elevation, extent }: LightingProps) {
 
   return (
     <>
-      <Sky sunPosition={sun} turbidity={6} rayleigh={1.4} mieCoefficient={0.006} />
+      {/*
+        There is deliberately NO <Sky> here. `Backdrop` paints the sky.
+
+        This is where three attempts at the backdrop went to die, and the reason
+        is worth keeping: drei's <Sky> is a BackSide box at scale 1000 whose
+        material sets `depthWrite: false`. The backdrop dome is also BackSide
+        with `depthWrite: false`, and carries `renderOrder: -1` so it cannot
+        occlude the building — so it draws FIRST, neither mesh writes depth,
+        and the Sky therefore painted straight over it. Every frame. Silently.
+
+        That defeated an equirectangular `scene.background`, a cube render
+        target, and the dome, because the failure was never in any of them. If a
+        sky ever needs to come back, the backdrop has to go with it — two things
+        drawing a sky means whichever draws last wins, and that is a coin toss
+        settled by a render order nobody is looking at.
+      */}
       {/*
         Sky and bounce, raised hard.
         

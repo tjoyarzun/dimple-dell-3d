@@ -233,6 +233,36 @@ function band(
 }
 
 /**
+ * Clip everything drawn by `inside` to the region below a horizon line.
+ *
+ * Needed because a `wash` is scattered across the full width by construction,
+ * and the light on a mountain's upper faces must fall ON the mountain. Without
+ * this, the massif's sunlit wash laid sixteen warm-grey discs across the whole
+ * 360° of sky — including due west, where there is no mountain at all — and
+ * they read as smudges of dirt on the paper rather than as light on rock. It
+ * was the single worst thing in the painting and it was invisible in the code:
+ * a plausible call to a plausible helper, in the right place, doing the right
+ * thing to the wrong area.
+ */
+function clipBelow(
+  ctx: CanvasRenderingContext2D,
+  heightAt: (u: number) => number,
+  inside: () => void,
+): void {
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(0, HEIGHT);
+  for (let x = 0; x <= WIDTH; x += 4) {
+    ctx.lineTo(x, (HORIZON - heightAt(x / WIDTH)) * HEIGHT);
+  }
+  ctx.lineTo(WIDTH, HEIGHT);
+  ctx.closePath();
+  ctx.clip();
+  inside();
+  ctx.restore();
+}
+
+/**
  * The range's envelope: tall in the east, shouldering away to the north.
  *
  * Asymmetric on purpose. From this lot the Wasatch rises steeply to the
@@ -276,8 +306,9 @@ function paint(ctx: CanvasRenderingContext2D): void {
    * fact.
    */
   wash(ctx, PALETTE.skyMid, 8, [0.0, 0.2], [0.16, 0.34], 0.025, 17);
-  // Haze gathering at the horizon, which is what sells distance.
-  wash(ctx, "#dfeae6", 16, [0.42, 0.5], [0.05, 0.12], 0.18, 11);
+  // Haze gathering at the horizon, which is what sells distance. Wide and
+  // weak: at 0.18 with a tight radius each bloom read as a disc.
+  wash(ctx, "#dfeae6", 20, [0.4, 0.5], [0.09, 0.2], 0.07, 11);
 
   /*
    * The warm horizon, strongest in the WEST.
@@ -346,16 +377,22 @@ function paint(ctx: CanvasRenderingContext2D): void {
    * detail down toward the ends along with everything else, which flattened the
    * crags away and left a smooth dome again.
    */
-  band(
-    ctx,
-    // Peaks at about 10.5 degrees, against the range's measured 10.4.
-    (u) => massifEnvelope(u) * (deg(3.4) + deg(6.4) * crags(u)) + deg(0.7) * crags(u * 3 + 0.2),
-    PALETTE.massif,
-    "rgba(108,113,114,0.8)",
-    2.5,
-  );
-  // Evening light catching the upper faces, from the west.
-  wash(ctx, PALETTE.massifLit, 16, [0.395, 0.468], [0.02, 0.05], 0.42, 31);
+  // Peaks at about 10.5 degrees, against the range's measured 10.4. Named
+  // because the sunlit wash below has to be clipped to this same silhouette.
+  const massifTop = (u: number): number =>
+    massifEnvelope(u) * (deg(3.4) + deg(6.4) * crags(u)) + deg(0.7) * crags(u * 3 + 0.2);
+  band(ctx, massifTop, PALETTE.massif, "rgba(108,113,114,0.8)", 2.5);
+  /*
+   * Evening light catching the upper faces, from the west — ON the rock.
+   *
+   * Clipped to the silhouette, and at a much lower alpha than the 0.42 that
+   * first shipped. Light on a distant range is a shift in value, not a set of
+   * highlights: at 0.42 each bloom kept its own edge and the range looked
+   * blotchy even where the blooms landed correctly.
+   */
+  clipBelow(ctx, massifTop, () => {
+    wash(ctx, PALETTE.massifLit, 22, [0.4, 0.475], [0.015, 0.045], 0.16, 31);
+  });
 
   /*
    * Haze at the FEET of the range.
@@ -364,13 +401,21 @@ function paint(ctx: CanvasRenderingContext2D): void {
    * mountains' bases dissolve into pale sky rather than meeting the ground.
    * Also softens where the range runs into the scrub country in front of it.
    */
-  const hazeTop = HORIZON - deg(6);
+  /*
+   * Four degrees, not six, and thinner.
+   *
+   * The range only stands 10.5° tall, so six degrees of haze at 0.62 was
+   * bleaching well over half its body — the mountains came out as a faint lump
+   * with no mass under the ridgeline. Aerial perspective dissolves the FEET of
+   * a range, not its flanks.
+   */
+  const hazeTop = HORIZON - deg(4);
   const haze = ctx.createLinearGradient(0, hazeTop * HEIGHT, 0, HORIZON * HEIGHT);
   haze.addColorStop(0, "rgba(195,216,220,0)");
-  haze.addColorStop(0.55, "rgba(195,216,220,0.19)");
-  haze.addColorStop(1, "rgba(195,216,220,0.62)");
+  haze.addColorStop(0.55, "rgba(195,216,220,0.14)");
+  haze.addColorStop(1, "rgba(195,216,220,0.5)");
   ctx.fillStyle = haze;
-  ctx.fillRect(0, hazeTop * HEIGHT, WIDTH, deg(6) * HEIGHT);
+  ctx.fillRect(0, hazeTop * HEIGHT, WIDTH, deg(4) * HEIGHT);
 
   /*
    * The rolling scrub country between the lot and the range.
