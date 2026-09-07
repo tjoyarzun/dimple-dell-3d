@@ -180,10 +180,25 @@ Toggle the 3'-0" clearance ring: a bed that fits but leaves 14" to the wall does
 a car needs about 30" to open a door. Drag the amber handle to rotate; it snaps to the bearings the
 building's own walls run at.
 
-**Saving.** Everything autosaves to `localStorage`, and **Copy link** encodes the whole arrangement
-into the URL — there is no backend, so the link *is* the save file. A shared link wins over local
-state on load, so the recipient sees what the sender saw. Links above ~6 KB are refused rather than
-truncated, since a truncated scheme decodes to a plausible-looking partial layout.
+**Saving — three mechanisms, because one was not enough.**
+
+| | What it is for | Limit |
+|---|---|---|
+| Autosave | Closing the tab loses nothing. One slot, rewritten on every change. | this browser |
+| **Saves** panel | Name an arrangement, reload it, delete it. Several at once. | this browser, 50 saves |
+| Download file | The durable copy: survives clearing site data, moves between machines, can be sent to someone. Plain readable JSON. | none worth worrying about |
+| Copy link | Opens the arrangement on someone else's screen. No backend, so the link *is* the transfer format. | ~6 KB payload |
+
+A shared link wins over local state on load, so the recipient sees what the sender saw — and
+loading one of your own saves therefore strips the `?s=` payload from the address bar, or the link
+would come back on the next reload and the save would look like it had reverted.
+
+Links above ~6 KB are **refused** rather than truncated, because a truncated scheme decodes to a
+plausible-looking partial layout. That ceiling used to arrive absurdly early: finishes were stored
+as a wall→finish map, so painting 122 walls from four materials wrote those four names 122 times and
+spent 5.4 KB of the budget before any furniture. Inverted to finish→walls it is 1.8 KB, and a fully
+painted house plus 30 pieces now fits in a link. Past that, download the file — a scheme has no size
+limit, only a URL does.
 
 ## Sheet index
 

@@ -2,13 +2,19 @@
  * The viewer's own edits: which wall got which finish, and where the furniture
  * went. Everything the model itself does not know.
  *
- * Two places at once, on purpose:
+ * Three places, each doing a different job:
  *
- *   localStorage  survives a reload on this machine, and is written on every
- *                 change so nothing is lost by closing the tab.
- *   the URL       a "copy link" that opens exactly this arrangement on someone
- *                 else's screen. There is no backend, so the link IS the save
- *                 file. That puts a real ceiling on size — see `encode`.
+ *   the autosave   one slot in localStorage, rewritten on every change, so
+ *                  closing the tab loses nothing.
+ *   named saves    a library in localStorage the viewer names, reloads and
+ *                  deletes by hand. This is what a scheme too large for a link
+ *                  gets saved as, and it is the only one of the three that can
+ *                  hold more than one arrangement at a time.
+ *   the URL        a "copy link" that opens this arrangement on someone else's
+ *                  screen. There is no backend, so the link IS the transfer
+ *                  format — which puts a hard ceiling on size, see `encode`.
+ *                  Past that ceiling, a named save exported to a file is the
+ *                  way to move a scheme between machines.
  *
  * The URL wins on load. Opening a shared link must show what the sender saw,
  * not silently merge it into whatever the recipient had lying around.
@@ -42,7 +48,21 @@ export interface Scheme {
 export const EMPTY_SCHEME: Scheme = { finishOf: {}, furniture: [] };
 
 const STORAGE_KEY = "dimple-dell.scheme.v1";
+const LIBRARY_KEY = "dimple-dell.saved.v1";
 const URL_PARAM = "s";
+
+/**
+ * How many named saves to keep.
+ *
+ * Not a technical limit — a scheme is a few KB against localStorage's several
+ * MB. It is a limit on failing confusingly: past some number of saves the quota
+ * becomes reachable, and "storage is full" arriving mid-save is a much worse
+ * message than "you have 50 saves, delete one".
+ */
+const MAX_SAVES = 50;
+
+/** Marker on an exported file, so an unrelated .json is refused by name. */
+const FILE_KIND = "dimple-dell-3d.scheme";
 
 /**
  * A URL is not unbounded. Browsers and, more restrictively, chat and mail
@@ -70,6 +90,17 @@ type PieceRow = [
 ];
 
 interface Wire {
+  /**
+   * Finishes INVERTED: finish id -> the walls carrying it.
+   *
+   * The obvious shape is wall -> finish, and that was the original. But a
+   * scheme paints 122 walls from a handful of finishes, so the finish id gets
+   * repeated a hundred times and the map alone is 4.1 KB of a 6 KB link
+   * budget — painting the house left no room for the furniture. Inverted, each
+   * finish id is written once: the same scheme is 1.4 KB.
+   */
+  fi?: Record<string, string[]>;
+  /** Legacy wall -> finish map. Still read, no longer written. */
   f?: Record<string, string>;
   p?: PieceRow[];
 }
@@ -79,7 +110,12 @@ const r2 = (n: number): number => Math.round(n * 100) / 100;
 
 function toWire(s: Scheme): Wire {
   const w: Wire = {};
-  if (Object.keys(s.finishOf).length > 0) w.f = s.finishOf;
+  const walls = Object.entries(s.finishOf);
+  if (walls.length > 0) {
+    const byFinish: Record<string, string[]> = {};
+    for (const [wallId, finish] of walls) (byFinish[finish] ??= []).push(wallId);
+    w.fi = byFinish;
+  }
   if (s.furniture.length > 0) {
     w.p = s.furniture.map((p): PieceRow => {
       const row: PieceRow = [
@@ -121,21 +157,25 @@ export function encode(scheme: Scheme): string | null {
   return payload.length > MAX_URL_PAYLOAD ? null : payload;
 }
 
-/**
- * Parse a payload back into a scheme.
- *
- * Every field is checked against the model, because this string came off a URL
- * and may be truncated, stale, or hand-edited. An unknown wall id or level is
- * dropped rather than carried — a scheme referring to geometry that no longer
- * exists should degrade quietly, not throw the viewer away.
- */
+/** Parse a base64url payload — a URL or the autosave — back into a scheme. */
 export function decode(payload: string, model: HouseModel): Scheme {
-  let parsed: unknown;
   try {
-    parsed = JSON.parse(b64urlDecode(payload));
+    return fromWire(JSON.parse(b64urlDecode(payload)), model);
   } catch {
     return EMPTY_SCHEME;
   }
+}
+
+/**
+ * Validate a parsed wire object against the model.
+ *
+ * Shared by every way a scheme can arrive — a URL, the autosave, a named save,
+ * an imported file — because all four are equally untrustworthy: truncated,
+ * stale, or hand-edited. An unknown wall id or level is DROPPED rather than
+ * carried, so a scheme referring to geometry that no longer exists degrades
+ * quietly instead of throwing the viewer away.
+ */
+export function fromWire(parsed: unknown, model: HouseModel): Scheme {
   // JSON.parse happily returns a number, a string or an array. Each field has
   // to be shape-checked on its own before it is walked, or `{"p":3}` throws on
   // the for-of below.
@@ -146,10 +186,20 @@ export function decode(payload: string, model: HouseModel): Scheme {
   const levelIds = new Set(model.levels.map((l) => l.id));
 
   const finishOf: Record<string, string> = {};
-  const rawFinishes = wire.f;
-  if (typeof rawFinishes === "object" && rawFinishes !== null && !Array.isArray(rawFinishes)) {
-    for (const [wallId, finish] of Object.entries(rawFinishes)) {
+  // Legacy shape first, so a link made before the inversion still opens.
+  const legacy = wire.f;
+  if (typeof legacy === "object" && legacy !== null && !Array.isArray(legacy)) {
+    for (const [wallId, finish] of Object.entries(legacy)) {
       if (wallIds.has(wallId) && typeof finish === "string") finishOf[wallId] = finish;
+    }
+  }
+  const inverted = wire.fi;
+  if (typeof inverted === "object" && inverted !== null && !Array.isArray(inverted)) {
+    for (const [finish, list] of Object.entries(inverted)) {
+      if (!Array.isArray(list)) continue;
+      for (const wallId of list) {
+        if (typeof wallId === "string" && wallIds.has(wallId)) finishOf[wallId] = finish;
+      }
     }
   }
 
@@ -207,6 +257,230 @@ export function saveScheme(scheme: Scheme): void {
     // Quota or blocked storage. Losing the autosave is survivable; throwing
     // in the middle of a drag is not.
   }
+}
+
+// ── Named saves ──────────────────────────────────────────────────────────────
+
+/**
+ * What the list of saves shows, without decoding any of them.
+ *
+ * The counts are recorded AT SAVE TIME rather than derived on read. They are a
+ * description of what was saved, and if a later model drops a wall the count
+ * should still say what the viewer put there — the load itself is where the
+ * scheme gets reconciled with the model.
+ */
+export interface SavedMeta {
+  id: string;
+  name: string;
+  /** ISO 8601, in the saver's own clock. */
+  savedAt: string;
+  pieces: number;
+  painted: number;
+}
+
+interface StoredScheme extends SavedMeta {
+  w: Wire;
+}
+
+/** Anything the browser hands back that is not a list of saves is discarded. */
+function readLibrary(): StoredScheme[] {
+  if (typeof window === "undefined") return [];
+  let raw: string | null = null;
+  try {
+    raw = window.localStorage.getItem(LIBRARY_KEY);
+  } catch {
+    // Private windows and blocked site data both throw. Not an error.
+    return [];
+  }
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (r): r is StoredScheme =>
+        typeof r === "object" &&
+        r !== null &&
+        typeof (r as StoredScheme).id === "string" &&
+        typeof (r as StoredScheme).name === "string" &&
+        typeof (r as StoredScheme).w === "object" &&
+        (r as StoredScheme).w !== null,
+    );
+  } catch {
+    return [];
+  }
+}
+
+function writeLibrary(list: StoredScheme[]): { ok: true } | { ok: false; reason: string } {
+  if (typeof window === "undefined") return { ok: false, reason: "no browser storage" };
+  try {
+    window.localStorage.setItem(LIBRARY_KEY, JSON.stringify(list));
+    return { ok: true };
+  } catch {
+    /*
+     * Unlike the autosave, a named save must NOT fail silently.
+     *
+     * The autosave can swallow a quota error because it will try again on the
+     * next change. Someone who typed a name and pressed Save is being told
+     * their work is kept, and if it is not they have to hear it — losing an
+     * arrangement is exactly the thing this feature exists to prevent.
+     */
+    return {
+      ok: false,
+      reason:
+        "This browser refused to store it — private windows and blocked site data both do that. " +
+        "Download the file instead.",
+    };
+  }
+}
+
+/** Newest first, which is the order they are useful in. */
+export function listSaved(): SavedMeta[] {
+  return readLibrary()
+    .map(({ id, name, savedAt, pieces, painted }) => ({ id, name, savedAt, pieces, painted }))
+    .sort((a, b) => (a.savedAt < b.savedAt ? 1 : -1));
+}
+
+/**
+ * Save under a name, replacing any save with the same name.
+ *
+ * Replacing by name is deliberate: "Save" pressed twice with the same name is
+ * someone updating their scheme, and silently accumulating "Kitchen v1..v9"
+ * would bury the one they mean. The caller is expected to have confirmed.
+ */
+export function saveNamed(
+  name: string,
+  scheme: Scheme,
+): { ok: true; saved: SavedMeta } | { ok: false; reason: string } {
+  const trimmed = name.trim();
+  if (!trimmed) return { ok: false, reason: "Give it a name first." };
+
+  const list = readLibrary();
+  const existing = list.findIndex((r) => r.name.toLowerCase() === trimmed.toLowerCase());
+  if (existing < 0 && list.length >= MAX_SAVES) {
+    return { ok: false, reason: `${MAX_SAVES} saves is the limit — delete one first.` };
+  }
+
+  const record: StoredScheme = {
+    /*
+     * Random suffix, not the timestamp alone. Two saves made in the same
+     * millisecond took the same id, and deleting one then deleted both — which
+     * a test found before anyone lost a scheme to it.
+     */
+    id:
+      existing >= 0
+        ? list[existing]!.id
+        : `s-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+    name: trimmed,
+    savedAt: new Date().toISOString(),
+    pieces: scheme.furniture.length,
+    painted: Object.keys(scheme.finishOf).length,
+    w: toWire(scheme),
+  };
+  const next = [...list];
+  if (existing >= 0) next[existing] = record;
+  else next.push(record);
+
+  const wrote = writeLibrary(next);
+  if (!wrote.ok) return wrote;
+  const { w: _w, ...meta } = record;
+  return { ok: true, saved: meta };
+}
+
+/** Null when no save has that id — a stale button, or another tab deleted it. */
+export function loadSaved(id: string, model: HouseModel): Scheme | null {
+  const found = readLibrary().find((r) => r.id === id);
+  return found ? fromWire(found.w, model) : null;
+}
+
+export function deleteSaved(id: string): void {
+  const list = readLibrary();
+  const next = list.filter((r) => r.id !== id);
+  if (next.length !== list.length) writeLibrary(next);
+}
+
+// ── Files ────────────────────────────────────────────────────────────────────
+
+/**
+ * A scheme as a file: readable JSON, not the base64 the URL uses.
+ *
+ * This is the answer to a scheme outgrowing a link. A file has no size limit
+ * worth worrying about, it survives clearing site data, and it can be mailed to
+ * someone or kept next to the drawings. It is plain and indented on purpose —
+ * the whole point of the model being hand-verifiable is lost if the scheme laid
+ * over it is an opaque blob.
+ */
+export function toFile(name: string, scheme: Scheme): string {
+  return `${JSON.stringify(
+    {
+      kind: FILE_KIND,
+      version: 1,
+      name: name.trim() || "Untitled",
+      savedAt: new Date().toISOString(),
+      scheme: toWire(scheme),
+    },
+    null,
+    2,
+  )}\n`;
+}
+
+/**
+ * Read a file back, or a pasted payload.
+ *
+ * Three accepted shapes, because all three are things someone will actually
+ * hand this: a file written by `toFile`, a bare wire object (hand-edited, or
+ * pulled out of an older file), and the base64 payload from a `?s=` link, which
+ * is what you get by pasting a share link that turned out to be too long.
+ */
+export function fromFile(
+  text: string,
+  model: HouseModel,
+): { name: string | null; scheme: Scheme } | null {
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+
+  let parsed: unknown = null;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch {
+    // Not JSON. A pasted link or payload is the other thing it might be.
+    const payload = trimmed.includes(`${URL_PARAM}=`)
+      ? (/[?&]s=([A-Za-z0-9\-_]+)/.exec(trimmed)?.[1] ?? null)
+      : trimmed;
+    if (!payload) return null;
+    const scheme = decode(payload, model);
+    return scheme.furniture.length || Object.keys(scheme.finishOf).length
+      ? { name: null, scheme }
+      : null;
+  }
+
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
+  const outer = parsed as { kind?: unknown; name?: unknown; scheme?: unknown };
+  // A file that names itself something else is refused rather than coerced —
+  // reading an unrelated .json as a scheme yields an empty one, and "loaded
+  // successfully, and it was empty" is a confusing lie.
+  if (typeof outer.kind === "string" && outer.kind !== FILE_KIND) return null;
+
+  const wire = outer.scheme !== undefined ? outer.scheme : parsed;
+  return {
+    name: typeof outer.name === "string" && outer.name.trim() ? outer.name.trim() : null,
+    scheme: fromWire(wire, model),
+  };
+}
+
+/**
+ * Drop the `?s=` payload from the address bar.
+ *
+ * Called after loading a saved scheme. Without it, a viewer who arrived by
+ * shared link, then loaded one of their own saves, would get the LINK back on
+ * the next reload — because the URL deliberately wins on load. Their save
+ * would look like it had silently reverted.
+ */
+export function clearUrlScheme(): void {
+  if (typeof window === "undefined") return;
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has(URL_PARAM)) return;
+  url.searchParams.delete(URL_PARAM);
+  window.history.replaceState(null, "", url.toString());
 }
 
 /** A link that reopens this arrangement, or null if it will not fit in one. */

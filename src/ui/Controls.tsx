@@ -50,6 +50,9 @@ export interface ControlsProps {
   showFinishes: boolean;
   onToggleFinishes: () => void;
 
+  showSaves: boolean;
+  onToggleSaves: () => void;
+
   showRooms: boolean;
   onToggleRooms: () => void;
 
@@ -82,6 +85,8 @@ export function Controls(props: ControlsProps) {
     onWalkLevel,
     showFinishes,
     onToggleFinishes,
+    showSaves,
+    onToggleSaves,
     showRooms,
     onToggleRooms,
     onRecentre,
@@ -205,6 +210,13 @@ export function Controls(props: ControlsProps) {
         <div className="flex flex-wrap items-center gap-1.5">
           <Action active={showFinishes} onClick={onToggleFinishes}>
             Finishes
+          </Action>
+          <Action
+            active={showSaves}
+            onClick={onToggleSaves}
+            title="Name and reload an arrangement, or save it to a file"
+          >
+            Saves
           </Action>
           <Action onClick={onRecentre} title="Back to the overview">
             Recentre

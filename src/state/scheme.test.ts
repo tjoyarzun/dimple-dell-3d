@@ -4,8 +4,20 @@
  * an older shape. Decoding has to be total — never throw, never emit a piece
  * the renderer cannot draw.
  */
-import { describe, it, expect } from "vitest";
-import { encode, decode, EMPTY_SCHEME, type Scheme } from "./scheme";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import {
+  encode,
+  decode,
+  EMPTY_SCHEME,
+  toFile,
+  fromFile,
+  listSaved,
+  saveNamed,
+  loadSaved,
+  deleteSaved,
+  clearUrlScheme,
+  type Scheme,
+} from "./scheme";
 import { loadModel } from "../model/loadModel";
 
 const model = loadModel();
@@ -94,6 +106,30 @@ describe("scheme encode/decode", () => {
     expect(decode(encode(dup)!, model).furniture).toHaveLength(1);
   });
 
+  it("still opens a link made before finishes were inverted", () => {
+    // The wire used to be wall -> finish. Links already sent must keep working.
+    const legacy = btoa(JSON.stringify({ f: { [wallId]: "stone-veneer" } }))
+      .replace(/\+/g, "-")
+      .replace(/\//g, "_")
+      .replace(/=+$/, "");
+    expect(decode(legacy, model).finishOf).toEqual({ [wallId]: "stone-veneer" });
+  });
+
+  it("writes each finish id once, however many walls carry it", () => {
+    /*
+     * The link budget is 6 KB and a fully painted house used to spend 5.4 KB of
+     * it on repeating a handful of finish names 122 times, which left no room
+     * for furniture — the reason schemes stopped being shareable at all.
+     */
+    const everyWall: Scheme = {
+      finishOf: Object.fromEntries(model.walls.map((w) => [w.id, "painted-shiplap-fog"])),
+      furniture: [],
+    };
+    const payload = encode(everyWall)!;
+    expect(payload.length).toBeLessThan(2500);
+    expect(decode(payload, model)).toEqual(everyWall);
+  });
+
   it("refuses to build a link too long to survive a paste", () => {
     const huge: Scheme = {
       finishOf: {},
@@ -105,5 +141,159 @@ describe("scheme encode/decode", () => {
     };
     // Silently truncating would decode to a plausible-looking partial layout.
     expect(encode(huge)).toBeNull();
+  });
+});
+
+// ── Named saves and files ────────────────────────────────────────────────────
+
+/**
+ * The tests run in node, so `window` is stubbed.
+ *
+ * Deliberately a real Map behind the same three methods rather than a mock with
+ * assertions on calls: what matters is that a value written can be read back,
+ * which is the whole contract localStorage offers.
+ */
+function stubStorage(setItem?: (k: string, v: string) => void) {
+  const map = new Map<string, string>();
+  const storage = {
+    getItem: (k: string) => map.get(k) ?? null,
+    setItem: setItem ?? ((k: string, v: string) => void map.set(k, v)),
+    removeItem: (k: string) => void map.delete(k),
+  };
+  (globalThis as { window?: unknown }).window = {
+    localStorage: storage,
+    location: { href: "https://example.test/house/?s=abc&view=iso" },
+    history: {
+      replaceState: (_s: unknown, _t: string, url: string) => {
+        (globalThis as { window?: { location: { href: string } } }).window!.location.href = url;
+      },
+    },
+  };
+  return map;
+}
+
+afterEach(() => {
+  delete (globalThis as { window?: unknown }).window;
+});
+
+describe("scheme files", () => {
+  it("round-trips through a file", () => {
+    const read = fromFile(toFile("Kitchen v2", sample), model);
+    expect(read?.name).toBe("Kitchen v2");
+    expect(read?.scheme).toEqual(sample);
+  });
+
+  it("writes readable JSON, not base64", () => {
+    // The model is hand-verifiable on purpose; a scheme laid over it that is an
+    // opaque blob gives that up for no reason.
+    const text = toFile("Readable", sample);
+    expect(text).toContain('"kind": "dimple-dell-3d.scheme"');
+    expect(text).toContain("bed-king");
+  });
+
+  it("refuses a file that says it is something else", () => {
+    // Reading an unrelated .json yields an empty scheme, and "loaded fine, and
+    // it was empty" is a confusing lie. Better to refuse by name.
+    const foreign = JSON.stringify({ kind: "some-other-app", scheme: { p: [] } });
+    expect(fromFile(foreign, model)).toBeNull();
+  });
+
+  it("accepts a bare wire object and a pasted share link", () => {
+    const payload = encode(sample)!;
+    expect(fromFile(payload, model)?.scheme).toEqual(sample);
+    expect(fromFile(`https://example.test/?s=${payload}&view=iso`, model)?.scheme).toEqual(sample);
+  });
+
+  it("returns null rather than throwing on junk", () => {
+    for (const junk of ["", "   ", "{", "[]", "null", "not a link", "!!!"]) {
+      expect(() => fromFile(junk, model), junk).not.toThrow();
+      expect(fromFile(junk, model), junk).toBeNull();
+    }
+  });
+});
+
+describe("named saves", () => {
+  beforeEach(() => stubStorage());
+
+  it("saves, lists and loads by name", () => {
+    const saved = saveNamed("Ground floor", sample);
+    expect(saved.ok).toBe(true);
+    const list = listSaved();
+    expect(list).toHaveLength(1);
+    expect(list[0]!.name).toBe("Ground floor");
+    expect(list[0]!.pieces).toBe(1);
+    expect(list[0]!.painted).toBe(1);
+    expect(loadSaved(list[0]!.id, model)).toEqual(sample);
+  });
+
+  it("replaces a save with the same name instead of accumulating", () => {
+    // Two saves called the same thing is someone updating theirs; keeping both
+    // buries the one they mean.
+    saveNamed("Draft", sample);
+    saveNamed("draft", { ...sample, furniture: [] });
+    const list = listSaved();
+    expect(list).toHaveLength(1);
+    expect(list[0]!.pieces).toBe(0);
+  });
+
+  it("refuses a blank name", () => {
+    const r = saveNamed("   ", sample);
+    expect(r.ok).toBe(false);
+    expect(listSaved()).toHaveLength(0);
+  });
+
+  it("reports a storage refusal instead of pretending to have saved", () => {
+    /*
+     * The failure this feature exists to prevent. The autosave may swallow a
+     * quota error — it retries on the next change — but someone who typed a
+     * name and pressed Save has to be told when it did not stick.
+     */
+    stubStorage(() => {
+      throw new Error("QuotaExceededError");
+    });
+    const r = saveNamed("Too big", sample);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.reason).toMatch(/refused/i);
+  });
+
+  it("deletes one without disturbing the others", () => {
+    saveNamed("Keep", sample);
+    saveNamed("Drop", sample);
+    const drop = listSaved().find((s2) => s2.name === "Drop")!;
+    deleteSaved(drop.id);
+    expect(listSaved().map((s2) => s2.name)).toEqual(["Keep"]);
+    expect(loadSaved(drop.id, model)).toBeNull();
+  });
+
+  it("ignores rubbish already sitting in storage", () => {
+    const map = stubStorage();
+    map.set("dimple-dell.saved.v1", '{"not":"an array"}');
+    expect(listSaved()).toEqual([]);
+    map.set("dimple-dell.saved.v1", '[3,null,{"id":"x"},{"id":"y","name":"ok","w":{}}]');
+    expect(listSaved().map((r) => r.id)).toEqual(["y"]);
+  });
+
+  it("caps the library rather than failing at the quota", () => {
+    for (let i = 0; i < 50; i++) saveNamed(`scheme ${i}`, sample);
+    expect(listSaved()).toHaveLength(50);
+    const over = saveNamed("one too many", sample);
+    expect(over.ok).toBe(false);
+    // Replacing an existing name still works at the cap.
+    expect(saveNamed("scheme 7", sample).ok).toBe(true);
+  });
+});
+
+describe("clearUrlScheme", () => {
+  it("drops the payload and keeps everything else", () => {
+    /*
+     * Without this, a viewer who arrived by shared link and then loaded one of
+     * their own saves would get the LINK back on the next reload — the URL wins
+     * on load — and their save would look like it had reverted.
+     */
+    stubStorage();
+    clearUrlScheme();
+    const href = (globalThis as { window?: { location: { href: string } } }).window!.location.href;
+    expect(href).not.toContain("s=abc");
+    expect(href).toContain("view=iso");
   });
 });

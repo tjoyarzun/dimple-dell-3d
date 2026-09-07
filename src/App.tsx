@@ -17,11 +17,25 @@ import {
   ExpandIcon,
 } from "./ui/primitives";
 import { PlanView } from "./plan/PlanView";
-import { FinishPalette } from "./ui/FinishPalette";
 import { FurniturePanel } from "./furniture/FurniturePanel";
 import { FurnitureLayer } from "./furniture/FurnitureLayer";
 import { CATALOGUE_BY_KIND } from "./furniture/catalogue";
-import { loadScheme, saveScheme, shareLink, type Scheme } from "./state/scheme";
+import { FinishPalette } from "./ui/FinishPalette";
+import { SchemeLibrary } from "./ui/SchemeLibrary";
+import {
+  loadScheme,
+  saveScheme,
+  shareLink,
+  listSaved,
+  saveNamed,
+  loadSaved,
+  deleteSaved,
+  toFile,
+  fromFile,
+  clearUrlScheme,
+  type Scheme,
+  type SavedMeta,
+} from "./state/scheme";
 import {
   usePrefersReducedMotion,
   useWebGL2Support,
@@ -95,6 +109,17 @@ function Viewer({ model }: { model: HouseModel }) {
   const [planWide, setPlanWide] = useState(false);
   const [showCatalogue, setShowCatalogue] = useState(false);
   const [controlsOpen, setControlsOpen] = useState(true);
+  const [showSaves, setShowSaves] = useState(false);
+  const [saves, setSaves] = useState<SavedMeta[]>(() => listSaved());
+  /*
+   * The name is session state, not persisted.
+   *
+   * It only prefills the save box. Showing "editing: Kitchen v2" after a reload
+   * would be a lie — the autosave that reload restores is a SEPARATE slot from
+   * the named save, and by then it usually holds later edits.
+   */
+  const [schemeName, setSchemeName] = useState("");
+  const [saveNotice, setSaveNotice] = useState<{ ok: boolean; text: string } | null>(null);
 
   /**
    * Bearings a piece can snap to: every direction a wall of this building runs.
@@ -187,10 +212,134 @@ function Viewer({ model }: { model: HouseModel }) {
     [model.walls],
   );
 
+
+  /*
+   * Saving, loading and deleting a named scheme.
+   *
+   * Every one of these reports back through `saveNotice`, including success.
+   * A save that silently did nothing is the failure mode this whole panel
+   * exists to fix, so "saved" and "this browser refused to store it" are both
+   * said out loud.
+   */
+  const doSave = useCallback(
+    (name: string) => {
+      const result = saveNamed(name, scheme);
+      if (result.ok) {
+        setSaves(listSaved());
+        setSchemeName(result.saved.name);
+        setSaveNotice({ ok: true, text: `Saved as “${result.saved.name}”.` });
+      } else {
+        setSaveNotice({ ok: false, text: result.reason });
+      }
+    },
+    [scheme],
+  );
+
+  const doLoad = useCallback(
+    (id: string) => {
+      const loaded = loadSaved(id, model);
+      if (!loaded) {
+        setSaves(listSaved());
+        setSaveNotice({ ok: false, text: "That save is gone — another tab may have deleted it." });
+        return;
+      }
+      setScheme(loaded);
+      setSelectedPiece(null);
+      setSelectedWall(null);
+      // Otherwise a viewer who arrived by shared link gets the LINK back on
+      // their next reload, and their save looks like it silently reverted.
+      clearUrlScheme();
+      const meta = saves.find((s2) => s2.id === id);
+      if (meta) setSchemeName(meta.name);
+      setSaveNotice({ ok: true, text: `Loaded “${meta?.name ?? "scheme"}”.` });
+    },
+    [model, saves],
+  );
+
+  const doDelete = useCallback((id: string) => {
+    deleteSaved(id);
+    setSaves(listSaved());
+    setSaveNotice(null);
+  }, []);
+
+  /**
+   * Hand the file to the browser.
+   *
+   * A blob URL and a synthetic click is the only way to save a file with no
+   * server. The URL is revoked immediately — the download has already been
+   * handed off by then, and leaving it live pins the blob in memory.
+   */
+  const doDownload = useCallback(
+    (name: string) => {
+      const label = name.trim() || "scheme";
+      const url = URL.createObjectURL(
+        new Blob([toFile(label, scheme)], { type: "application/json" }),
+      );
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `dimple-dell-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setSaveNotice({ ok: true, text: `Downloaded ${a.download}.` });
+    },
+    [scheme],
+  );
+
+  const applyImported = useCallback(
+    (text: string) => {
+      const read = fromFile(text, model);
+      if (!read) {
+        setSaveNotice({ ok: false, text: "That is not a scheme file or a share link." });
+        return;
+      }
+      const { name, scheme: next } = read;
+      setScheme(next);
+      setSelectedPiece(null);
+      setSelectedWall(null);
+      clearUrlScheme();
+      if (name) setSchemeName(name);
+      const pieces = next.furniture.length;
+      const painted = Object.keys(next.finishOf).length;
+      setSaveNotice(
+        pieces || painted
+          ? { ok: true, text: `Loaded ${pieces} pieces and ${painted} painted walls.` }
+          : {
+              /*
+               * A valid file can still land empty: every wall id and level in it
+               * is checked against the model, and a scheme saved against an
+               * older extraction can lose all of them. Silence here reads as a
+               * load that worked.
+               */
+              ok: false,
+              text: "Read it, but nothing in it matches this model — it may predate a rebuild.",
+            },
+      );
+    },
+    [model],
+  );
+
+  const doImportFile = useCallback(
+    (file: File) => {
+      void file
+        .text()
+        .then(applyImported)
+        .catch(() => setSaveNotice({ ok: false, text: "Could not read that file." }));
+    },
+    [applyImported],
+  );
+
   const onCopyLink = useCallback(() => {
     const link = shareLink(scheme);
     if (!link) {
-      setCopied("Too large to share as a link");
+      // Say where to go, not just that it failed. This is the exact point at
+      // which a scheme has outgrown a link and needs a file.
+      setCopied("Too large for a link — use Saves");
+      setShowSaves(true);
+      setShowFinishes(false);
+      setSaveNotice({
+        ok: false,
+        text: "This arrangement is past what a link can carry. Save it here, or download the file.",
+      });
       return;
     }
     void navigator.clipboard
@@ -205,6 +354,17 @@ function Viewer({ model }: { model: HouseModel }) {
     const t = setTimeout(() => setCopied(null), 2600);
     return () => clearTimeout(t);
   }, [copied]);
+
+  /*
+   * The save notice lingers far longer than the copy toast, and a failure does
+   * not clear at all. "Storage refused this" is something to read and act on,
+   * not a flash of colour at the edge of a 3D view.
+   */
+  useEffect(() => {
+    if (saveNotice === null || !saveNotice.ok) return;
+    const t = setTimeout(() => setSaveNotice(null), 6000);
+    return () => clearTimeout(t);
+  }, [saveNotice]);
   const [walkLevel, setWalkLevel] = useState<string | null>(null);
   const [showRoof, setShowRoof] = useState(true);
   const [currentRoom, setCurrentRoom] = useState<string | null>(null);
@@ -335,7 +495,19 @@ function Viewer({ model }: { model: HouseModel }) {
             if (id !== null) setShowRoof(false);
           }}
           showFinishes={showFinishes}
-          onToggleFinishes={() => setShowFinishes((v) => !v)}
+          onToggleFinishes={() => {
+            setShowFinishes((v) => !v);
+            setShowSaves(false);
+          }}
+          showSaves={showSaves}
+          onToggleSaves={() => {
+            setShowSaves((v) => {
+              // Re-listed on open: another tab may have saved or deleted one.
+              if (!v) setSaves(listSaved());
+              return !v;
+            });
+            setShowFinishes(false);
+          }}
           showRooms={showRooms}
           onToggleRooms={() => setShowRooms((v) => !v)}
           onRecentre={recentre}
@@ -482,6 +654,33 @@ function Viewer({ model }: { model: HouseModel }) {
             extracted geometry and is only as good as it.
           </p>
         </Panel>
+      )}
+
+      {/*
+        Saves and Finishes share the top-left slot, so opening one closes the
+        other. Two cards stacked in the same place looked like a bug.
+      */}
+      {!present && showSaves && (
+        <SchemeLibrary
+          /*
+           * Remounted when the scheme's name changes, which is the only way the
+           * name box picks up a name that came from a LOAD rather than from
+           * typing. Saving or loading is also exactly when a half-armed Delete
+           * or an open paste box should reset.
+           */
+          key={schemeName}
+          scheme={scheme}
+          saves={saves}
+          currentName={schemeName}
+          onSave={doSave}
+          onLoad={doLoad}
+          onDelete={doDelete}
+          onDownload={doDownload}
+          onImportFile={doImportFile}
+          onImportText={applyImported}
+          onClose={() => setShowSaves(false)}
+          notice={saveNotice}
+        />
       )}
 
       {!present && showFinishes && (
