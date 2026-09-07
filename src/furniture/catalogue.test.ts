@@ -97,3 +97,67 @@ describe("catalogue breadth", () => {
     for (const c of CATALOGUE) expect(c.color, c.kind).toMatch(/^#[0-9a-f]{6}$/i);
   });
 });
+
+describe("vehicles", () => {
+  const by = (kind: string) => CATALOGUE_BY_KIND.get(kind)!;
+  /** A piece's footprint is [width, length]; report in inches. */
+  const inches = (kind: string): { w: number; l: number; h: number } => {
+    const c = by(kind);
+    return {
+      w: Math.round(c.size[0] * 12 * 10) / 10,
+      l: Math.round(c.size[1] * 12 * 10) / 10,
+      h: Math.round(c.heightFt * 12 * 10) / 10,
+    };
+  };
+
+  it("matches published dimensions", () => {
+    /*
+     * These exist to answer "does my car fit the garage", so a wrong number
+     * gives a confident wrong answer — the worst failure mode here.
+     */
+    expect(inches("car-model-y")).toEqual({ w: 75.6, l: 187, h: 63.9 });
+    expect(inches("car-pilot-2008")).toEqual({ w: 77.3, l: 188, h: 70.6 });
+    expect(inches("car-4runner-2018")).toEqual({ w: 75.8, l: 190.2, h: 71.5 });
+  });
+
+  it("puts length along the piece's own Y, so rotation lines it up with a wall", () => {
+    // A car is longer than it is wide. If the footprint were [length, width] it
+    // would sit broadside to the garage and the snap would face it wrongly.
+    for (const c of CATALOGUE.filter((x) => x.category === "Vehicles")) {
+      expect(c.size[1], `${c.label} should be longer than wide`).toBeGreaterThan(c.size[0]);
+    }
+  });
+
+  it("gives vehicles a car-paint surface rather than the matte default", () => {
+    // Keyed by colour alone, a grey appliance would have handed its matte
+    // finish to every grey car.
+    for (const c of CATALOGUE.filter((x) => x.category === "Vehicles")) {
+      expect(c.metalness ?? 0, c.label).toBeGreaterThan(0.3);
+      expect(c.roughness ?? 0.8, c.label).toBeLessThan(0.5);
+    }
+  });
+
+  it("fits two of them side by side in the garage", () => {
+    /*
+     * The garage's tightest oriented box is 22.9 x 22.8 ft (measured in the
+     * wing frame, which is the block it belongs to), and A102 states 490 SF.
+     * Two of the widest pair should clear it with room for doors.
+     *
+     * Widths here are BODY. Mirror-to-mirror is 8-9" wider a side and is the
+     * number that really binds when parking two abreast — the Model Y is
+     * 83.8" across its mirrors against a 75.6" body.
+     */
+    const GARAGE_WIDTH_FT = 22.9;
+    const pair = by("car-pilot-2008").size[0] + by("car-4runner-2018").size[0];
+    expect(pair).toBeLessThan(GARAGE_WIDTH_FT);
+    // And with mirrors out, allowing 9" a side on each car.
+    expect(pair + 4 * (9 / 12)).toBeLessThan(GARAGE_WIDTH_FT);
+  });
+
+  it("keeps every vehicle under the garage ceiling", () => {
+    // The garage is on L2, whose flat ceiling A402 states as 11'-0".
+    for (const c of CATALOGUE.filter((x) => x.category === "Vehicles")) {
+      expect(c.heightFt, c.label).toBeLessThan(11);
+    }
+  });
+});

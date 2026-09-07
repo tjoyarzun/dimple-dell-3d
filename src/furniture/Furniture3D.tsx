@@ -33,13 +33,24 @@ export function Furniture3D({
 }: Furniture3DProps) {
   const off = useMemo(() => planOffset(model), [model]);
 
-  // One material per catalogue colour, shared across every piece using it.
+  /*
+   * One material per SURFACE, not per colour.
+   *
+   * Keyed on colour plus roughness and metalness, because the vehicles share a
+   * grey with some of the appliances but need car paint rather than a matte
+   * finish. Keying on colour alone hands whichever surface was created first to
+   * everything of that colour, so a fridge would have made the cars matte.
+   */
   const materials = useMemo(() => {
     const byColor = new Map<string, THREE.MeshStandardMaterial>();
     for (const piece of pieces) {
-      const color = CATALOGUE_BY_KIND.get(piece.kind)?.color ?? "#b0b0b0";
-      if (!byColor.has(color)) {
-        byColor.set(color, new THREE.MeshStandardMaterial({ color, roughness: 0.8 }));
+      const item = CATALOGUE_BY_KIND.get(piece.kind);
+      const color = item?.color ?? "#b0b0b0";
+      const roughness = item?.roughness ?? 0.8;
+      const metalness = item?.metalness ?? 0;
+      const key = `${color}|${roughness}|${metalness}`;
+      if (!byColor.has(key)) {
+        byColor.set(key, new THREE.MeshStandardMaterial({ color, roughness, metalness }));
       }
     }
     byColor.set(
@@ -62,9 +73,10 @@ export function Furniture3D({
         const level = model.levels.find((l) => l.id === piece.level);
         if (!level) return null;
         const [x, z] = planToWorldXZ(piece.at, off);
-        const color = CATALOGUE_BY_KIND.get(piece.kind)?.color ?? "#b0b0b0";
+        const item = CATALOGUE_BY_KIND.get(piece.kind);
+        const key = `${item?.color ?? "#b0b0b0"}|${item?.roughness ?? 0.8}|${item?.metalness ?? 0}`;
         const material =
-          piece.id === selectedId ? materials.get("__selected")! : materials.get(color)!;
+          piece.id === selectedId ? materials.get("__selected")! : materials.get(key)!;
         return (
           <mesh
             key={piece.id}

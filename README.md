@@ -161,11 +161,16 @@ true size. All 26 cost about 20 KB gzipped, because they are code rather than im
 
 **Furniture** — the plan panel is a split editor: drag in the plan, watch the 3D. Placement happens
 in plan because that is where it is accurate — no foreshortening, and the gap to a wall is a real
-distance. **67 pieces in 8 categories** at US standard sizes (king 76×80", 84" sofa, 36" fridge), every
+distance. **72 pieces in 9 categories** at US standard sizes (king 76×80", 84" sofa, 36" fridge), every
 dimension editable because the sofa you own is not a catalogue sofa. Rugs are in there too, at real
 carpet sizes — a rug is how a seating zone gets defined, and whether an 8×10 still leaves a walkway
-is exactly this app's question. Toggle the 3'-0" clearance ring: a bed that fits but leaves 14" to
-the wall does not really fit. Drag the amber handle to rotate; it snaps to the bearings the
+is exactly this app's question. **Vehicles** are in there at published dimensions — Tesla Model Y,
+'08 Honda Pilot, '18 Toyota 4Runner, plus a generic sedan and a full-size pickup — so "does the
+garage take both cars" is answerable. Those widths are BODY; mirror-to-mirror is 8–9" wider a side
+and is what actually binds when parking two abreast.
+
+Toggle the 3'-0" clearance ring: a bed that fits but leaves 14" to the wall does not really fit, and
+a car needs about 30" to open a door. Drag the amber handle to rotate; it snaps to the bearings the
 building's own walls run at.
 
 **Saving.** Everything autosaves to `localStorage`, and **Copy link** encodes the whole arrangement

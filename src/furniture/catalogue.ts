@@ -26,6 +26,13 @@ export interface CatalogueItem {
   heightFt: number;
   /** Plan fill, so a room reads at a glance. */
   color: string;
+  /**
+   * Surface, for the 3D view. Defaults to matte, which suits upholstery and
+   * timber; a car needs to read as painted metal or it looks like a sofa the
+   * shape of a car.
+   */
+  roughness?: number;
+  metalness?: number;
 }
 
 /** Inches to feet, for legibility in the table below. */
@@ -350,6 +357,79 @@ export const CATALOGUE: CatalogueItem[] = [
   { kind: "treadmill", label: "Treadmill", category: "Play", size: [ft(72), ft(35)], heightFt: ft(58), color: "#5b6067" },
   { kind: "bike", label: "Exercise bike", category: "Play", size: [ft(48), ft(24)], heightFt: ft(60), color: "#5b6067" },
   { kind: "piano-grand", label: "Baby grand", category: "Play", size: [ft(58), ft(60)], heightFt: ft(40), color: "#6b5b4c" },
+
+  /*
+   * ── Vehicles ───────────────────────────────────────────────────────────
+   *
+   * Manufacturer published dimensions, in inches, as [length, width, height].
+   * The footprint below is [width, length] because a piece's local X is its
+   * width — a car placed at rotation 0 faces along its own Y, so rotating it
+   * to line up with the garage wall works the same way as everything else.
+   *
+   * Width here is the BODY, which is what a plan draws. Mirror-to-mirror is
+   * the number that actually decides whether two cars fit side by side, and it
+   * is 8 or 9 inches wider a side, so it is noted per entry. Folding mirrors is
+   * why the body figure is the more useful default.
+   *
+   * The 3 ft clearance ring is about right for a car too: a door needs roughly
+   * 30 inches to open enough to get out of.
+   */
+  {
+    // 187.0 x 75.6 x 63.9 in. 83.8 in across the mirrors.
+    kind: "car-model-y",
+    label: "Tesla Model Y",
+    category: "Vehicles",
+    size: [ft(75.6), ft(187)],
+    heightFt: ft(63.9),
+    color: "#8e9499",
+    roughness: 0.32,
+    metalness: 0.55,
+  },
+  {
+    // 2008, the last of the first generation. 188.0 x 77.3 x 70.6 in.
+    kind: "car-pilot-2008",
+    label: "'08 Honda Pilot",
+    category: "Vehicles",
+    size: [ft(77.3), ft(188)],
+    heightFt: ft(70.6),
+    color: "#6f7a83",
+    roughness: 0.35,
+    metalness: 0.5,
+  },
+  {
+    // 2018, fifth generation SR5. 190.2 x 75.8 x 71.5 in.
+    kind: "car-4runner-2018",
+    label: "'18 Toyota 4Runner",
+    category: "Vehicles",
+    size: [ft(75.8), ft(190.2)],
+    heightFt: ft(71.5),
+    color: "#5c6670",
+    roughness: 0.35,
+    metalness: 0.5,
+  },
+  {
+    // A mid-size sedan, for testing a third car or a visitor.
+    kind: "car-sedan",
+    label: "Sedan (mid-size)",
+    category: "Vehicles",
+    size: [ft(73), ft(192)],
+    heightFt: ft(57),
+    color: "#9aa2a8",
+    roughness: 0.32,
+    metalness: 0.55,
+  },
+  {
+    // Crew-cab half-ton, the largest thing likely to want the garage.
+    kind: "car-pickup",
+    label: "Full-size pickup",
+    category: "Vehicles",
+    size: [ft(81), ft(232)],
+    heightFt: ft(77),
+    color: "#5c6670",
+    roughness: 0.35,
+    metalness: 0.5,
+  },
+
 
   {
     kind: "box",
