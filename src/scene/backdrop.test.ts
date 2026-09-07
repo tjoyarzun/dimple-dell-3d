@@ -7,6 +7,7 @@
  * the mountains being in the wrong compass direction.
  */
 import { describe, it, expect } from "vitest";
+import * as THREE from "three";
 import { noise, fbm, massifEnvelope } from "./backdrop";
 
 describe("noise wraps", () => {
@@ -107,5 +108,111 @@ describe("massifEnvelope", () => {
 
   it("is continuous across the seam", () => {
     expect(massifEnvelope(0.001)).toBeCloseTo(massifEnvelope(0.999), 6);
+  });
+});
+
+/**
+ * That the drawing RUNS.
+ *
+ * There is no canvas in node, so this stubs one — and the stub is worth having
+ * for a reason beyond coverage. If `paint` throws in a browser, the effect that
+ * sets the background dies silently and the app simply has no backdrop, which
+ * looks exactly like a stale page. Ruling that out here means the next time
+ * nothing appears, the answer is known to be elsewhere.
+ *
+ * The stub validates every colour string it is handed, because a malformed one
+ * is the likeliest way this would fail: canvas ignores a bad `fillStyle` and
+ * carries on painting in the previous colour, but `addColorStop` THROWS.
+ */
+type Op = { fn: string; args: unknown[] };
+
+function stubCanvas(): { ops: Op[]; restore: () => void } {
+  const ops: Op[] = [];
+  const colour = /^(#[0-9a-f]{3,8}|rgba?\([\d.,\s]+\))$/i;
+  const check = (v: unknown, where: string): void => {
+    if (typeof v === "string" && !colour.test(v)) {
+      throw new Error(`${where}: not a colour: ${JSON.stringify(v)}`);
+    }
+  };
+
+  const gradient = {
+    addColorStop: (offset: number, c: string) => {
+      if (offset < 0 || offset > 1) throw new Error(`addColorStop offset ${offset}`);
+      check(c, "addColorStop");
+      ops.push({ fn: "addColorStop", args: [offset, c] });
+    },
+  };
+
+  const ctx = {
+    // Recorded so the test can assert the drawing actually happened.
+    createLinearGradient: (...a: unknown[]) => (ops.push({ fn: "linear", args: a }), gradient),
+    createRadialGradient: (...a: number[]) => {
+      if (!(a[5]! > 0)) throw new Error(`radial gradient radius ${a[5]}`);
+      ops.push({ fn: "radial", args: a });
+      return gradient;
+    },
+    fillRect: (...a: unknown[]) => ops.push({ fn: "fillRect", args: a }),
+    beginPath: () => ops.push({ fn: "beginPath", args: [] }),
+    moveTo: (...a: unknown[]) => ops.push({ fn: "moveTo", args: a }),
+    lineTo: (...a: unknown[]) => ops.push({ fn: "lineTo", args: a }),
+    closePath: () => ops.push({ fn: "closePath", args: [] }),
+    arc: (...a: unknown[]) => ops.push({ fn: "arc", args: a }),
+    fill: () => ops.push({ fn: "fill", args: [] }),
+    stroke: () => ops.push({ fn: "stroke", args: [] }),
+    set fillStyle(v: unknown) {
+      check(v, "fillStyle");
+    },
+    set strokeStyle(v: unknown) {
+      check(v, "strokeStyle");
+    },
+    set lineWidth(v: number) {
+      if (!(v > 0)) throw new Error(`lineWidth ${v}`);
+    },
+    set globalAlpha(v: number) {
+      if (v < 0 || v > 1) throw new Error(`globalAlpha ${v}`);
+    },
+  };
+
+  const doc = {
+    createElement: () => ({ width: 0, height: 0, getContext: () => ctx }),
+  };
+  const g = globalThis as { document?: unknown };
+  const had = "document" in g;
+  const previous = g.document;
+  g.document = doc;
+  return {
+    ops,
+    restore: () => {
+      if (had) g.document = previous;
+      else delete g.document;
+    },
+  };
+}
+
+describe("makeBackdrop", () => {
+  it("paints without throwing, and hands back an equirectangular texture", async () => {
+    const { ops, restore } = stubCanvas();
+    try {
+      const { makeBackdrop } = await import("./backdrop");
+      const tex = makeBackdrop();
+      expect(tex, "no texture came back").not.toBeNull();
+      // Equirectangular is what puts the mountains east and keeps them there.
+      expect(tex!.mapping).toBe(THREE.EquirectangularReflectionMapping);
+      expect(tex!.colorSpace).toBe(THREE.SRGBColorSpace);
+    } finally {
+      restore();
+    }
+
+    // It really drew: sky and ground washes, ridges, and the vegetation bands.
+    expect(ops.filter((o) => o.fn === "linear").length).toBeGreaterThan(2);
+    expect(ops.filter((o) => o.fn === "radial").length).toBeGreaterThan(30);
+    expect(ops.filter((o) => o.fn === "stroke").length).toBeGreaterThan(4);
+    // Each band walks the whole panorama, so there are a great many lineTos.
+    expect(ops.filter((o) => o.fn === "lineTo").length).toBeGreaterThan(2000);
+  });
+
+  it("returns null rather than throwing where there is no canvas", async () => {
+    const { makeBackdrop } = await import("./backdrop");
+    expect(makeBackdrop()).toBeNull();
   });
 });

@@ -124,8 +124,18 @@ export const materials = {
     roughness: 1,
     metalness: 0,
   }),
+  /**
+   * The site pad — matched to where the BACKDROP's ground begins.
+   *
+   * The pad is 280 ft across and the painted horizon sits at eye level, so a
+   * band of backdrop ground always shows between the pad's far edge and the
+   * horizon. Left at the old grey-green (`#c3c8bb`) that edge cut a hard line
+   * across the landscape, pad on one side and dry Utah hillside on the other.
+   * This is the backdrop's own near-ground tone, so the two meet without a
+   * step. See backdrop.ts.
+   */
   ground: new THREE.MeshStandardMaterial({
-    color: "#c3c8bb",
+    color: "#b3a483",
     roughness: 1,
     metalness: 0,
   }),
