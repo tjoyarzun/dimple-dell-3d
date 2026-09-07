@@ -536,6 +536,8 @@ const walls = loaded.flatMap(({ segs, level, ents }) => {
         thickness: Number(w.thicknessFt.toFixed(4)),
         kind: classify(w),
         height: retaining ? RETAINING_WALL_FT : wallHeightFor(level, refs),
+        // Set below, once the roof planes are known.
+        risesToRoof: false,
         openings: refs,
       };
     });
@@ -832,6 +834,61 @@ for (const { level, ents, slabSegs, ext } of loaded) {
     `   ${level} rooms: ${Object.keys(found).length} of ${anchors.length} filled ` +
       `into ${shared} distinct regions` +
       (failed.length ? `; failed: ${failed.map((f) => `${f} (${why[f]})`).join(", ")}` : ""),
+  );
+}
+
+/*
+ * Which walls run up to the roof rather than stopping at the ceiling.
+ *
+ * The envelope does: exterior and foundation walls carry the roof, so they rake
+ * up to the soffit. Interior walls stop at the ceiling — except under the
+ * tower, where every wall goes up, because a tower over a stairwell is an open
+ * shaft and that is what makes it a tower rather than a box sitting on a roof.
+ * Without this the tower roof floated a full storey above 11 ft walls.
+ *
+ * Retaining walls are excluded outright. They stand outside the building at
+ * 3 ft, and "under a roof plane" would otherwise pull one up to a soffit it has
+ * nothing to do with.
+ */
+{
+  const byFrame = new Map(frames.map((f) => [f.id, f]));
+  const tower = roofPlanes.find((p) => p.tower);
+  const underTower = (at: [number, number]): boolean =>
+    tower
+      ? tower.rects.some(
+          (r) =>
+            at[0] >= r[0] - 1 && at[0] <= r[0] + r[2] + 1 && at[1] >= r[1] - 1 && at[1] <= r[1] + r[3] + 1,
+        )
+      : false;
+
+  let envelope = 0;
+  let towerWalls = 0;
+  for (const w of walls) {
+    if (w.height === RETAINING_WALL_FT) continue;
+    const f = byFrame.get(w.frame);
+    if (!f) continue;
+    const rad = (f.rotationDeg * Math.PI) / 180;
+    const toPlan = (q: readonly [number, number]): [number, number] => [
+      q[0] * Math.cos(rad) - q[1] * Math.sin(rad),
+      q[0] * Math.sin(rad) + q[1] * Math.cos(rad),
+    ];
+    const a = toPlan(w.start);
+    const b = toPlan(w.end);
+    const mid: [number, number] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+
+    const isEnvelope = w.kind === "exterior-2x6" || w.kind === "foundation";
+    // Any part of the wall under the tower counts, not just its midpoint: a
+    // long wall clipping the tower's corner still bounds the shaft.
+    const inTower = [a, mid, b].some(underTower) && w.level === tower?.level;
+
+    if (isEnvelope || inTower) {
+      w.risesToRoof = true;
+      if (inTower) towerWalls++;
+      else envelope++;
+    }
+  }
+  console.log(
+    `   walls raked up to the roof: ${envelope} envelope + ${towerWalls} under the tower`,
   );
 }
 

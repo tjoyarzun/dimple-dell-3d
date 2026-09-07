@@ -9,7 +9,8 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { HouseModel, Wall } from "../model/schema";
-import { frameToWorldXZ, planOffset, type PlanOffset } from "./coords";
+import { frameToWorldXZ, frameToPage, planOffset, type PlanOffset } from "./coords";
+import { roofUndersideAt } from "./roofHeight";
 
 export type WallGroup = "exterior" | "interior" | "foundation";
 
@@ -35,12 +36,58 @@ function wallHeight(model: HouseModel, wall: Wall): number {
   return h;
 }
 
-function wallShape(model: HouseModel, wall: Wall, length: number, height: number): THREE.Shape {
+/**
+ * Heights along a wall's top edge, at `samples + 1` evenly spaced points.
+ *
+ * A raked top rather than a flat one. Under a sloping roof a flat wall either
+ * leaves a wedge of daylight or pokes through the slope; following the soffit
+ * does neither. Under the tower the difference is the whole storey between an
+ * 11 ft wall and a 22 ft soffit.
+ *
+ * Never returns below `floorHeight`: a roof soffit lower than the ceiling would
+ * otherwise SHORTEN the wall and open a gap at the ceiling line instead.
+ */
+function topProfile(
+  model: HouseModel,
+  wall: Wall,
+  floorHeight: number,
+  samples = 24,
+): number[] {
+  const frame = model.frames.find((f) => f.id === wall.frame);
+  if (!frame) return [floorHeight, floorHeight];
+
+  const a = frameToPage(wall.start, frame);
+  const b = frameToPage(wall.end, frame);
+  const out: number[] = [];
+  for (let i = 0; i <= samples; i++) {
+    const t = i / samples;
+    const at: [number, number] = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    const soffit = roofUndersideAt(model, wall.level, at);
+    out.push(soffit === null ? floorHeight : Math.max(floorHeight, soffit));
+  }
+  return out;
+}
+
+function wallShape(
+  model: HouseModel,
+  wall: Wall,
+  length: number,
+  height: number,
+  profile: number[] | null,
+): THREE.Shape {
   const shape = new THREE.Shape();
   shape.moveTo(0, 0);
   shape.lineTo(length, 0);
-  shape.lineTo(length, height);
-  shape.lineTo(0, height);
+  if (profile && profile.length >= 2) {
+    // Walk the top edge back from the far end, so the outline stays a single
+    // anticlockwise loop; reversing it makes ExtrudeGeometry triangulate wrong.
+    for (let i = profile.length - 1; i >= 0; i--) {
+      shape.lineTo((i / (profile.length - 1)) * length, profile[i]!);
+    }
+  } else {
+    shape.lineTo(length, height);
+    shape.lineTo(0, height);
+  }
   shape.closePath();
 
   for (const o of wall.openings) {
@@ -83,8 +130,22 @@ function wallGeometry(model: HouseModel, wall: Wall, off: PlanOffset): THREE.Buf
   const length = Math.hypot(bx - ax, bz - az);
   if (length <= 0) return null;
 
-  const height = wallHeight(model, wall);
-  const geo = new THREE.ExtrudeGeometry(wallShape(model, wall, length, height), {
+  const flat = wallHeight(model, wall);
+  /*
+   * A wall rises to the roof when it is part of the envelope, or when it stands
+   * under the tower.
+   *
+   * Exterior and foundation walls carry the roof, so they always run up to the
+   * soffit. Interior walls normally stop at the ceiling — but every wall of the
+   * tower goes up, because a tower over a stairwell is an open shaft, and that
+   * is what makes it a tower rather than a box on the roof.
+   */
+  const rises = wall.risesToRoof;
+  const profile = rises ? topProfile(model, wall, flat) : null;
+  // The shape's own height must clear the tallest point of a raked top, or the
+  // opening clamps below use a height the wall no longer has.
+  const height = profile ? Math.max(flat, ...profile) : flat;
+  const geo = new THREE.ExtrudeGeometry(wallShape(model, wall, length, height, profile), {
     depth: wall.thickness,
     bevelEnabled: false,
   });

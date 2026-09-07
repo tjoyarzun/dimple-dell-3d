@@ -112,6 +112,15 @@ export const Wall = z.object({
   kind: WallKind,
   /** Overrides the room/level ceiling height when this wall is taller. */
   height: z.number().positive().nullable().default(null),
+  /**
+   * Build this wall up to the roof soffit instead of stopping at the ceiling,
+   * with a raked top that follows the slope.
+   *
+   * True for the envelope — exterior and foundation walls carry the roof — and
+   * for every wall under the tower, since a tower over a stairwell is an open
+   * shaft. Without it the tower roof floated a full storey above 11 ft walls.
+   */
+  risesToRoof: z.boolean().default(false),
   openings: z.array(OpeningRef).default([]),
 });
 
