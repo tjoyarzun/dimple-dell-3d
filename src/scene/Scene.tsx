@@ -10,6 +10,7 @@ import { Lighting } from "./Lighting";
 import { materials } from "./Materials";
 import { presetById, presetPosition } from "./cameraPresets";
 import { makeBackdrop } from "./backdrop";
+import { Probe } from "./Probe";
 import { WalkMode } from "../modes/WalkMode";
 import { Furniture3D } from "../furniture/Furniture3D";
 import type { FurniturePiece } from "../state/scheme";
@@ -261,6 +262,7 @@ export function Scene({
       )}
 
       {debug && <Stats />}
+      {debug && <Probe />}
     </Canvas>
   );
 }

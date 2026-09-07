@@ -64,6 +64,18 @@ const MIN_CORNER_DEG = 20;
 /** Clearance left short of a collinear neighbour, so nothing goes coplanar. */
 const CLEARANCE_FT = 0.02;
 
+/**
+ * A point on a wall's top edge: fraction along the wall, height above its floor.
+ *
+ * A fraction rather than an index, because the edge is no longer evenly
+ * sampled — a roof step inserts two points a hair apart so the wall can break
+ * vertically. See `topProfile`.
+ */
+type TopPoint = [t: number, height: number];
+
+/** Soffit change between adjacent samples that counts as a step, not a slope. */
+const STEP_FT = 1;
+
 const GROUP_OF: Record<Wall["kind"], WallGroup> = {
   "exterior-2x6": "exterior",
   "interior-2x4": "interior",
@@ -103,9 +115,14 @@ function topProfile(
   floorHeight: number,
   ext: Joint = { start: 0, end: 0 },
   samples = 24,
-): number[] {
+): TopPoint[] {
   const frame = model.frames.find((f) => f.id === wall.frame);
-  if (!frame) return [floorHeight, floorHeight];
+  if (!frame) {
+    return [
+      [0, floorHeight],
+      [1, floorHeight],
+    ];
+  }
 
   const a0 = frameToPage(wall.start, frame);
   const b0 = frameToPage(wall.end, frame);
@@ -115,12 +132,46 @@ function topProfile(
   const uy = (b0[1] - a0[1]) / len;
   const a: [number, number] = [a0[0] - ux * ext.start, a0[1] - uy * ext.start];
   const b: [number, number] = [b0[0] + ux * ext.end, b0[1] + uy * ext.end];
-  const out: number[] = [];
-  for (let i = 0; i <= samples; i++) {
-    const t = i / samples;
+
+  const heightAt = (t: number): number => {
     const at: [number, number] = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
     const soffit = roofUndersideAt(model, wall.level, at);
-    out.push(soffit === null ? floorHeight : Math.max(floorHeight, soffit));
+    return soffit === null ? floorHeight : Math.max(floorHeight, soffit);
+  };
+
+  const raw: TopPoint[] = [];
+  for (let i = 0; i <= samples; i++) raw.push([i / samples, heightAt(i / samples)]);
+
+  /*
+   * Where the roof STEPS, the wall steps with it.
+   *
+   * Evenly spaced samples joined by straight lines turn a vertical break into
+   * a ramp as steep as the sample spacing allows, and no steeper. Beside the
+   * entry door the tower's plane ends: the soffit goes from 22.5 ft to 11.7 ft
+   * within 0.7 ft of wall, and 24 samples drew that as a 10.8 ft diagonal
+   * slash across the facade — a torn wedge where the drawing has a clean
+   * vertical return up the side of the tower.
+   *
+   * So: find the break by bisection and emit two points either side of it.
+   * The pair is a hair apart in t, which reads as vertical and keeps the
+   * outline a simple monotone-in-x polygon that triangulates cleanly.
+   */
+  const out: TopPoint[] = [raw[0]!];
+  for (let i = 1; i < raw.length; i++) {
+    const [t0, h0] = raw[i - 1]!;
+    const [t1, h1] = raw[i]!;
+    if (Math.abs(h1 - h0) > STEP_FT) {
+      let lo = t0;
+      let hi = t1;
+      for (let k = 0; k < 24; k++) {
+        const mid = (lo + hi) / 2;
+        const h = heightAt(mid);
+        if (Math.abs(h - h0) <= Math.abs(h - h1)) lo = mid;
+        else hi = mid;
+      }
+      out.push([lo, h0], [hi, h1]);
+    }
+    out.push(raw[i]!);
   }
   return out;
 }
@@ -130,7 +181,7 @@ function wallShape(
   wall: Wall,
   length: number,
   height: number,
-  profile: number[] | null,
+  profile: TopPoint[] | null,
   /** Feet the start was grown by, so openings keep their drawn position. */
   shiftFt = 0,
 ): THREE.Shape {
@@ -141,7 +192,7 @@ function wallShape(
     // Walk the top edge back from the far end, so the outline stays a single
     // anticlockwise loop; reversing it makes ExtrudeGeometry triangulate wrong.
     for (let i = profile.length - 1; i >= 0; i--) {
-      shape.lineTo((i / (profile.length - 1)) * length, profile[i]!);
+      shape.lineTo(profile[i]![0] * length, profile[i]![1]);
     }
   } else {
     shape.lineTo(length, height);
@@ -227,11 +278,14 @@ function wallGeometry(
       : null;
   // The shape's own height must clear the tallest point of a raked top, or the
   // opening clamps below use a height the wall no longer has.
-  const height = profile ? Math.max(flat, ...profile) : flat;
-  const geo = new THREE.ExtrudeGeometry(wallShape(model, wall, length, height, profile, ext.start), {
-    depth: wall.thickness,
-    bevelEnabled: false,
-  });
+  const height = profile ? Math.max(flat, ...profile.map((p) => p[1])) : flat;
+  const geo = new THREE.ExtrudeGeometry(
+    wallShape(model, wall, length, height, profile, ext.start),
+    {
+      depth: wall.thickness,
+      bevelEnabled: false,
+    },
+  );
 
   // ExtrudeGeometry already gives us what we want: shape X runs along the wall,
   // shape Y is height, and depth is thickness along +Z. So the wall is already
@@ -303,7 +357,8 @@ export function wallAtPoint(
     const dx = bx - ax;
     const dz = bz - az;
     const len2 = dx * dx + dz * dz;
-    const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((point.x - ax) * dx + (point.z - az) * dz) / len2));
+    const t =
+      len2 === 0 ? 0 : Math.max(0, Math.min(1, ((point.x - ax) * dx + (point.z - az) * dz) / len2));
     const d = Math.hypot(point.x - (ax + t * dx), point.z - (az + t * dz));
     if (d > maxDistanceFt) continue;
     if (!best || d < best.d) best = { id: wall.id, d };
@@ -331,7 +386,7 @@ function stairwellProfile(
   wall: Wall,
   floorFt: number,
   flat: number,
-): number[] | null {
+): TopPoint[] | null {
   const frame = model.frames.find((f) => f.id === wall.frame);
   if (!frame) return null;
   const a = frameToPage(wall.start, frame);
@@ -342,12 +397,13 @@ function stairwellProfile(
   if (stairId === null) return null;
 
   const tops = stairProfile(model, a, b, stairId, wall.level);
-  if (!tops) return null;
-  return tops.map((topFt) =>
+  if (!tops || tops.length < 2) return null;
+  return tops.map((topFt, i): TopPoint => [
+    i / (tops.length - 1),
     // Never below the guard alone, never above the flat height the wall was
     // given: the drop it retains is the most it can ever need.
     Math.max(STAIRWELL_GUARD_FT, Math.min(flat, topFt - floorFt + STAIRWELL_GUARD_FT)),
-  );
+  ]);
 }
 
 /**
@@ -368,8 +424,6 @@ export function wallJoints(model: HouseModel, off: PlanOffset): Map<string, Join
       };
     })
     .filter((s): s is NonNullable<typeof s> => s !== null);
-
-
 
   const bearing = (a: readonly [number, number], b: readonly [number, number]): number => {
     const d = (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI;

@@ -24,9 +24,19 @@ const RAILING_THICKNESS_FT = 0.15;
  * 4 ft the terrace rails beside the ADU stair's head were raked as well.
  */
 const RAIL_ON_STAIR_FT = 1.5;
-/** Treads are drawn as lines; give them a real nosing depth to stand on. */
+/** Fallback going, for a flight of one step where none can be measured. */
 const TREAD_DEPTH_FT = 0.9;
-const TREAD_THICKNESS_FT = 0.25;
+/**
+ * Overlap between one step and the next, as a fraction of the going.
+ *
+ * Adjacent blocks that merely touch leave a hairline of z-fighting along every
+ * nosing. Two per cent of a 11" going is about an eighth of an inch.
+ */
+const STEP_OVERLAP = 1.02;
+/** Two flights further apart than this do not share a landing. */
+const LANDING_REACH_FT = 10;
+/** Least thickness for a landing slab, feet. */
+const LANDING_THICKNESS_FT = 0.75;
 
 /**
  * Merge, normalising index-ness first.
@@ -43,8 +53,7 @@ const TREAD_THICKNESS_FT = 0.25;
  */
 function merge(parts: THREE.BufferGeometry[]): THREE.BufferGeometry | null {
   if (parts.length === 0) return null;
-  const mixed =
-    parts.some((p) => p.index !== null) && parts.some((p) => p.index === null);
+  const mixed = parts.some((p) => p.index !== null) && parts.some((p) => p.index === null);
   const ready = mixed ? parts.map((p) => (p.index ? p.toNonIndexed() : p)) : parts;
   const m = mergeGeometries(ready, false);
   for (const p of parts) p.dispose();
@@ -130,6 +139,110 @@ function panel(
   return geo;
 }
 
+/** Midpoint of a drawn tread line. */
+const treadMid = (t: readonly number[]): [number, number] => [
+  (t[0]! + t[2]!) / 2,
+  (t[1]! + t[3]!) / 2,
+];
+
+/**
+ * A flight's going, measured from its own treads rather than assumed.
+ *
+ * The drawing gives tread lines, not depths, so the going is the spacing
+ * between them — 10" on the main stair, 11" on the site stairs. Using one
+ * constant for both left a gap on the coarser flights and an overlap on the
+ * finer ones.
+ */
+function flightGoing(treads: readonly (readonly number[])[]): number {
+  if (treads.length < 2) return TREAD_DEPTH_FT;
+  let sum = 0;
+  for (let i = 1; i < treads.length; i++) {
+    const a = treadMid(treads[i - 1]!);
+    const b = treadMid(treads[i]!);
+    sum += Math.hypot(b[0] - a[0], b[1] - a[1]);
+  }
+  const going = sum / (treads.length - 1);
+  return going > 0.1 ? going : TREAD_DEPTH_FT;
+}
+
+/**
+ * The landing where one flight turns into the next.
+ *
+ * Every stair in this house that changes direction does it on a landing — the
+ * main stair, the ADU stair down from the garage, and the east site stair all
+ * switch back — and the flights were being drawn with nothing between them, so
+ * each one climbed to its top step and stopped in mid air.
+ *
+ * The slab spans the last tread of the lower flight and the first tread of the
+ * upper one. Its top sits at the upper flight's own base, which is one riser
+ * above the lower flight's last tread — so the two flights meet on it exactly,
+ * without needing a landing to be stated anywhere in the model.
+ */
+function landings(
+  model: HouseModel,
+  levelId: string,
+  floorY: number,
+  off: PlanOffset,
+): THREE.BufferGeometry[] {
+  const byStair = new Map<string, HouseModel["stairs"]>();
+  for (const run of model.stairs) {
+    if (run.level !== levelId) continue;
+    byStair.set(run.stairId, [...(byStair.get(run.stairId) ?? []), run]);
+  }
+
+  const out: THREE.BufferGeometry[] = [];
+  for (const flights of byStair.values()) {
+    const sorted = [...flights].sort((p, q) => p.baseOffsetFt - q.baseOffsetFt);
+    for (let i = 1; i < sorted.length; i++) {
+      const lower = sorted[i - 1]!;
+      const upper = sorted[i]!;
+      const last = lower.treads[lower.treads.length - 1];
+      const first = upper.treads[0];
+      if (!last || !first) continue;
+      const lowerEnd = treadMid(last);
+      const upperStart = treadMid(first);
+      if (Math.hypot(upperStart[0] - lowerEnd[0], upperStart[1] - lowerEnd[1]) > LANDING_REACH_FT) {
+        continue;
+      }
+
+      // Order the quad so it does not cross itself: join each end of the lower
+      // tread to the nearer end of the upper one.
+      const a1: [number, number] = [last[0]!, last[1]!];
+      const a2: [number, number] = [last[2]!, last[3]!];
+      const b1: [number, number] = [first[0]!, first[1]!];
+      const b2: [number, number] = [first[2]!, first[3]!];
+      const straight =
+        Math.hypot(a2[0] - b1[0], a2[1] - b1[1]) + Math.hypot(a1[0] - b2[0], a1[1] - b2[1]);
+      const crossed =
+        Math.hypot(a2[0] - b2[0], a2[1] - b2[1]) + Math.hypot(a1[0] - b1[0], a1[1] - b1[1]);
+      const quad = straight <= crossed ? [a1, a2, b1, b2] : [a1, a2, b2, b1];
+
+      const top = floorY + upper.baseOffsetFt;
+      const thickness = Math.max(LANDING_THICKNESS_FT, upper.riseFt);
+      /*
+       * Built in world XZ and laid flat.
+       *
+       * ExtrudeGeometry works in the shape's XY and pushes along +Z, so the
+       * shape carries (worldX, -worldZ) and a quarter turn about X brings the
+       * extrusion onto the vertical. Negating Z in the shape is what keeps the
+       * turn from mirroring the landing.
+       */
+      const shape = new THREE.Shape();
+      quad.forEach((p, k) => {
+        const [wx, wz] = planToWorldXZ(p, off);
+        if (k === 0) shape.moveTo(wx, -wz);
+        else shape.lineTo(wx, -wz);
+      });
+      shape.closePath();
+      const geo = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false });
+      geo.rotateX(-Math.PI / 2);
+      geo.translate(0, top - thickness, 0);
+      out.push(geo);
+    }
+  }
+  return out;
+}
+
 export interface BuiltFeatures {
   decks: Record<string, THREE.BufferGeometry>;
   railings: Record<string, THREE.BufferGeometry>;
@@ -175,9 +288,21 @@ export function buildFeatures(model: HouseModel): BuiltFeatures {
     const rail = merge(railParts);
     if (rail) railings[level.id] = rail;
 
+    /*
+     * Steps as SOLIDS, not floating slabs.
+     *
+     * A tread was drawn as a 3" plate at its own height, which from outside
+     * read as a ladder: daylight between every step, and the ADU stairwell a
+     * black gash in the ground. A stair is a mass with risers. Each step is a
+     * block one riser tall whose top is the tread, so it lands exactly on the
+     * step below and the flight comes out continuous, closed, and with a
+     * stepped soffit — which is what a poured concrete site stair is, and near
+     * enough to a boxed interior one.
+     */
     const stepParts: THREE.BufferGeometry[] = [];
     for (const run of model.stairs) {
       if (run.level !== level.id) continue;
+      const going = flightGoing(run.treads);
       run.treads.forEach((t, i) => {
         // Every flight climbs from treads[0]. `baseOffsetFt` carries the height
         // reached by the flight below, so a switchback's upper flight starts at
@@ -186,14 +311,15 @@ export function buildFeatures(model: HouseModel): BuiltFeatures {
         const g = panel(
           [t[0], t[1]],
           [t[2], t[3]],
-          y - TREAD_THICKNESS_FT,
-          TREAD_THICKNESS_FT,
-          TREAD_DEPTH_FT,
+          y - run.riseFt,
+          run.riseFt,
+          going * STEP_OVERLAP,
           off,
         );
         if (g) stepParts.push(g);
       });
     }
+    for (const g of landings(model, level.id, floorY, off)) stepParts.push(g);
     const step = merge(stepParts);
     if (step) stairs[level.id] = step;
   }
@@ -264,7 +390,9 @@ export function buildFeatures(model: HouseModel): BuiltFeatures {
         const planX = pos.getX(i) + off.x;
         const planY = off.z - pos.getZ(i);
         const z =
-          r.topFt + (planX - r.originAt[0]) * r.gradient[0] + (planY - r.originAt[1]) * r.gradient[1];
+          r.topFt +
+          (planX - r.originAt[0]) * r.gradient[0] +
+          (planY - r.originAt[1]) * r.gradient[1];
         pos.setY(i, base + z + pos.getY(i));
       }
       pos.needsUpdate = true;
