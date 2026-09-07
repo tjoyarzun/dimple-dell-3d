@@ -52,7 +52,13 @@ function well() {
     ],
     rooms: [],
     stairs: [flight("F1", [0, 0], 17, 0)],
-    railings: [{ level: "L1", a: [1.6, 0], b: [1.6, 13.6] }],
+    railings: [
+      // The stair's own rail, on the floor the flight is measured from.
+      { level: "L1", a: [1.6, 0], b: [1.6, 13.6] },
+      // The guard around the hole it comes up through, in the same place but
+      // on the floor above. This one must stay level.
+      { level: "L2", a: [1.6, 0], b: [1.6, 13.6] },
+    ],
   });
 }
 
@@ -80,7 +86,7 @@ describe("nearestTread", () => {
 describe("stairAlong", () => {
   it("claims a run that follows the stair", () => {
     const m = well();
-    expect(stairAlong(m, [1.6, 0], [1.6, 13.6], 1.5, 0.6)).toBe("S1");
+    expect(stairAlong(m, [1.6, 0], [1.6, 13.6], 1.5, 0.6, "L1")).toBe("S1");
   });
 
   it("does not let a long run be claimed by brushing a stair's end", () => {
@@ -90,24 +96,94 @@ describe("stairAlong", () => {
      * guardrail at the elevation of somewhere else.
      */
     const m = well();
-    expect(stairAlong(m, [1.6, 0], [1.6, 60], 1.5, 0.6)).toBeNull();
+    expect(stairAlong(m, [1.6, 0], [1.6, 60], 1.5, 0.6, "L1")).toBeNull();
     // With a low bar — how the flagged stairwell walls ask — it is claimed.
-    expect(stairAlong(m, [1.6, 0], [1.6, 60], 1.5, 0.15)).toBe("S1");
+    expect(stairAlong(m, [1.6, 0], [1.6, 60], 1.5, 0.15, "L1")).toBe("S1");
+  });
+});
+
+describe("levels", () => {
+  it("does not let a floor's guardrail follow a stair below it", () => {
+    /*
+     * The regression Tommy caught: "what happened to the railing on the deck?"
+     *
+     * A stair's own rail and the GUARD around the hole it comes up through sit
+     * right beside the same treads. The rail rakes; the guard is a floor edge
+     * and stays level. Without the level filter the main deck's guardrail was
+     * dragged from +3 down to -4.8, into the stairwell.
+     */
+    const m = well();
+    const rail: [readonly [number, number], readonly [number, number]] = [
+      [1.6, 0],
+      [1.6, 13.6],
+    ];
+    // The flight is measured from L1, so an L1 rail beside it rakes...
+    expect(stairAlong(m, rail[0], rail[1], 1.5, 0.6, "L1")).toBe("S1");
+    // ...and a rail on the floor ABOVE, in the same place, does not.
+    expect(stairAlong(m, rail[0], rail[1], 1.5, 0.6, "L2")).toBeNull();
+  });
+
+  it("builds the guard above a stair flat, and the stair's own rail raked", () => {
+    /*
+     * Both rails are in the SAME place; only their level differs. Asserted on
+     * the built geometry, because the decision has two paths — which stair a
+     * run belongs to, and which treads its profile reads — and an earlier fix
+     * filtered only the second. That left the guard flat at elevation zero by
+     * coincidence, since zero happens to be the upper floor.
+     */
+    const built = buildFeatures(well()).railings;
+    const spanY = (geo: (typeof built)[string]): number => {
+      geo!.computeBoundingBox();
+      return geo!.boundingBox!.max.y - geo!.boundingBox!.min.y;
+    };
+    // The stair climbs 10.2 ft, so its rail spans that plus its own height.
+    expect(spanY(built.L1!), "the stair's rail rakes").toBeGreaterThan(8);
+    // The guard is a floor edge: its own height and nothing more.
+    expect(spanY(built.L2!), "the guard above stays level").toBeCloseTo(3, 1);
+  });
+
+  it("keeps every flat railing at its own floor", () => {
+    const model = loadModel();
+    for (const level of model.levels) {
+      const geo = buildFeatures(model).railings[level.id];
+      if (!geo) continue;
+      geo.computeBoundingBox();
+      // Nothing may sit below its own floor unless it is on a stair that
+      // descends from it — measured against the lowest stair beside it.
+      const lowestStair = Math.min(
+        ...model.stairs
+          .filter((st) => st.level === level.id)
+          .map((st) => level.elevation + st.baseOffsetFt),
+        level.elevation,
+      );
+      expect(geo.boundingBox!.min.y, `${level.id} railings`).toBeGreaterThan(lowestStair - 1.5);
+    }
   });
 });
 
 describe("stairProfile", () => {
   it("descends with the stair", () => {
-    const p = stairProfile(well(), [1.6, 13.6], [1.6, 0], "S1");
+    const p = stairProfile(well(), [1.6, 13.6], [1.6, 0], "S1", "L1")!;
+    expect(p).not.toBeNull();
     expect(p[0]!).toBeGreaterThan(p[p.length - 1]!);
     // 17 treads at 0.6 ft: about 10 ft of fall across the run.
     expect(p[0]! - p[p.length - 1]!).toBeGreaterThan(8);
   });
 
+  it("returns nothing at all rather than a profile of zeros", () => {
+    /*
+     * Zeros are not a neutral answer — they are an ELEVATION. A rail placed at
+     * absolute zero lands on the upper floor wherever it happens to be, and it
+     * read as correct only because this house's upper floor IS the zero datum.
+     */
+    expect(stairProfile(well(), [1.6, 0], [1.6, 13.6], "S1", "L2")).toBeNull();
+    expect(stairProfile(well(), [90, 90], [90, 100], "S1", "L1")).toBeNull();
+  });
+
   it("holds level where the run carries on past the stair", () => {
     // What the ground does either side of a cut. Dropping to zero instead
     // would put the wall's top below its own floor.
-    const p = stairProfile(well(), [1.6, 0], [1.6, 40], "S1");
+    const p = stairProfile(well(), [1.6, 0], [1.6, 40], "S1", "L1")!;
     const top = Math.max(...p);
     expect(p[p.length - 1]!).toBeCloseTo(top, 3);
     expect(Math.min(...p)).toBeGreaterThan(-11);
@@ -200,9 +276,10 @@ describe("the real ADU stairwell", () => {
         p[0] * Math.cos(rot) - p[1] * Math.sin(rot) + frame.origin[0],
         p[0] * Math.sin(rot) + p[1] * Math.cos(rot) + frame.origin[1],
       ];
-      const id = stairAlong(model, toPage(w.start), toPage(w.end), 4, 0.15);
+      const id = stairAlong(model, toPage(w.start), toPage(w.end), 4, 0.15, w.level);
       expect(id, `${w.id} found no stair to follow`).not.toBeNull();
-      const tops = stairProfile(model, toPage(w.start), toPage(w.end), id!);
+      const tops = stairProfile(model, toPage(w.start), toPage(w.end), id!, w.level)!;
+      expect(tops, `${w.id} profile`).not.toBeNull();
       const level = model.levels.find((l) => l.id === w.level)!;
       // Every sample below the flat height it would otherwise stand at.
       for (const t of tops) {

@@ -148,16 +148,10 @@ export function buildFeatures(model: HouseModel): BuiltFeatures {
        * touching it while a terrace rail a couple of feet outboard is not. At
        * 4 ft the deck rails beside the stair's head were being raked too.
        */
-      const onStair = stairAlong(model, r.a, r.b, RAIL_ON_STAIR_FT, 0.6);
-      const g = onStair
-        ? rakedPanel(
-            r.a,
-            r.b,
-            stairProfile(model, r.a, r.b, onStair),
-            RAILING_HEIGHT_FT,
-            RAILING_THICKNESS_FT,
-            off,
-          )
+      const onStair = stairAlong(model, r.a, r.b, RAIL_ON_STAIR_FT, 0.6, level.id);
+      const tops = onStair ? stairProfile(model, r.a, r.b, onStair, level.id) : null;
+      const g = tops
+        ? rakedPanel(r.a, r.b, tops, RAILING_HEIGHT_FT, RAILING_THICKNESS_FT, off)
         : panel(r.a, r.b, floorY, RAILING_HEIGHT_FT, RAILING_THICKNESS_FT, off);
       if (g) railParts.push(g);
     }

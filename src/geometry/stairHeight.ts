@@ -38,17 +38,25 @@ export interface StairReach {
  *
  * `only` narrows the search to one stair, which matters where two stairs share
  * a landing: a rail on one of them must not pick up the other's height.
+ *
+ * `level` narrows it to flights measured from that floor, and is the difference
+ * between a stair's own rail and the GUARD around the hole it comes up
+ * through. Both sit right beside the same treads. The stair's rail rakes; the
+ * guard is a floor edge and stays level — and raking it dragged the main
+ * deck's guardrail from +3 down to -4.8, into the stairwell.
  */
 export function nearestTread(
   model: HouseModel,
   at: readonly [number, number],
   maxFt = 6,
   only?: string,
+  level?: string,
 ): StairReach | null {
   let best: StairReach | null = null;
 
   for (const run of model.stairs) {
     if (only !== undefined && run.stairId !== only) continue;
+    if (level !== undefined && run.level !== level) continue;
     for (const [i, t] of run.treads.entries()) {
       // Distance to the tread LINE, not to its midpoint: a tread is 3 ft wide
       // and a rail sits at one end of it, half a tread away from the middle.
@@ -99,13 +107,14 @@ export function stairAlong(
   b: readonly [number, number],
   maxFt = 3,
   minFraction = 0.5,
+  level?: string,
   samples = 8,
 ): string | null {
   const near = new Map<string, { count: number; best: number }>();
   for (let i = 0; i <= samples; i++) {
     const t = i / samples;
     const at: [number, number] = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-    const hit = nearestTread(model, at, maxFt);
+    const hit = nearestTread(model, at, maxFt, undefined, level);
     if (!hit) continue;
     const seen = near.get(hit.stairId) ?? { count: 0, best: Infinity };
     seen.count++;
@@ -141,23 +150,34 @@ export function stairProfile(
   a: readonly [number, number],
   b: readonly [number, number],
   stairId: string,
+  level?: string,
   samples = 16,
   maxFt = 6,
-): number[] {
-  const out: number[] = [];
-  let last: number | null = null;
+): number[] | null {
+  const raw: (number | null)[] = [];
   for (let i = 0; i <= samples; i++) {
     const t = i / samples;
     const at: [number, number] = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-    const hit = nearestTread(model, at, maxFt, stairId);
-    if (hit) last = hit.topFt;
-    out.push(last ?? 0);
+    raw.push(nearestTread(model, at, maxFt, stairId, level)?.topFt ?? null);
   }
-  // A run that starts before the stair does gets the first known height, so
-  // the profile never begins at zero.
-  const first = out.find((v) => v !== 0);
-  if (first !== undefined) {
-    for (let i = 0; i < out.length && out[i] === 0; i++) out[i] = first;
+
+  /*
+   * Null rather than a profile of zeros when nothing is found.
+   *
+   * Zeros are not a neutral answer — they are an ELEVATION, and placing a rail
+   * at absolute zero puts it at the upper floor wherever it happens to be. It
+   * read as correct only because the upper floor of this house is the zero
+   * datum. The caller falls back to a flat run instead.
+   */
+  if (raw.every((v) => v === null)) return null;
+
+  // Hold the last known height where the run carries on past the stair, and
+  // back-fill the start with the first, so the ends level off.
+  const out: number[] = [];
+  let last = raw.find((v) => v !== null)!;
+  for (const v of raw) {
+    if (v !== null) last = v;
+    out.push(last);
   }
   return out;
 }

@@ -200,6 +200,28 @@ spent 5.4 KB of the budget before any furniture. Inverted to finish→walls it i
 painted house plus 30 pieces now fits in a link. Past that, download the file — a scheme has no size
 limit, only a URL does.
 
+## The backdrop
+
+The horizon behind the model is **painted, not photographed** — a watercolour panorama drawn to a
+canvas at run time, from a palette sampled off a construction photo taken from the lot.
+
+The photograph stays outside the repository. It is a picture of the land with GPS in its EXIF, and
+this repo is a searchable floor plan of an occupied home already; `.gitignore` blocks raster
+formats outright, and the app ships no image assets at all, so nothing is lost by it. What crossed
+into the code is twelve hex values and a description of the skyline.
+
+It is **equirectangular**, which is the point: three samples a background by direction with
+`u = atan2(z, x) / 2π + 0.5`, so the middle of the image is +X, and +X is east here because
+`planToWorldXZ` maps plan north to −Z. The Wasatch front is east of Dimple Dell, so painting the
+massif at the middle of the canvas puts it east of the house — and it stays there as you orbit. A
+flat backdrop would swing around with the camera and read as wallpaper.
+
+Two things it deliberately is not. The warm glow sits in the west, where the sun was in the
+photograph, and does **not** follow the sun slider: the texture is baked once, and redrawing a
+2048×1024 canvas per frame to chase a slider is not worth it. And it is set as `scene.background`
+only, never `scene.environment` — lighting the model from a painting would take the sun away from
+the viewer, who is meant to be driving it.
+
 ## Materials
 
 Finishes are **drawn procedurally at real-world scale**, not photographed. The question a mockup

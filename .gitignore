@@ -18,3 +18,15 @@ tools/out/
 
 # Local render captures — they are the floor plan, see Privacy
 screenshots/
+
+# Photographs. Site photos carry GPS in their EXIF, which is the one piece of
+# data this repo works hardest to keep out — and the app ships no raster assets
+# at all, every texture being drawn at run time, so nothing here is a loss.
+*.jpg
+*.jpeg
+*.png
+*.heic
+*.heif
+*.webp
+*.tif
+*.tiff

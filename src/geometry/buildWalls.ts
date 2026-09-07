@@ -338,10 +338,12 @@ function stairwellProfile(
   const b = frameToPage(wall.end, frame);
   // A low fraction: these are gated by `Wall.stairwell` already, and the
   // runs carry on past the well. See stairAlong.
-  const stairId = stairAlong(model, a, b, 4, 0.15);
+  const stairId = stairAlong(model, a, b, 4, 0.15, wall.level);
   if (stairId === null) return null;
 
-  return stairProfile(model, a, b, stairId).map((topFt) =>
+  const tops = stairProfile(model, a, b, stairId, wall.level);
+  if (!tops) return null;
+  return tops.map((topFt) =>
     // Never below the guard alone, never above the flat height the wall was
     // given: the drop it retains is the most it can ever need.
     Math.max(STAIRWELL_GUARD_FT, Math.min(flat, topFt - floorFt + STAIRWELL_GUARD_FT)),

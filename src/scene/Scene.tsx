@@ -9,6 +9,7 @@ import { House } from "./House";
 import { Lighting } from "./Lighting";
 import { materials } from "./Materials";
 import { presetById, presetPosition } from "./cameraPresets";
+import { makeBackdrop } from "./backdrop";
 import { WalkMode } from "../modes/WalkMode";
 import { Furniture3D } from "../furniture/Furniture3D";
 import type { FurniturePiece } from "../state/scheme";
@@ -102,6 +103,31 @@ function CameraRig({
   return null;
 }
 
+/**
+ * The lot's own horizon, behind everything.
+ *
+ * Set as `scene.background` rather than as a mesh, so it is infinitely far
+ * away, needs no geometry, and cannot be walked into. Equirectangular, so the
+ * Wasatch stays east of the house as the camera orbits — see backdrop.ts.
+ *
+ * NOT set as `scene.environment`: that would light the model from the painting,
+ * and the lighting here is a controllable sun the viewer drives with a slider.
+ */
+function Backdrop() {
+  const scene = useThree((s) => s.scene);
+  useEffect(() => {
+    const tex = makeBackdrop();
+    if (!tex) return;
+    const previous = scene.background;
+    scene.background = tex;
+    return () => {
+      scene.background = previous;
+      tex.dispose();
+    };
+  }, [scene]);
+  return null;
+}
+
 export function Scene({
   model,
   visibleLevels,
@@ -160,6 +186,7 @@ export function Scene({
         gl.toneMappingExposure = 1.15;
       }}
     >
+      <Backdrop />
       {walkLevel === null && <CameraRig view={view} extent={extent} recentreNonce={recentreNonce} />}
       <Lighting azimuth={sunAzimuth} elevation={sunElevation} extent={extent} />
 
