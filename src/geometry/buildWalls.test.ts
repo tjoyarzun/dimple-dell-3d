@@ -9,7 +9,8 @@
  * NOT happen where they do not.
  */
 import { describe, it, expect } from "vitest";
-import { buildWalls } from "./buildWalls";
+import { buildWalls, wallJoints } from "./buildWalls";
+import { planOffset, frameToWorldXZ } from "./coords";
 import { loadModel, parseModel } from "../model/loadModel";
 
 /** Two walls: one fixed, one perpendicular whose foot is `gap` ft from its end. */
@@ -88,5 +89,150 @@ describe("wall joints", () => {
     expect(built.wallCount).toBe(model.walls.length);
     const holes = model.walls.reduce((n, w) => n + w.openings.length, 0);
     expect(holes).toBeGreaterThan(40);
+  });
+});
+
+/**
+ * Coplanar faces, which is what a corner fix gets WRONG.
+ *
+ * Two overlapping walls whose faces land in the same plane, facing the same
+ * way, both render at the same depth and the winner changes as the camera
+ * moves. On screen that is a flicker, not a hole, so it reads as an unrelated
+ * bug — and growing walls into their neighbours is exactly how to cause it.
+ */
+describe("wall joints never create a coplanar overlap", () => {
+  const model = loadModel();
+  const off = planOffset(model);
+  const joints = wallJoints(model, off);
+
+  /** Every wall as its GROWN world segment, which is what gets extruded. */
+  const grown = model.walls.map((w) => {
+    const frame = model.frames.find((f) => f.id === w.frame)!;
+    const a = frameToWorldXZ(w.start, frame, off);
+    const b = frameToWorldXZ(w.end, frame, off);
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    const ux = (b[0] - a[0]) / len;
+    const uy = (b[1] - a[1]) / len;
+    const j = joints.get(w.id) ?? { start: 0, end: 0 };
+    return {
+      w,
+      a: [a[0] - ux * j.start, a[1] - uy * j.start] as [number, number],
+      b: [b[0] + ux * j.end, b[1] + uy * j.end] as [number, number],
+      grew: j.start + j.end,
+    };
+  });
+
+  const bearing = (a: readonly [number, number], b: readonly [number, number]): number => {
+    const d = (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI;
+    return ((d % 180) + 180) % 180;
+  };
+
+  it("leaves no pair of walls sharing a face plane where they overlap", () => {
+    const offenders: string[] = [];
+    for (let i = 0; i < grown.length; i++) {
+      for (let j = i + 1; j < grown.length; j++) {
+        const A = grown[i]!;
+        const B = grown[j]!;
+        if (A.w.level !== B.w.level) continue;
+        const delta = Math.abs(bearing(A.a, A.b) - bearing(B.a, B.b));
+        if (Math.min(delta, 180 - delta) > 5) continue;
+
+        const la = Math.hypot(A.b[0] - A.a[0], A.b[1] - A.a[1]) || 1;
+        const ux = (A.b[0] - A.a[0]) / la;
+        const uy = (A.b[1] - A.a[1]) / la;
+        const along = (p: readonly [number, number]): number =>
+          (p[0] - A.a[0]) * ux + (p[1] - A.a[1]) * uy;
+        const lo = Math.min(along(B.a), along(B.b));
+        const hi = Math.max(along(B.a), along(B.b));
+        if (hi < 0.05 || lo > la - 0.05) continue; // no overlap along the run
+
+        // A's faces sit at +/- tA/2 across; B's at perp +/- tB/2. Two faces
+        // pointing the same way coincide when the centrelines do, or when the
+        // offset is half the difference in thickness — which is two collinear
+        // walls sharing a flush face, and completely normal construction.
+        const perp = (B.a[0] - A.a[0]) * -uy + (B.a[1] - A.a[1]) * ux;
+        const half = (A.w.thickness - B.w.thickness) / 2;
+        const nearest = Math.min(Math.abs(perp), Math.abs(perp - half), Math.abs(perp + half));
+        if (nearest > 0.02) continue;
+        offenders.push(
+          `${A.w.id}/${B.w.id} overlap ${(Math.min(hi, la) - Math.max(lo, 0)).toFixed(2)}ft`,
+        );
+      }
+    }
+    expect(offenders, offenders.join("  ")).toEqual([]);
+  });
+
+  it("still grows the ends that genuinely terminate at a corner", () => {
+    // The count that matters: not every end, only the ones that stop at a
+    // corner. A wall carrying on through a junction never needed filling.
+    const growing = grown.filter((g) => g.grew > 0).length;
+    expect(growing).toBeGreaterThan(30);
+    expect(growing).toBeLessThan(model.walls.length * 2);
+  });
+});
+
+describe("wall joints leave a through wall alone", () => {
+  /** A wall split in two where a stem crosses it, as the drawing has it. */
+  const split = (stemThickness: number) =>
+    parseModel({
+      units: "feet",
+      project: { name: "t" },
+      levels: [
+        { id: "L1", name: "One", elevation: 0, defaultCeilingHeight: 9, conditionedSF: 100 },
+      ],
+      frames: [{ id: "main", origin: [0, 0], rotationDeg: 0 }],
+      openings: {},
+      walls: [
+        // Two collinear pieces, ends 0.5 ft apart — the stem's thickness.
+        {
+          id: "T1",
+          level: "L1",
+          frame: "main",
+          start: [0, 0],
+          end: [10, 0],
+          thickness: 0.5,
+          kind: "interior-2x4",
+          openings: [],
+        },
+        {
+          id: "T2",
+          level: "L1",
+          frame: "main",
+          start: [10.5, 0],
+          end: [20, 0],
+          thickness: 0.5,
+          kind: "interior-2x4",
+          openings: [],
+        },
+        // The stem, landing between them.
+        {
+          id: "S",
+          level: "L1",
+          frame: "main",
+          start: [10.25, 0],
+          end: [10.25, 8],
+          thickness: stemThickness,
+          kind: "exterior-2x6",
+          openings: [],
+        },
+      ],
+      rooms: [],
+    });
+
+  it("does not grow two collinear pieces through each other", () => {
+    /*
+     * Both pieces end at the stem, so both would reach into it by half its
+     * thickness — 0.25 ft each across a 0.5 ft gap, meeting in the middle with
+     * their centrelines coincident. That is a flickering overlap the length of
+     * the stem, and it happened at 146 junctions.
+     */
+    const model = split(0.5);
+    const joints = wallJoints(model, planOffset(model));
+    const t1 = joints.get("T1")!;
+    const t2 = joints.get("T2")!;
+    // Each may approach the other, but they must not meet.
+    expect(t1.end + t2.start).toBeLessThan(0.5);
+    // The stem itself has no collinear continuation, so it still grows.
+    expect(joints.get("S")!.start).toBeGreaterThan(0);
   });
 });

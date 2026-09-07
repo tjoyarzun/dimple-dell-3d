@@ -617,13 +617,42 @@ export function closeJogs(
     }
   }
 
+  /*
+   * One return per corner, not one per PAIR.
+   *
+   * The loop above asks the question of every pair of walls, and a corner where
+   * three or more runs step past each other answers yes several times over —
+   * 25 of the 28 returns had another within a foot of it, several exactly
+   * coincident. Coincident solids fight for the depth buffer, which is a
+   * flicker on screen rather than a hole, so it looks like a different bug
+   * entirely.
+   *
+   * Clustered by midpoint and the longest kept, because the longest spans the
+   * deepest step and a shorter one at the same corner sits inside it anyway.
+   */
+  const SAME_CORNER_FT = 1.2;
+  const midOf = (r: Wall): [number, number] => {
+    const a = toPlan(r.start, r.frame);
+    const b = toPlan(r.end, r.frame);
+    return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  };
+  const kept: Wall[] = [];
+  for (const r of [...returns].sort((x, y) => y.lengthFt - x.lengthFt)) {
+    const m = midOf(r);
+    const near = kept.some((k) => {
+      const q = midOf(k);
+      return Math.hypot(m[0] - q[0], m[1] - q[1]) < SAME_CORNER_FT;
+    });
+    if (!near) kept.push(r);
+  }
+
   return {
     walls: plan.map(({ w, a, b }) => {
       const start = toLocal(a, w.frame);
       const end = toLocal(b, w.frame);
       return { ...w, start, end, lengthFt: Math.hypot(end[0] - start[0], end[1] - start[1]) };
     }),
-    returns,
+    returns: kept,
   };
 }
 

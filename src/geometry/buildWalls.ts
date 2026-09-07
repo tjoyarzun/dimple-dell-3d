@@ -15,13 +15,13 @@ import { roofUndersideAt } from "./roofHeight";
 export type WallGroup = "exterior" | "interior" | "foundation";
 
 /** How far to grow each end of a wall into the wall it butts against, feet. */
-interface Joint {
+export interface Joint {
   start: number;
   end: number;
 }
 
 /**
- * A butt joint leaves a notch, and there are 254 of them.
+ * A butt joint leaves a notch, and there are hundreds of them.
  *
  * A wall is extruded from its centreline endpoints outward by half its
  * thickness, so where wall A ends against wall B, the square beyond A's end and
@@ -34,10 +34,34 @@ interface Joint {
  * The model's centrelines are untouched — they are the drawing's own numbers —
  * and the openings shift with the extension so nothing moves relative to the
  * wall it is cut into.
+ *
+ * Two conditions, and both exist because getting them wrong makes the corners
+ * FLICKER — coplanar faces fight for the depth buffer, and the winner changes
+ * as the camera moves. That looks like a different bug entirely.
+ *
+ * 1. Only into a wall whose own END is here, at an ANGLE. A notch exists
+ *    because two faces meet at a corner. A wall that merely lands on another's
+ *    side has no notch — the ground beyond its end is inside the wall it landed
+ *    on — and two parallel walls have no corner at all.
+ * 2. Never past a collinear neighbour's end, measured ALONG the direction of
+ *    growth. A through wall split in two where a stem crosses it has both
+ *    pieces reaching into that stem, and they grow through EACH OTHER; and
+ *    because two collinear walls of different thickness sit offset across,
+ *    sharing a flush face, the straight-line distance between their ends
+ *    overstates the gap and lets it happen anyway.
+ *
+ * Between them these take the growing ends from 254 to 47 — and 47 is the right
+ * number. It is the count of ends that genuinely terminate at a corner; a wall
+ * that continues through a junction never needed filling, because the wall that
+ * stops there does the filling.
  */
 const TOUCH_FT = 0.4;
 /** Nothing needs more than this; a bigger gap is a hole, not a joint. */
 const MAX_JOINT_FT = 0.5;
+/** Below this the walls count as parallel, so there is no corner to fill. */
+const MIN_CORNER_DEG = 20;
+/** Clearance left short of a collinear neighbour, so nothing goes coplanar. */
+const CLEARANCE_FT = 0.02;
 
 const GROUP_OF: Record<Wall["kind"], WallGroup> = {
   "exterior-2x6": "exterior",
@@ -284,7 +308,7 @@ export function wallAtPoint(
  * Computed once for the whole model rather than per wall, because it is an
  * all-pairs question and the answer for a wall depends on every other.
  */
-function wallJoints(model: HouseModel, off: PlanOffset): Map<string, Joint> {
+export function wallJoints(model: HouseModel, off: PlanOffset): Map<string, Joint> {
   const seg = model.walls
     .map((w) => {
       const frame = model.frames.find((f) => f.id === w.frame);
@@ -297,29 +321,53 @@ function wallJoints(model: HouseModel, off: PlanOffset): Map<string, Joint> {
     })
     .filter((s): s is NonNullable<typeof s> => s !== null);
 
-  const distToSeg = (p: readonly [number, number], a: number[], b: number[]): number => {
-    const dx = b[0]! - a[0]!;
-    const dy = b[1]! - a[1]!;
-    const l2 = dx * dx + dy * dy;
-    const t =
-      l2 === 0 ? 0 : Math.max(0, Math.min(1, ((p[0] - a[0]!) * dx + (p[1] - a[1]!) * dy) / l2));
-    return Math.hypot(p[0] - (a[0]! + t * dx), p[1] - (a[1]! + t * dy));
+
+
+  const bearing = (a: readonly [number, number], b: readonly [number, number]): number => {
+    const d = (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI;
+    return ((d % 180) + 180) % 180;
   };
 
   const out = new Map<string, Joint>();
   for (const s of seg) {
-    const reach = (p: readonly [number, number]): number => {
+    const mine = bearing(s.a, s.b);
+    const len = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]) || 1;
+    const ux = (s.b[0] - s.a[0]) / len;
+    const uy = (s.b[1] - s.a[1]) / len;
+
+    /** Growth at one end, `dir` pointing out of the wall there. */
+    const reach = (p: readonly [number, number], dir: readonly [number, number]): number => {
       let best = 0;
+      let cap = MAX_JOINT_FT;
       for (const o of seg) {
         if (o.w.id === s.w.id || o.w.level !== s.w.level) continue;
-        if (distToSeg(p, o.a, o.b) > TOUCH_FT) continue;
-        // Half the NEIGHBOUR's thickness: centreline to its far face, which is
-        // exactly how far this wall has to reach to fill the corner.
-        best = Math.max(best, o.w.thickness / 2);
+        const delta = Math.abs(mine - bearing(o.a, o.b));
+        const angle = Math.min(delta, 180 - delta);
+
+        if (angle >= MIN_CORNER_DEG) {
+          // A corner, but only if the neighbour ENDS here too.
+          const toEnds = Math.min(
+            Math.hypot(p[0] - o.a[0], p[1] - o.a[1]),
+            Math.hypot(p[0] - o.b[0], p[1] - o.b[1]),
+          );
+          if (toEnds > TOUCH_FT) continue;
+          // Half the NEIGHBOUR's thickness: centreline to its far face, which
+          // is exactly how far this wall must reach to fill the corner.
+          best = Math.max(best, o.w.thickness / 2);
+          continue;
+        }
+
+        // Collinear: cap short of its end, measured along the growth.
+        for (const e of [o.a, o.b]) {
+          const ahead = (e[0] - p[0]) * dir[0] + (e[1] - p[1]) * dir[1];
+          if (ahead < -0.05 || ahead > 1.5) continue;
+          cap = Math.min(cap, Math.max(0, ahead / 2 - CLEARANCE_FT));
+        }
       }
-      return Math.min(best, MAX_JOINT_FT);
+      return Math.min(best, cap);
     };
-    out.set(s.w.id, { start: reach(s.a), end: reach(s.b) });
+
+    out.set(s.w.id, { start: reach(s.a, [-ux, -uy]), end: reach(s.b, [ux, uy]) });
   }
   return out;
 }

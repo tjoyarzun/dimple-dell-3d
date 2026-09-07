@@ -99,6 +99,60 @@ console.log(
   `  walls under 1.5 ft: ${shorty.length} (excluding ${m.walls.filter((w) => w.corner).length} corner returns)`,
 );
 
+/*
+ * Coplanar faces, which show up as FLICKER rather than as a hole.
+ *
+ * Two overlapping walls whose faces land in the same plane, facing the same
+ * way, both render at the same depth and the winner changes as the camera
+ * moves. It is invisible in the code and unmistakable on screen, so it needs a
+ * number here. Backface culling means face-to-face CONTACT is fine — only
+ * same-facing faces in one plane fight.
+ *
+ * Two ways this has happened: growing a wall into a collinear neighbour to
+ * fill a corner that was not there, and emitting one corner return per PAIR of
+ * walls at a corner where three runs meet.
+ */
+const bearingOf = (a: readonly [number, number], b: readonly [number, number]): number => {
+  const d = (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI;
+  return ((d % 180) + 180) % 180;
+};
+let coplanar = 0;
+const coplanarList: string[] = [];
+for (let i = 0; i < W.length; i++) {
+  for (let j = i + 1; j < W.length; j++) {
+    const A = W[i]!;
+    const B = W[j]!;
+    if (A.level !== B.level) continue;
+    const delta = Math.abs(bearingOf(A.pa, A.pb) - bearingOf(B.pa, B.pb));
+    if (Math.min(delta, 180 - delta) > 5) continue;
+
+    const la = Math.hypot(A.pb[0] - A.pa[0], A.pb[1] - A.pa[1]) || 1;
+    const ux = (A.pb[0] - A.pa[0]) / la;
+    const uy = (A.pb[1] - A.pa[1]) / la;
+    // Do they overlap along their shared direction at all?
+    const along = (p: readonly [number, number]): number =>
+      (p[0] - A.pa[0]) * ux + (p[1] - A.pa[1]) * uy;
+    const lo = Math.min(along(B.pa), along(B.pb));
+    const hi = Math.max(along(B.pa), along(B.pb));
+    if (hi < 0.05 || lo > la - 0.05) continue;
+
+    const perp = (B.pa[0] - A.pa[0]) * -uy + (B.pa[1] - A.pa[1]) * ux;
+    // Faces of A at +/- tA/2; of B at perp +/- tB/2. Same-facing pairs align
+    // when the centrelines coincide, or when the offset is half the difference
+    // in thickness.
+    const gaps = [
+      Math.abs(perp),
+      Math.abs(perp - (A.thickness - B.thickness) / 2),
+      Math.abs(perp + (A.thickness - B.thickness) / 2),
+    ];
+    if (Math.min(...gaps) > 0.02) continue;
+    coplanar++;
+    if (coplanarList.length < 6) coplanarList.push(`${A.id}/${B.id}`);
+  }
+}
+console.log(`  coplanar overlapping faces (flicker): ${coplanar}`);
+if (coplanar > 0) console.log(`    ${coplanarList.join("  ")}`);
+
 console.log("\n=== rooms and openings ===");
 console.log(`  rooms with no traced region: ${m.rooms.filter((r) => r.regionIndex === null).length} of ${m.rooms.length}`);
 const placed = m.walls.reduce((n, w) => n + w.openings.length, 0);

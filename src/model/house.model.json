@@ -8691,16 +8691,35 @@
     {
       "id": "W-L1-069",
       "level": "L1",
-      "frame": "main",
+      "frame": "wing",
       "start": [
-        78.0436,
-        607.7172
+        163.2281,
+        611.676
       ],
       "end": [
-        78.5332,
-        607.7172
+        163.7177,
+        614.002
       ],
       "thickness": 0.3125,
+      "kind": "foundation",
+      "corner": true,
+      "height": null,
+      "risesToRoof": true,
+      "openings": []
+    },
+    {
+      "id": "W-L1-070",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        172.7646,
+        614.002
+      ],
+      "end": [
+        170.8896,
+        614.6604
+      ],
+      "thickness": 0.3167,
       "kind": "interior-2x4",
       "corner": true,
       "height": null,
@@ -8708,7 +8727,45 @@
       "openings": []
     },
     {
-      "id": "W-L1-070",
+      "id": "W-L1-071",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        184.9721,
+        591.8322
+      ],
+      "end": [
+        186.7281,
+        592.1586
+      ],
+      "thickness": 0.6667,
+      "kind": "foundation",
+      "corner": true,
+      "height": null,
+      "risesToRoof": true,
+      "openings": []
+    },
+    {
+      "id": "W-L1-072",
+      "level": "L1",
+      "frame": "wing",
+      "start": [
+        184.4703,
+        614.002
+      ],
+      "end": [
+        185.4863,
+        613.7712
+      ],
+      "thickness": 0.3281,
+      "kind": "foundation",
+      "corner": true,
+      "height": null,
+      "risesToRoof": true,
+      "openings": []
+    },
+    {
+      "id": "W-L1-073",
       "level": "L1",
       "frame": "main",
       "start": [
@@ -8727,7 +8784,7 @@
       "openings": []
     },
     {
-      "id": "W-L1-071",
+      "id": "W-L1-074",
       "level": "L1",
       "frame": "wing",
       "start": [
@@ -8739,63 +8796,6 @@
         592.5044
       ],
       "thickness": 0.3548,
-      "kind": "foundation",
-      "corner": true,
-      "height": null,
-      "risesToRoof": true,
-      "openings": []
-    },
-    {
-      "id": "W-L1-072",
-      "level": "L1",
-      "frame": "wing",
-      "start": [
-        185.4863,
-        591.8322
-      ],
-      "end": [
-        184.4703,
-        592.5044
-      ],
-      "thickness": 0.3548,
-      "kind": "foundation",
-      "corner": true,
-      "height": null,
-      "risesToRoof": true,
-      "openings": []
-    },
-    {
-      "id": "W-L1-073",
-      "level": "L1",
-      "frame": "wing",
-      "start": [
-        185.4863,
-        592.1586
-      ],
-      "end": [
-        184.4703,
-        592.5044
-      ],
-      "thickness": 0.3368,
-      "kind": "foundation",
-      "corner": true,
-      "height": null,
-      "risesToRoof": true,
-      "openings": []
-    },
-    {
-      "id": "W-L1-074",
-      "level": "L1",
-      "frame": "wing",
-      "start": [
-        160.1292,
-        599.8218
-      ],
-      "end": [
-        160.6188,
-        600.3114
-      ],
-      "thickness": 0.3125,
       "kind": "foundation",
       "corner": true,
       "height": null,
@@ -8807,11 +8807,11 @@
       "level": "L1",
       "frame": "wing",
       "start": [
-        163.2281,
+        160.1292,
         599.8218
       ],
       "end": [
-        163.7177,
+        160.6188,
         600.3114
       ],
       "thickness": 0.3125,
@@ -8826,87 +8826,11 @@
       "level": "L1",
       "frame": "wing",
       "start": [
-        185.4863,
-        613.7712
-      ],
-      "end": [
-        184.9721,
-        614.6604
-      ],
-      "thickness": 0.5193,
-      "kind": "exterior-2x6",
-      "corner": true,
-      "height": null,
-      "risesToRoof": true,
-      "openings": []
-    },
-    {
-      "id": "W-L1-077",
-      "level": "L1",
-      "frame": "wing",
-      "start": [
-        172.7646,
-        614.002
-      ],
-      "end": [
-        170.8896,
-        614.6604
-      ],
-      "thickness": 0.3167,
-      "kind": "interior-2x4",
-      "corner": true,
-      "height": null,
-      "risesToRoof": false,
-      "openings": []
-    },
-    {
-      "id": "W-L1-078",
-      "level": "L1",
-      "frame": "wing",
-      "start": [
-        172.7646,
-        614.002
-      ],
-      "end": [
-        170.8896,
-        614.6604
-      ],
-      "thickness": 0.3167,
-      "kind": "interior-2x4",
-      "corner": true,
-      "height": null,
-      "risesToRoof": false,
-      "openings": []
-    },
-    {
-      "id": "W-L1-079",
-      "level": "L1",
-      "frame": "wing",
-      "start": [
-        184.4703,
-        614.002
-      ],
-      "end": [
-        184.9721,
-        614.6604
-      ],
-      "thickness": 0.3167,
-      "kind": "interior-2x4",
-      "corner": true,
-      "height": null,
-      "risesToRoof": false,
-      "openings": []
-    },
-    {
-      "id": "W-L1-080",
-      "level": "L1",
-      "frame": "wing",
-      "start": [
-        160.1292,
+        163.2281,
         599.8218
       ],
       "end": [
-        160.6188,
+        163.7177,
         600.3114
       ],
       "thickness": 0.3125,
@@ -8917,174 +8841,22 @@
       "openings": []
     },
     {
-      "id": "W-L1-081",
+      "id": "W-L1-077",
       "level": "L1",
-      "frame": "wing",
+      "frame": "main",
       "start": [
-        163.2281,
-        591.8322
+        78.0436,
+        607.7172
       ],
       "end": [
-        163.7177,
-        592.5044
+        78.5332,
+        607.7172
       ],
       "thickness": 0.3125,
-      "kind": "foundation",
+      "kind": "interior-2x4",
       "corner": true,
       "height": null,
-      "risesToRoof": true,
-      "openings": []
-    },
-    {
-      "id": "W-L1-082",
-      "level": "L1",
-      "frame": "wing",
-      "start": [
-        163.2281,
-        611.676
-      ],
-      "end": [
-        163.7177,
-        614.002
-      ],
-      "thickness": 0.3125,
-      "kind": "foundation",
-      "corner": true,
-      "height": null,
-      "risesToRoof": true,
-      "openings": []
-    },
-    {
-      "id": "W-L1-083",
-      "level": "L1",
-      "frame": "wing",
-      "start": [
-        163.2281,
-        614.002
-      ],
-      "end": [
-        163.7177,
-        614.002
-      ],
-      "thickness": 0.3125,
-      "kind": "foundation",
-      "corner": true,
-      "height": null,
-      "risesToRoof": true,
-      "openings": []
-    },
-    {
-      "id": "W-L1-084",
-      "level": "L1",
-      "frame": "wing",
-      "start": [
-        184.4703,
-        592.5044
-      ],
-      "end": [
-        184.9721,
-        591.8322
-      ],
-      "thickness": 0.3281,
-      "kind": "foundation",
-      "corner": true,
-      "height": null,
-      "risesToRoof": true,
-      "openings": []
-    },
-    {
-      "id": "W-L1-085",
-      "level": "L1",
-      "frame": "wing",
-      "start": [
-        184.4703,
-        614.002
-      ],
-      "end": [
-        184.9721,
-        614.6604
-      ],
-      "thickness": 0.3281,
-      "kind": "foundation",
-      "corner": true,
-      "height": null,
-      "risesToRoof": true,
-      "openings": []
-    },
-    {
-      "id": "W-L1-086",
-      "level": "L1",
-      "frame": "wing",
-      "start": [
-        184.4703,
-        592.5044
-      ],
-      "end": [
-        185.4863,
-        592.1586
-      ],
-      "thickness": 0.3281,
-      "kind": "foundation",
-      "corner": true,
-      "height": null,
-      "risesToRoof": true,
-      "openings": []
-    },
-    {
-      "id": "W-L1-087",
-      "level": "L1",
-      "frame": "wing",
-      "start": [
-        184.4703,
-        614.002
-      ],
-      "end": [
-        185.4863,
-        613.7712
-      ],
-      "thickness": 0.3281,
-      "kind": "foundation",
-      "corner": true,
-      "height": null,
-      "risesToRoof": true,
-      "openings": []
-    },
-    {
-      "id": "W-L1-088",
-      "level": "L1",
-      "frame": "wing",
-      "start": [
-        184.9721,
-        614.6604
-      ],
-      "end": [
-        185.4863,
-        613.7712
-      ],
-      "thickness": 0.3531,
-      "kind": "foundation",
-      "corner": true,
-      "height": null,
-      "risesToRoof": true,
-      "openings": []
-    },
-    {
-      "id": "W-L1-089",
-      "level": "L1",
-      "frame": "wing",
-      "start": [
-        184.9721,
-        591.8322
-      ],
-      "end": [
-        186.7281,
-        592.1586
-      ],
-      "thickness": 0.6667,
-      "kind": "foundation",
-      "corner": true,
-      "height": null,
-      "risesToRoof": true,
+      "risesToRoof": false,
       "openings": []
     },
     {
@@ -10243,25 +10015,6 @@
       "level": "L2",
       "frame": "main",
       "start": [
-        77.0677,
-        599.1898
-      ],
-      "end": [
-        77.9314,
-        599.4243
-      ],
-      "thickness": 0.5072,
-      "kind": "exterior-2x6",
-      "corner": true,
-      "height": null,
-      "risesToRoof": true,
-      "openings": []
-    },
-    {
-      "id": "W-L2-058",
-      "level": "L2",
-      "frame": "main",
-      "start": [
         88.7971,
         593.268
       ],
@@ -10277,7 +10030,7 @@
       "openings": []
     },
     {
-      "id": "W-L2-059",
+      "id": "W-L2-058",
       "level": "L2",
       "frame": "main",
       "start": [
@@ -10296,6 +10049,25 @@
       "openings": []
     },
     {
+      "id": "W-L2-059",
+      "level": "L2",
+      "frame": "main",
+      "start": [
+        77.0677,
+        599.1898
+      ],
+      "end": [
+        77.9314,
+        599.4243
+      ],
+      "thickness": 0.5072,
+      "kind": "exterior-2x6",
+      "corner": true,
+      "height": null,
+      "risesToRoof": true,
+      "openings": []
+    },
+    {
       "id": "W-L2-060",
       "level": "L2",
       "frame": "wing",
@@ -10305,9 +10077,9 @@
       ],
       "end": [
         195.7824,
-        602.2043
+        602.5776
       ],
-      "thickness": 0.3625,
+      "thickness": 0.2917,
       "kind": "interior-2x4",
       "corner": true,
       "height": null,
@@ -10319,49 +10091,11 @@
       "level": "L2",
       "frame": "wing",
       "start": [
-        195.6505,
-        601.8373
-      ],
-      "end": [
-        195.7824,
-        602.5776
-      ],
-      "thickness": 0.2917,
-      "kind": "interior-2x4",
-      "corner": true,
-      "height": null,
-      "risesToRoof": false,
-      "openings": []
-    },
-    {
-      "id": "W-L2-062",
-      "level": "L2",
-      "frame": "wing",
-      "start": [
         192.6689,
         602.2043
       ],
       "end": [
         192.6689,
-        602.5776
-      ],
-      "thickness": 0.2917,
-      "kind": "interior-2x4",
-      "corner": true,
-      "height": null,
-      "risesToRoof": false,
-      "openings": []
-    },
-    {
-      "id": "W-L2-063",
-      "level": "L2",
-      "frame": "wing",
-      "start": [
-        195.7824,
-        602.2043
-      ],
-      "end": [
-        195.7824,
         602.5776
       ],
       "thickness": 0.2917,

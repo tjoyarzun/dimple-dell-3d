@@ -212,9 +212,36 @@ the corners stayed open. The audit excludes them from its short-wall metric for 
 wall A ends against wall B the square beyond A's end and outside B's centreline belongs to
 neither: a t/2 × t/2 nick — 3¼" on a 2x6 — at the OUTER corner of every junction. `wallJoints`
 grows each end into the wall it meets by half THAT wall's thickness, which is exactly the distance
-from its centreline to its far face. 254 of 290 wall ends grow, by a mean of 3.2". The model's
-centrelines are untouched — they are the drawing's own numbers — and openings shift with the
-extension so nothing moves relative to the wall it is cut into.
+from its centreline to its far face. The model's centrelines are untouched — they are the
+drawing's own numbers — and openings shift with the extension so nothing moves relative to the
+wall it is cut into.
+
+⚠️ **Growing a wall the wrong way makes the corner FLICKER, not gape.** Coplanar faces facing the
+same way render at the same depth and the winner changes as the camera moves, which on screen
+reads as an unrelated bug. Two conditions keep it out, and the first naive version violated both:
+
+1. **Only into a wall whose own END is here, at an angle ≥ 20°.** A wall that merely lands on
+   another's side has no notch — the ground beyond its end is already inside the wall it landed
+   on — and two parallel walls have no corner at all. Growing into a collinear neighbour buries a
+   wall-length of coplanar faces: 146 of these.
+2. **Never past a collinear neighbour's end, measured ALONG the growth.** A through wall split in
+   two where a stem crosses it has both pieces reaching into that stem and growing through each
+   other. Straight-line distance is not enough: two collinear walls of different thickness sit
+   offset across, sharing a flush face, so the distance between their ends overstates the gap.
+   (Real case: a 11⅞" foundation wall and a 4" wall, offset 0.3264 ft, against a half-difference
+   of 0.3265 — flush to a ten-thousandth of a foot, and completely normal construction.)
+
+Together these take the growing ends from 254 to **47**, and 47 is the right number: it is the
+count of ends that genuinely terminate at a corner. A wall carrying on through a junction never
+needed filling, because the wall that stops there does it.
+
+The corner returns had the same disease from the other direction — the pair loop emitted one per
+PAIR, so a corner where three runs meet produced several, **25 of 28 with another within a foot
+and several exactly coincident**. Clustered by midpoint, longest kept: 28 → 14.
+
+`pnpm model:audit` reports `coplanar overlapping faces (flicker)` for the model, and
+`buildWalls.test.ts` asserts it for the GROWN geometry, which is where the renderer's own
+contribution shows up. Both must read zero.
 
 ### Site retaining walls: one run, at the height its ground demands
 
