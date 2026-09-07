@@ -5,6 +5,17 @@ import type { HouseModel } from "./model/schema";
 import { Scene } from "./scene/Scene";
 import { RoomList } from "./ui/RoomList";
 import { Controls } from "./ui/Controls";
+import {
+  Panel,
+  PanelHeader,
+  Group,
+  Segmented,
+  Pill,
+  Action,
+  IconButton,
+  CloseIcon,
+  ExpandIcon,
+} from "./ui/primitives";
 import { PlanView } from "./plan/PlanView";
 import { FinishPalette } from "./ui/FinishPalette";
 import { FurniturePanel } from "./furniture/FurniturePanel";
@@ -76,7 +87,6 @@ function Viewer({ model }: { model: HouseModel }) {
   const [showCatalogue, setShowCatalogue] = useState(false);
   const [controlsOpen, setControlsOpen] = useState(true);
 
-
   /**
    * Bearings a piece can snap to: every direction a wall of this building runs.
    * Three blocks at 69.7, 80 and 10.2 degrees means no wall-parallel angle is a
@@ -114,22 +124,22 @@ function Viewer({ model }: { model: HouseModel }) {
     [model.levels, planLevel],
   );
 
-  const updatePiece = useCallback((id: string, patch: Partial<(typeof scheme)["furniture"][number]>) => {
-    setScheme((s2) => ({
-      ...s2,
-      furniture: s2.furniture.map((p) => (p.id === id ? { ...p, ...patch } : p)),
-    }));
-  }, []);
-
-  const rotatePiece = useCallback(
-    (id: string, deg: number) => {
+  const updatePiece = useCallback(
+    (id: string, patch: Partial<(typeof scheme)["furniture"][number]>) => {
       setScheme((s2) => ({
         ...s2,
-        furniture: s2.furniture.map((p) => (p.id === id ? { ...p, rotationDeg: deg } : p)),
+        furniture: s2.furniture.map((p) => (p.id === id ? { ...p, ...patch } : p)),
       }));
     },
     [],
   );
+
+  const rotatePiece = useCallback((id: string, deg: number) => {
+    setScheme((s2) => ({
+      ...s2,
+      furniture: s2.furniture.map((p) => (p.id === id ? { ...p, rotationDeg: deg } : p)),
+    }));
+  }, []);
 
   const removePiece = useCallback((id: string) => {
     setScheme((s2) => ({ ...s2, furniture: s2.furniture.filter((p) => p.id !== id) }));
@@ -270,12 +280,12 @@ function Viewer({ model }: { model: HouseModel }) {
 
       {/* Title block */}
       {!present && (
-      <header className="pointer-events-none absolute left-0 top-0 p-5">
-        <h1 className="text-lg font-semibold tracking-tight text-neutral-900 drop-shadow-sm">
-          {model.project.name}
-        </h1>
-        <p className="text-xs text-neutral-700 drop-shadow-sm">Sandy, Utah</p>
-      </header>
+        <header className="pointer-events-none absolute left-0 top-0 p-5">
+          <h1 className="text-lg font-semibold tracking-tight text-neutral-900 drop-shadow-sm">
+            {model.project.name}
+          </h1>
+          <p className="text-xs text-neutral-700 drop-shadow-sm">Sandy, Utah</p>
+        </header>
       )}
 
       {/*
@@ -337,56 +347,63 @@ function Viewer({ model }: { model: HouseModel }) {
             </div>
           </div>
           <div className="rounded bg-white/85 px-3 py-1 text-xs text-neutral-700">
-            Click to look · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move ·{" "}
-            <kbd>Shift</kbd> run · <kbd>Esc</kbd> exit · walk a stair to change level
+            Click to look · <kbd>W</kbd>
+            <kbd>A</kbd>
+            <kbd>S</kbd>
+            <kbd>D</kbd> move · <kbd>Shift</kbd> run · <kbd>Esc</kbd> exit · walk a stair to change
+            level
           </div>
         </div>
       )}
 
       {!present && planLevel !== null && (
-        <aside
-          className={`absolute z-10 flex flex-col overflow-hidden rounded-t-lg border border-neutral-300 bg-white/95 shadow-2xl backdrop-blur sm:rounded-lg ${
+        <Panel
+          /*
+           * Top-right when small, so it never collides with the controls at
+           * bottom-left — the controls can be 46rem wide, and on a 1280px
+           * window a bottom-right plan card overlapped them.
+           */
+          className={
             planWide
               ? "inset-x-0 bottom-0 top-14 sm:inset-x-4 sm:bottom-4 sm:top-4"
-              : "inset-x-0 bottom-0 top-1/3 sm:inset-auto sm:bottom-16 sm:right-4 sm:h-[min(30rem,58dvh)] sm:w-[min(30rem,42vw)]"
-          }`}
+              : "inset-x-0 bottom-0 top-1/3 sm:inset-auto sm:right-4 sm:top-4 sm:h-[min(32rem,62dvh)] sm:w-[min(30rem,42vw)]"
+          }
         >
-          <div className="flex flex-wrap items-center gap-3 border-b border-neutral-200 px-4 py-2 text-sm">
-            <span className="font-medium">
-              {model.levels.find((l) => l.id === planLevel)?.name} &mdash; measurements
-            </span>
-            <label className="flex items-center gap-1.5 text-xs text-sky-900">
-              <input
-                type="checkbox"
-                checked={showPlanDims}
-                onChange={(e) => setShowPlanDims(e.target.checked)}
-              />
-              From the plans
-            </label>
-            <label className="flex items-center gap-1.5 text-xs text-neutral-600">
-              <input
-                type="checkbox"
-                checked={showDerived}
-                onChange={(e) => setShowDerived(e.target.checked)}
-              />
-              Derived (~)
-            </label>
-            <button
-              type="button"
+          <PanelHeader
+            title={`${model.levels.find((l) => l.id === planLevel)?.name ?? planLevel} plan`}
+          >
+            <IconButton
               onClick={() => setPlanWide((v) => !v)}
-              aria-pressed={planWide}
+              active={planWide}
               title={planWide ? "Shrink the plan" : "Expand the plan"}
-              className="ml-auto rounded px-2 py-1 text-xs text-neutral-600 hover:bg-neutral-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900"
             >
-              {planWide ? "Shrink" : "Expand"}
-            </button>
-            <button
-              type="button"
-              onClick={() => setPlanLevel(null)}
-              className="rounded px-2 py-1 text-xs text-neutral-600 hover:bg-neutral-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900"
-            >
-              Close
-            </button>
+              <ExpandIcon collapsed={!planWide} />
+            </IconButton>
+            <IconButton onClick={() => setPlanLevel(null)} title="Close the plan">
+              <CloseIcon />
+            </IconButton>
+          </PanelHeader>
+
+          <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2">
+            <Group label="Dims">
+              <Segmented>
+                <Pill
+                  tone="sky"
+                  active={showPlanDims}
+                  onClick={() => setShowPlanDims((v) => !v)}
+                  title="The architect's own dimensions, exact"
+                >
+                  From the plans
+                </Pill>
+                <Pill
+                  active={showDerived}
+                  onClick={() => setShowDerived((v) => !v)}
+                  title="Computed from the extracted geometry"
+                >
+                  Derived ~
+                </Pill>
+              </Segmented>
+            </Group>
           </div>
           <div className="flex min-h-0 flex-1 flex-col">
             <PlanView
@@ -436,15 +453,10 @@ function Viewer({ model }: { model: HouseModel }) {
               </div>
             )}
 
-            <div className="flex shrink-0 items-center gap-2 border-t border-neutral-200 px-3 py-1.5 text-xs">
-              <button
-                type="button"
-                onClick={() => setShowCatalogue((v) => !v)}
-                aria-expanded={showCatalogue}
-                className="rounded bg-neutral-900 px-2.5 py-1 text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900"
-              >
+            <div className="flex shrink-0 items-center gap-2 border-t border-black/5 px-3 py-2 text-xs">
+              <Action active={showCatalogue} onClick={() => setShowCatalogue((v) => !v)}>
                 {showCatalogue ? "Hide furniture" : "Add furniture"}
-              </button>
+              </Action>
               {selectedPiece !== null && (
                 <span className="text-neutral-500">
                   Drag to move &middot; drag the amber handle to rotate &mdash; it snaps to the
@@ -453,33 +465,40 @@ function Viewer({ model }: { model: HouseModel }) {
               )}
             </div>
           </div>
-          <p className="border-t border-neutral-200 px-4 py-2 text-xs leading-relaxed text-neutral-500">
+          <p className="border-t border-black/5 px-4 py-2 text-[11px] leading-relaxed text-neutral-500">
             <span className="font-medium text-sky-900">Blue</span> is the architect&rsquo;s own
             dimension &mdash; exact, and rounded to 1/8&quot; the way the sheet does.{" "}
             <span className="font-medium text-neutral-700">Grey ~</span> is computed from the
             extracted geometry and is only as good as it.
           </p>
-        </aside>
+        </Panel>
       )}
 
       {!present && showFinishes && (
-        <aside className="absolute inset-y-0 left-0 w-full border-r border-neutral-300 bg-white/95 backdrop-blur sm:w-80">
-          <FinishPalette
-            model={model}
-            selectedWall={selectedWall}
-            finishOf={scheme.finishOf}
-            onAssign={assignFinish}
-            onAssignKind={assignKind}
-            onClearAll={() => setScheme((s) => ({ ...s, finishOf: {} }))}
-            onClose={() => setShowFinishes(false)}
-          />
-        </aside>
+        <FinishPalette
+          model={model}
+          selectedWall={selectedWall}
+          finishOf={scheme.finishOf}
+          onAssign={assignFinish}
+          onAssignKind={assignKind}
+          onClearAll={() => setScheme((s) => ({ ...s, finishOf: {} }))}
+          onClose={() => setShowFinishes(false)}
+        />
       )}
 
+      {/* Converted to a card as well: one edge-docked white aside among three
+          floating panels looked like a different app. */}
       {!present && showRooms && (
-        <aside className="absolute right-0 top-0 h-full w-80 overflow-y-auto border-l border-neutral-300 bg-white/95 p-5 backdrop-blur">
-          <RoomList model={model} />
-        </aside>
+        <Panel className="bottom-4 right-4 top-4 w-[min(20rem,86vw)]">
+          <PanelHeader title="Rooms" subtitle={`${model.rooms.length} from A501`}>
+            <IconButton onClick={() => setShowRooms(false)} title="Close the room list">
+              <CloseIcon />
+            </IconButton>
+          </PanelHeader>
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+            <RoomList model={model} heading={false} />
+          </div>
+        </Panel>
       )}
     </div>
   );

@@ -8,12 +8,27 @@ import type { HouseModel } from "../model/schema";
  * every room, its number, level and finish — and is fully keyboard reachable.
  * It is a mitigation, not an equivalent, and the README says so plainly.
  */
-export function RoomList({ model }: { model: HouseModel }) {
+export function RoomList({
+  model,
+  /**
+   * Show the list's own heading.
+   *
+   * Off inside the room panel, whose card header already says Rooms — but ON by
+   * default, because this list is also the WebGL-unavailable fallback, where it
+   * stands alone and needs a heading of its own.
+   */
+  heading = true,
+}: {
+  model: HouseModel;
+  heading?: boolean;
+}) {
   return (
     <div>
-      <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-neutral-500">
-        Rooms ({model.rooms.length})
-      </h2>
+      {heading && (
+        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-neutral-500">
+          Rooms ({model.rooms.length})
+        </h2>
+      )}
       {model.levels.map((level) => {
         const rooms = model.rooms.filter((r) => r.level === level.id);
         if (rooms.length === 0) return null;

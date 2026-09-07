@@ -11,6 +11,7 @@
 import { FINISHES, FINISH_FAMILIES } from "../scene/textures";
 import type { HouseModel } from "../model/schema";
 import { formatFeetInches } from "../model/format";
+import { Panel, PanelHeader, Action, IconButton, CloseIcon } from "./primitives";
 
 export interface FinishPaletteProps {
   model: HouseModel;
@@ -40,26 +41,28 @@ export function FinishPalette({
   const lengthFt = wall ? Math.hypot(wall.end[0] - wall.start[0], wall.end[1] - wall.start[1]) : 0;
 
   return (
-    <div className="flex h-full w-full flex-col">
-      <div className="flex items-center gap-2 border-b border-neutral-200 px-4 py-2">
-        <span className="text-sm font-medium">Exterior finishes</span>
-        <span className="text-xs text-neutral-500">
-          {painted === 0
+    /*
+     * Floats top-left, clear of the controls at bottom-left and the plan card
+     * on the right. Capped in height so it never reaches the controls: three
+     * cards that can overlap are worse than one panel that was too wide.
+     */
+    <Panel className="left-4 top-4 max-h-[calc(100dvh-11rem)] w-[min(21rem,86vw)]">
+      <PanelHeader
+        title="Exterior finishes"
+        subtitle={
+          painted === 0
             ? "nothing painted yet"
-            : `${painted} wall${painted === 1 ? "" : "s"} painted`}
-        </span>
-        <button
-          type="button"
-          onClick={onClose}
-          className="ml-auto rounded px-2 py-1 text-xs text-neutral-600 hover:bg-neutral-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900"
-        >
-          Close
-        </button>
-      </div>
+            : `${painted} wall${painted === 1 ? "" : "s"} painted`
+        }
+      >
+        <IconButton onClick={onClose} title="Close finishes">
+          <CloseIcon />
+        </IconButton>
+      </PanelHeader>
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-4">
+      <div className="min-h-0 flex-1 overflow-y-auto p-3">
         {wall === null ? (
-          <p className="rounded border border-dashed border-neutral-300 p-4 text-sm text-neutral-600">
+          <p className="rounded-xl border border-dashed border-neutral-300 p-3 text-sm text-neutral-600">
             Click a wall in the 3D view to select it, then choose a finish.
             <span className="mt-2 block text-xs text-neutral-500">
               The drawings name the materials but never say which wall gets which — that part
@@ -68,7 +71,7 @@ export function FinishPalette({
           </p>
         ) : (
           <>
-            <div className="mb-3 rounded bg-neutral-100 px-3 py-2 text-xs text-neutral-700">
+            <div className="mb-3 rounded-xl bg-neutral-500/10 px-3 py-2 text-xs text-neutral-700">
               <div className="font-medium text-neutral-900">{wall.id}</div>
               <div>
                 {wall.kind.replace("-", " ")} · {formatFeetInches(lengthFt)} long ·{" "}
@@ -92,15 +95,15 @@ export function FinishPalette({
                       onClick={() => onAssign(wall.id, f.id)}
                       aria-pressed={current === f.id}
                       title={`${formatFeetInches(f.tileFt[0])} × ${formatFeetInches(f.tileFt[1])} tile, drawn at true scale`}
-                      className={`flex items-center gap-2 rounded border px-1.5 py-1.5 text-left text-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 ${
+                      className={`flex items-center gap-2 rounded-xl border px-1.5 py-1.5 text-left text-xs transition focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 ${
                         current === f.id
-                          ? "border-neutral-900 bg-neutral-900 text-white"
-                          : "border-neutral-300 bg-white text-neutral-800 hover:border-neutral-500"
+                          ? "border-neutral-900 bg-neutral-900 text-white shadow-sm"
+                          : "border-black/10 bg-white/70 text-neutral-800 hover:border-neutral-400 hover:bg-white"
                       }`}
                     >
                       <span
                         aria-hidden
-                        className="h-6 w-6 shrink-0 rounded border border-black/20"
+                        className="h-6 w-6 shrink-0 rounded-lg border border-black/20"
                         style={{ background: f.swatch }}
                       />
                       <span className="leading-tight">{f.label}</span>
@@ -110,37 +113,28 @@ export function FinishPalette({
               </div>
             ))}
 
-            <div className="mt-3 flex flex-wrap gap-2">
-              <button
-                type="button"
-                disabled={current === null}
-                onClick={() => onAssign(wall.id, null)}
-                className="rounded bg-neutral-200 px-3 py-1 text-xs text-neutral-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 disabled:opacity-40"
-              >
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              <Action disabled={current === null} onClick={() => onAssign(wall.id, null)}>
                 Reset this wall
-              </button>
-              <button
-                type="button"
+              </Action>
+              <Action
                 disabled={current === null}
                 onClick={() => current && onAssignKind(wall.kind, current)}
-                className="rounded bg-neutral-200 px-3 py-1 text-xs text-neutral-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 disabled:opacity-40"
               >
                 Apply to all {wall.kind.replace("-", " ")}
-              </button>
+              </Action>
             </div>
           </>
         )}
 
         {painted > 0 && (
-          <button
-            type="button"
-            onClick={onClearAll}
-            className="mt-4 rounded px-3 py-1 text-xs text-red-800 hover:bg-red-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-700"
-          >
-            Clear all finishes
-          </button>
+          <div className="mt-4">
+            <Action tone="danger" onClick={onClearAll}>
+              Clear all finishes
+            </Action>
+          </div>
         )}
       </div>
-    </div>
+    </Panel>
   );
 }
