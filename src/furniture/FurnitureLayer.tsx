@@ -30,6 +30,12 @@ export interface FurnitureLayerProps {
    * and 10.2 degrees, so no piece ever lands on a round number.
    */
   snapAngles: number[];
+  /**
+   * Current plan zoom. Labels, handles and outlines divide by it so they keep a
+   * constant size on screen — zoomed in, a 0.9 ft rotate handle would otherwise
+   * cover the piece it belongs to.
+   */
+  zoom?: number;
   onSelect: (id: string | null) => void;
   onMove: (id: string, at: [number, number]) => void;
   onRotate: (id: string, deg: number) => void;
@@ -87,6 +93,7 @@ export function FurnitureLayer({
   selectedId,
   showClearance,
   snapAngles,
+  zoom = 1,
   onSelect,
   onMove,
   onRotate,
@@ -168,6 +175,8 @@ export function FurnitureLayer({
     (e.target as Element).releasePointerCapture?.(e.pointerId);
   }, []);
 
+  const k = 1 / zoom;
+
   return (
     <g ref={svgRef}>
       {pieces.map((piece) => {
@@ -193,8 +202,8 @@ export function FurnitureLayer({
               <polygon
                 points={clearance}
                 className="fill-amber-400/10 stroke-amber-600/60"
-                strokeWidth={0.08}
-                strokeDasharray="0.5 0.4"
+                strokeWidth={0.08 * k}
+                strokeDasharray={`${0.5 * k} ${0.4 * k}`}
               />
             )}
             <polygon
@@ -204,21 +213,18 @@ export function FurnitureLayer({
               onPointerUp={endDrag}
               onPointerCancel={endDrag}
               style={{ fill: item?.color ?? "#b0b0b0", cursor: "move", touchAction: "none" }}
-              className={
-                selected
-                  ? "stroke-neutral-900 [stroke-width:0.22]"
-                  : "stroke-neutral-600/70 [stroke-width:0.1]"
-              }
+              stroke={selected ? "#171717" : "rgba(82,82,82,0.7)"}
+              strokeWidth={(selected ? 0.22 : 0.1) * k}
             />
             <text
               x={centre[0]}
               y={centre[1]}
               textAnchor="middle"
-              fontSize={0.95}
+              fontSize={0.95 * k}
               pointerEvents="none"
               className="fill-neutral-900 stroke-none [paint-order:stroke]"
               stroke="white"
-              strokeWidth={0.3}
+              strokeWidth={0.3 * k}
             >
               {label}
             </text>
@@ -227,7 +233,8 @@ export function FurnitureLayer({
                 // The handle sits off the piece's own +X edge, so it always
                 // shows which way the piece is facing.
                 const rad = (piece.rotationDeg * Math.PI) / 180;
-                const reach = piece.size[0] / 2 + 2;
+                // Constant screen offset from the edge, not a constant 2 ft.
+                const reach = piece.size[0] / 2 + 2 * k;
                 const tip = proj.toSvg([
                   piece.at[0] + Math.cos(rad) * reach,
                   piece.at[1] + Math.sin(rad) * reach,
@@ -240,18 +247,19 @@ export function FurnitureLayer({
                       x2={tip[0]}
                       y2={tip[1]}
                       className="stroke-neutral-900/50"
-                      strokeWidth={0.1}
+                      strokeWidth={0.1 * k}
                     />
                     <circle
                       cx={tip[0]}
                       cy={tip[1]}
-                      r={0.9}
+                      r={0.9 * k}
                       onPointerDown={(e) => onRotateDown(e, piece)}
                       onPointerMove={onPointerMove}
                       onPointerUp={endDrag}
                       onPointerCancel={endDrag}
                       style={{ cursor: "grab", touchAction: "none" }}
-                      className="fill-amber-500 stroke-neutral-900 [stroke-width:0.12]"
+                      className="fill-amber-500 stroke-neutral-900"
+                      strokeWidth={0.12 * k}
                     />
                   </g>
                 );
@@ -261,11 +269,11 @@ export function FurnitureLayer({
                 x={centre[0]}
                 y={centre[1] + 1.2}
                 textAnchor="middle"
-                fontSize={0.8}
+                fontSize={0.8 * k}
                 pointerEvents="none"
                 className="fill-neutral-600 stroke-none [paint-order:stroke]"
                 stroke="white"
-                strokeWidth={0.3}
+                strokeWidth={0.3 * k}
               >
                 {formatFeetInches(piece.size[0])} × {formatFeetInches(piece.size[1])}
               </text>

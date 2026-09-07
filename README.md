@@ -133,7 +133,10 @@ are in [agent-docs/extraction.md](agent-docs/extraction.md).
 
 Three tools layered on the model, all sharing one save.
 
-**Measurements** — `Plan L1 / L2`. Two sources, deliberately styled apart:
+**Measurements** — `Plan L1 / L2`. **Off by default**: 178 dimension strings are right when you are
+checking a span and wrong when you are placing a sofa, which is what the plan is open for most of
+the time. Room *names* stay on regardless — those are labels, not measurements. Two sources,
+deliberately styled apart:
 
 | | Source | Shown as |
 |---|---|---|
@@ -161,7 +164,11 @@ true size. All 26 cost about 20 KB gzipped, because they are code rather than im
 
 **Furniture** — the plan panel is a split editor: drag in the plan, watch the 3D. Placement happens
 in plan because that is where it is accurate — no foreshortening, and the gap to a wall is a real
-distance. **72 pieces in 9 categories** at US standard sizes (king 76×80", 84" sofa, 36" fridge), every
+distance. **Scroll to zoom** (up to 10×, about the cursor) and drag the background to pan: at 1×,
+one pixel is roughly two inches of building, which is not enough to set a nightstand against a
+wall. Zoom works through the SVG `viewBox`, so the drag maths — which converts pointers with
+`getScreenCTM` — keeps working at any zoom without changes, and annotation divides by the zoom to
+hold a constant size on screen. **72 pieces in 9 categories** at US standard sizes (king 76×80", 84" sofa, 36" fridge), every
 dimension editable because the sofa you own is not a catalogue sofa. Rugs are in there too, at real
 carpet sizes — a rug is how a seating zone gets defined, and whether an 8×10 still leaves a walkway
 is exactly this app's question. **Vehicles** are in there at published dimensions — Tesla Model Y,

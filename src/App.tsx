@@ -75,8 +75,17 @@ function Viewer({ model }: { model: HouseModel }) {
   const [stats, setStats] = useState({ wallCount: 0, meshCount: 0 });
   const [showRooms, setShowRooms] = useState(false);
   const [planLevel, setPlanLevel] = useState<string | null>(null);
-  const [showPlanDims, setShowPlanDims] = useState(true);
-  const [showDerived, setShowDerived] = useState(true);
+  /*
+   * Measurements start OFF.
+   *
+   * 178 dimension strings with their extension lines is the right thing when
+   * you are checking a span and the wrong thing when you are placing a sofa,
+   * which is what the plan is open for most of the time. Room NAMES stay on
+   * regardless — those are labels, not measurements, and without them you
+   * cannot tell which room you are dragging into.
+   */
+  const [showPlanDims, setShowPlanDims] = useState(false);
+  const [showDerived, setShowDerived] = useState(false);
   const [scheme, setScheme] = useState<Scheme>(() => loadScheme(model));
   const [showFinishes, setShowFinishes] = useState(false);
   const [selectedWall, setSelectedWall] = useState<string | null>(null);
@@ -413,13 +422,14 @@ function Viewer({ model }: { model: HouseModel }) {
               showDerived={showDerived}
               className="min-h-0 flex-1 bg-white p-2"
             >
-              {(proj) => (
+              {(proj, zoom) => (
                 <FurnitureLayer
                   pieces={scheme.furniture.filter((p) => p.level === planLevel)}
                   proj={proj}
                   selectedId={selectedPiece}
                   showClearance={showClearance}
                   snapAngles={snapAngles}
+                  zoom={zoom}
                   onSelect={setSelectedPiece}
                   onMove={(id, at) => updatePiece(id, { at })}
                   onRotate={rotatePiece}
