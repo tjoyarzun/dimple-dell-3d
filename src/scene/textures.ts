@@ -30,6 +30,127 @@ export interface Finish {
   metalness: number;
   /** Shown in the palette before the texture renders. */
   swatch: string;
+  /**
+   * How much relief the surface has, 0 flat to 1 deep. Default `DEFAULT_RELIEF`.
+   *
+   * This is what makes a finish respond to the sun slider rather than looking
+   * printed on. A colour map alone cannot: lap siding gets its character from
+   * the shadow each course casts on the one below, and that shadow has to come
+   * from the light, not from a painted line that stays put when the sun moves.
+   */
+  relief?: number;
+  /**
+   * A grayscale height field for the relief, drawn like `draw`.
+   *
+   * Optional because for most finishes the albedo IS the height field — a
+   * drawn joint line is dark BECAUSE it is recessed — so luminance stands in
+   * for depth and nothing extra needs writing. Supply this where colour and
+   * depth disagree: stone veneer, whose stones vary in tone at a constant
+   * plane, would otherwise get a dent per dark stone.
+   */
+  bump?: (ctx: CanvasRenderingContext2D, w: number, h: number) => void;
+}
+
+/** Relief for a finish that does not state one. */
+const DEFAULT_RELIEF = 0.6;
+
+/**
+ * Height field from an RGBA bitmap's luminance, 0..1.
+ *
+ * Rec. 709 weights, because a green joint line and a blue one of the same
+ * lightness should read as the same depth.
+ */
+export function heightFromLuminance(rgba: Uint8ClampedArray | number[]): Float32Array {
+  const out = new Float32Array(rgba.length / 4);
+  for (let i = 0, j = 0; i < rgba.length; i += 4, j++) {
+    out[j] = (0.2126 * rgba[i]! + 0.7152 * rgba[i + 1]! + 0.0722 * rgba[i + 2]!) / 255;
+  }
+  return out;
+}
+
+/**
+ * Tangent-space normal map from a height field, as RGBA bytes.
+ *
+ * Sobel gradients, WRAPPED at the edges. Wrapping is not a detail: these tiles
+ * repeat every few feet, so clamping instead would draw a crease down every
+ * tile boundary — dozens of them across one wall.
+ */
+export function normalFromHeight(
+  height: Float32Array,
+  w: number,
+  h: number,
+  strength: number,
+): Uint8ClampedArray<ArrayBuffer> {
+  const out = new Uint8ClampedArray(new ArrayBuffer(w * h * 4));
+  const at = (x: number, y: number): number =>
+    height[((y + h) % h) * w + ((x + w) % w)] ?? 0;
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const dx =
+        at(x - 1, y - 1) + 2 * at(x - 1, y) + at(x - 1, y + 1) -
+        (at(x + 1, y - 1) + 2 * at(x + 1, y) + at(x + 1, y + 1));
+      const dy =
+        at(x - 1, y - 1) + 2 * at(x, y - 1) + at(x + 1, y - 1) -
+        (at(x - 1, y + 1) + 2 * at(x, y + 1) + at(x + 1, y + 1));
+      // Y is flipped: image y grows downward, tangent space grows up.
+      const nx = dx * strength;
+      const ny = -dy * strength;
+      const len = Math.hypot(nx, ny, 1);
+      const i = (y * w + x) * 4;
+      out[i] = ((nx / len) * 0.5 + 0.5) * 255;
+      out[i + 1] = ((ny / len) * 0.5 + 0.5) * 255;
+      out[i + 2] = (1 / len) * 0.5 * 255 + 127.5;
+      out[i + 3] = 255;
+    }
+  }
+  return out;
+}
+
+/**
+ * Roughness map from the same height field, as RGBA bytes.
+ *
+ * Recesses are rougher than faces, which is true of nearly every real
+ * assembly: mortar against stone, the shadow gap between boards, weathering
+ * that collects in a joint. Without it a stone wall has one roughness value
+ * across mortar and stone alike and reads as moulded plastic.
+ */
+export function roughnessFromHeight(
+  height: Float32Array,
+  base: number,
+  spread: number,
+): Uint8ClampedArray<ArrayBuffer> {
+  const out = new Uint8ClampedArray(new ArrayBuffer(height.length * 4));
+
+  /*
+   * Normalised over the tile, because what matters is RELATIVE recess.
+   *
+   * The height field usually comes from the albedo's luminance, so an absolute
+   * reading would make soft black paint rougher than off-white everywhere —
+   * dark is not rough. Rescaling to the tile's own range asks "how recessed is
+   * this pixel compared with the rest of this surface", which is the question.
+   * A tile with almost no variation, like stucco, gets its base value flat.
+   */
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const v of height) {
+    if (v < lo) lo = v;
+    if (v > hi) hi = v;
+  }
+  const range = hi - lo;
+  const flat = range < 0.05;
+
+  for (let j = 0; j < height.length; j++) {
+    const rel = flat ? 1 : (height[j]! - lo) / range;
+    const r = Math.max(0, Math.min(1, base + (1 - rel) * spread));
+    const v = r * 255;
+    const i = j * 4;
+    out[i] = v;
+    out[i + 1] = v;
+    out[i + 2] = v;
+    out[i + 3] = 255;
+  }
+  return out;
 }
 
 /** Deterministic noise, so a rebuild produces the identical texture. */
@@ -227,6 +348,32 @@ export const FINISHES: Finish[] = [
       }
       grain(ctx, w, h, 26, 3);
     },
+    /*
+     * The stones sit in ONE plane; only the joints are recessed.
+     *
+     * This is the case luminance gets wrong. Coursed ashlar varies in tone
+     * stone to stone by design, and reading that as depth dents every dark
+     * stone and bulges every pale one — a wall of pillows. Drawing the joint
+     * grid on its own gives the flat faces and deep beds the real thing has.
+     */
+    bump: (ctx, w, h) => {
+      const rnd = mulberry32(7);
+      ctx.fillStyle = "#000000";
+      ctx.fillRect(0, 0, w, h);
+      const courses = 6;
+      const ch = h / courses;
+      for (let c = 0; c < courses; c++) {
+        let x = -rnd() * w * 0.3;
+        while (x < w) {
+          const bw = w * (0.14 + rnd() * 0.16);
+          // Every face at the same height; a touch of variation for bedding.
+          const face = 216 + Math.floor(rnd() * 24);
+          ctx.fillStyle = `rgb(${face},${face},${face})`;
+          ctx.fillRect(x + 1.5, c * ch + 1.5, bw - 3, ch - 3);
+          x += bw;
+        }
+      }
+    },
   },
   {
     id: "stucco",
@@ -288,6 +435,19 @@ export const FINISHES: Finish[] = [
     tileFt: [16 / 12, 8],
     roughness: 0.5,
     metalness: 0.4,
+    // Sharp ribs, and a little deeper than most finishes: a standing seam is
+    // 1 1/2" proud of the pan, which is real geometry rather than a texture.
+    relief: 0.85,
+    bump: (ctx, w, h) => {
+      ctx.fillStyle = "#303030";
+      ctx.fillRect(0, 0, w, h);
+      // The pan, flat across most of its width.
+      ctx.fillStyle = "#9a9a9a";
+      ctx.fillRect(w * 0.1, 0, w * 0.8, h);
+      // The seam itself, standing proud at the pan edge.
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, Math.max(1, w * 0.06), h);
+    },
     swatch: "#3a3d40",
     draw: (ctx, w, h) => {
       ctx.fillStyle = "#3a3d40";
@@ -328,6 +488,23 @@ export const FINISHES: Finish[] = [
         }
       }
       grain(ctx, w, h, 14, 7);
+    },
+    // Mortar recessed, brick faces level — the tone variation between bricks
+    // is colour, not depth. Same reasoning as the stone veneer above.
+    bump: (ctx, w, h) => {
+      const rnd = mulberry32(13);
+      ctx.fillStyle = "#101010";
+      ctx.fillRect(0, 0, w, h);
+      const rows = 2;
+      const rh = h / rows;
+      for (let r = 0; r < rows; r++) {
+        const offset = r % 2 === 0 ? 0 : -w / 8;
+        for (let i = -1; i < 5; i++) {
+          const face = 220 + Math.floor(rnd() * 20);
+          ctx.fillStyle = `rgb(${face},${face},${face})`;
+          ctx.fillRect(offset + (i * w) / 4 + 1.5, r * rh + 1.5, w / 4 - 3, rh - 3);
+        }
+      }
     },
   },
 
@@ -488,6 +665,16 @@ export const FINISH_FAMILIES = [...new Set(FINISHES.map((f) => f.family))];
  * flat colour rather than throwing.
  */
 export function makeTexture(finish: Finish): THREE.Texture | null {
+  const canvas = paint(finish, finish.draw);
+  if (!canvas) return null;
+  return wrap(canvas, finish, THREE.SRGBColorSpace);
+}
+
+/** A canvas at this finish's tile size, with `render` run over it. */
+function paint(
+  finish: Finish,
+  render: (ctx: CanvasRenderingContext2D, w: number, h: number) => void,
+): HTMLCanvasElement | null {
   if (typeof document === "undefined") return null;
   const [tw, th] = finish.tileFt;
   const canvas = document.createElement("canvas");
@@ -495,16 +682,82 @@ export function makeTexture(finish: Finish): THREE.Texture | null {
   canvas.height = Math.max(8, Math.round(th * PX_PER_FT));
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
+  render(ctx, canvas.width, canvas.height);
+  return canvas;
+}
 
-  finish.draw(ctx, canvas.width, canvas.height);
-
+/**
+ * Common texture setup: true-scale repeat, and the right colour space.
+ *
+ * `colorSpace` is the part worth being careful about. An albedo map is sRGB and
+ * must be decoded; a normal or roughness map is DATA and must not be. Decoding
+ * a normal map bends every normal toward the surface and the relief mostly
+ * disappears.
+ */
+function wrap(canvas: HTMLCanvasElement, finish: Finish, space: THREE.ColorSpace): THREE.Texture {
+  const [tw, th] = finish.tileFt;
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(1 / tw, 1 / th);
-  tex.anisotropy = 4;
-  tex.colorSpace = THREE.SRGBColorSpace;
+  // 16 rather than 4: siding is most often seen at a grazing angle down a
+  // wall, which is exactly where anisotropic filtering earns its keep.
+  tex.anisotropy = 16;
+  tex.colorSpace = space;
   return tex;
+}
+
+/**
+ * The height field behind a finish's relief, or null without a canvas.
+ *
+ * From `bump` when the finish draws one, otherwise from the albedo's own
+ * luminance — see `Finish.bump` for why that stands in for depth.
+ */
+function heightOf(finish: Finish): { data: Float32Array; w: number; h: number } | null {
+  const canvas = paint(finish, finish.bump ?? finish.draw);
+  if (!canvas) return null;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  return { data: heightFromLuminance(img.data), w: canvas.width, h: canvas.height };
+}
+
+/** Sobel strength. Tuned once so a 6" shiplap reveal reads at 20 ft. */
+const NORMAL_STRENGTH = 3.5;
+
+/** Rougher in the recesses than on the faces — see `roughnessFromHeight`. */
+const ROUGHNESS_SPREAD = 0.18;
+
+function bake(
+  finish: Finish,
+  make: (field: { data: Float32Array; w: number; h: number }) => Uint8ClampedArray<ArrayBuffer>,
+  space: THREE.ColorSpace,
+): THREE.Texture | null {
+  const field = heightOf(finish);
+  if (!field || typeof document === "undefined") return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = field.w;
+  canvas.height = field.h;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  ctx.putImageData(new ImageData(make(field), field.w, field.h), 0, 0);
+  return wrap(canvas, finish, space);
+}
+
+export function makeNormalMap(finish: Finish): THREE.Texture | null {
+  return bake(
+    finish,
+    (f) => normalFromHeight(f.data, f.w, f.h, NORMAL_STRENGTH),
+    THREE.NoColorSpace,
+  );
+}
+
+export function makeRoughnessMap(finish: Finish): THREE.Texture | null {
+  return bake(
+    finish,
+    (f) => roughnessFromHeight(f.data, finish.roughness, ROUGHNESS_SPREAD),
+    THREE.NoColorSpace,
+  );
 }
 
 const cache = new Map<string, THREE.MeshStandardMaterial>();
@@ -522,8 +775,21 @@ export function finishMaterialFor(id: string): THREE.MeshStandardMaterial | null
     metalness: finish.metalness,
   });
   const tex = makeTexture(finish);
-  if (tex) mat.map = tex;
-  else mat.color.set(finish.swatch);
+  if (tex) {
+    mat.map = tex;
+    const relief = finish.relief ?? DEFAULT_RELIEF;
+    if (relief > 0) {
+      const normal = makeNormalMap(finish);
+      if (normal) {
+        mat.normalMap = normal;
+        mat.normalScale = new THREE.Vector2(relief, relief);
+      }
+      const rough = makeRoughnessMap(finish);
+      if (rough) mat.roughnessMap = rough;
+    }
+  } else {
+    mat.color.set(finish.swatch);
+  }
   cache.set(id, mat);
   return mat;
 }
@@ -531,6 +797,8 @@ export function finishMaterialFor(id: string): THREE.MeshStandardMaterial | null
 export function disposeFinishes(): void {
   for (const m of cache.values()) {
     m.map?.dispose();
+    m.normalMap?.dispose();
+    m.roughnessMap?.dispose();
     m.dispose();
   }
   cache.clear();

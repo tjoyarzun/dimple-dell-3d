@@ -24,15 +24,15 @@ pnpm dev
 That's the whole story — no backend, no API keys, no `.env`, no network calls. Add `?debug` to the
 URL for the perf overlay (frame rate, draw calls, triangles).
 
-| Script | Does |
-|---|---|
-| `pnpm dev` | Vite dev server |
-| `pnpm build` | Typecheck + production build |
-| `pnpm test` | Vitest (model validation, area checks, collision) |
-| `pnpm typecheck` | `tsc --noEmit` |
-| `pnpm lint` | ESLint |
-| `pnpm dxf:convert` | DWG -> DXF (needs `brew install libredwg`) |
-| `pnpm model:build` | Rebuild `house.model.json` from the DXF |
+| Script             | Does                                                           |
+| ------------------ | -------------------------------------------------------------- |
+| `pnpm dev`         | Vite dev server                                                |
+| `pnpm build`       | Typecheck + production build                                   |
+| `pnpm test`        | Vitest (model validation, area checks, collision)              |
+| `pnpm typecheck`   | `tsc --noEmit`                                                 |
+| `pnpm lint`        | ESLint                                                         |
+| `pnpm dxf:convert` | DWG -> DXF (needs `brew install libredwg`)                     |
+| `pnpm model:build` | Rebuild `house.model.json` from the DXF                        |
 | `pnpm model:audit` | Measure the model's defects — voids, edge roughness, wall gaps |
 
 ## Privacy
@@ -42,7 +42,7 @@ URL for the perf overlay (frame rate, draw calls, triangles).
 The source is a residential permit set: a home address, the permit number, complete interior floor
 plans, and third-party contact details for the architect and city plan reviewers.
 
-The **floor plan is published on purpose** — it is the entire app. What is deliberately *not*
+The **floor plan is published on purpose** — it is the entire app. What is deliberately _not_
 published is the plan tied to a street address:
 
 - `house.model.json` carries `project.name` only. The address and permit number are **not emitted**
@@ -135,15 +135,15 @@ Three tools layered on the model, all sharing one save.
 
 **Measurements** — `Plan L1 / L2`. **Off by default**: 178 dimension strings are right when you are
 checking a span and wrong when you are placing a sofa, which is what the plan is open for most of
-the time. Room *names* stay on regardless — those are labels, not measurements. Two sources,
+the time. Room _names_ stay on regardless — those are labels, not measurements. Two sources,
 deliberately styled apart:
 
-| | Source | Shown as |
-|---|---|---|
-| **Plan** | The architect's 178 `DIMENSION` entities from A101/A102 | Blue, with extension lines and ticks |
-| **Derived** | Computed from the extracted geometry (room areas) | Grey, prefixed `~` |
+|             | Source                                                  | Shown as                             |
+| ----------- | ------------------------------------------------------- | ------------------------------------ |
+| **Plan**    | The architect's 178 `DIMENSION` entities from A101/A102 | Blue, with extension lines and ticks |
+| **Derived** | Computed from the extracted geometry (room areas)       | Grey, prefixed `~`                   |
 
-Plan dimensions carry the measured value *and* the two points spanned, so they are drawn where the
+Plan dimensions carry the measured value _and_ the two points spanned, so they are drawn where the
 sheet draws them. Labels round to **1/8"** because that is what the architect's dimension style
 does — the DXF stores one run as `649.9375"` while the sheet prints `54'-2"`. Derived numbers are
 only as good as the extraction, hence the `~`.
@@ -182,12 +182,12 @@ building's own walls run at.
 
 **Saving — three mechanisms, because one was not enough.**
 
-| | What it is for | Limit |
-|---|---|---|
-| Autosave | Closing the tab loses nothing. One slot, rewritten on every change. | this browser |
-| **Saves** panel | Name an arrangement, reload it, delete it. Several at once. | this browser, 50 saves |
-| Download file | The durable copy: survives clearing site data, moves between machines, can be sent to someone. Plain readable JSON. | none worth worrying about |
-| Copy link | Opens the arrangement on someone else's screen. No backend, so the link *is* the transfer format. | ~6 KB payload |
+|                 | What it is for                                                                                                      | Limit                     |
+| --------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| Autosave        | Closing the tab loses nothing. One slot, rewritten on every change.                                                 | this browser              |
+| **Saves** panel | Name an arrangement, reload it, delete it. Several at once.                                                         | this browser, 50 saves    |
+| Download file   | The durable copy: survives clearing site data, moves between machines, can be sent to someone. Plain readable JSON. | none worth worrying about |
+| Copy link       | Opens the arrangement on someone else's screen. No backend, so the link _is_ the transfer format.                   | ~6 KB payload             |
 
 A shared link wins over local state on load, so the recipient sees what the sender saw — and
 loading one of your own saves therefore strips the `?s=` payload from the address bar, or the link
@@ -200,25 +200,51 @@ spent 5.4 KB of the budget before any furniture. Inverted to finish→walls it i
 painted house plus 30 pieces now fits in a link. Past that, download the file — a scheme has no size
 limit, only a URL does.
 
+## Materials
+
+Finishes are **drawn procedurally at real-world scale**, not photographed. The question a mockup
+has to answer is "does 8" lap siding look right on this wall", and that is a question about scale:
+a photograph has its scale baked in and has to be fought, while a drawn pattern is specified in
+feet. `ExtrudeGeometry` gives a wall UVs in feet along its length and up its height, so
+`repeat = 1 / tileFt` lands an 8" course at exactly 8" with no per-wall UV work.
+
+Each finish is three maps, not one:
+
+| Map           | From                  | Why                                                                            |
+| ------------- | --------------------- | ------------------------------------------------------------------------------ |
+| colour        | the finish's `draw`   | the material's own hue and pattern                                             |
+| **normal**    | a height field, Sobel | so the surface answers the SUN rather than carrying a painted-on shadow        |
+| **roughness** | the same height field | recesses are rougher than faces — mortar against stone, the gap between boards |
+
+The height field is usually the colour map's own luminance, because a drawn joint line is dark
+_because_ it is recessed. Three finishes draw their own instead: stone veneer and brick vary in
+tone at a constant plane, so luminance would dent every dark unit and bulge every pale one — a
+wall of pillows — and the standing seam's sheen gradient is not depth either. Roughness is
+normalised over the tile, so soft black paint is not treated as rougher than off-white.
+
+The roof carries the standing-seam relief too, which needed its UVs rewritten in feet along the
+building's own axes: `BoxGeometry` UVs run 0..1 per face, and the house sits ~70° off north, so
+without that the seams would smear and run diagonally across the slope instead of up it.
+
 ## Sheet index
 
 The pages of the permit set that matter, by PDF page number:
 
-| Sheet | Page | Used for |
-|---|---|---|
-| A000 Cover | 5 | Front/back 3D views |
-| A100 Site Plan | 7 | Grade, retaining walls, walk-out context |
-| A101 First Level Plan | 9 | Lower level geometry — 1,755 SF conditioned, incl. ADU |
-| A102 Second Level Plan | 10 | Main level geometry — 1,245 SF conditioned + 490 SF garage |
-| A103 Roof Plan | 11 | Shed planes, overhangs, `57'-2 1/2"` roof frontage |
-| A201–A202 Elevations | 12–13 | Heights — `T.O. ROOF 23'-8 7/8"` |
-| A301–A303 Sections | 14–16 | Floor-to-floor and plate heights |
-| A401–A402 Ceiling Plans | 18–19 | Ceiling heights (11'-0" on the main level) |
-| A002 Site Plan | 6 | Retaining-wall heights (36"/42" min) and the driveway |
-| **A501 Schedules** | **20** | **40 rooms, 42 doors, 24 window types — the model's source of truth** |
-| A601–A602 Interior Elevations | 21–22 | Reference only (interior is modeled empty) |
-| A901 Interior 3D | 23 | Material reference |
-| A902 Exterior 3D | 24 | Material + massing reference; source of the camera presets |
+| Sheet                         | Page   | Used for                                                              |
+| ----------------------------- | ------ | --------------------------------------------------------------------- |
+| A000 Cover                    | 5      | Front/back 3D views                                                   |
+| A100 Site Plan                | 7      | Grade, retaining walls, walk-out context                              |
+| A101 First Level Plan         | 9      | Lower level geometry — 1,755 SF conditioned, incl. ADU                |
+| A102 Second Level Plan        | 10     | Main level geometry — 1,245 SF conditioned + 490 SF garage            |
+| A103 Roof Plan                | 11     | Shed planes, overhangs, `57'-2 1/2"` roof frontage                    |
+| A201–A202 Elevations          | 12–13  | Heights — `T.O. ROOF 23'-8 7/8"`                                      |
+| A301–A303 Sections            | 14–16  | Floor-to-floor and plate heights                                      |
+| A401–A402 Ceiling Plans       | 18–19  | Ceiling heights (11'-0" on the main level)                            |
+| A002 Site Plan                | 6      | Retaining-wall heights (36"/42" min) and the driveway                 |
+| **A501 Schedules**            | **20** | **40 rooms, 42 doors, 24 window types — the model's source of truth** |
+| A601–A602 Interior Elevations | 21–22  | Reference only (interior is modeled empty)                            |
+| A901 Interior 3D              | 23     | Material reference                                                    |
+| A902 Exterior 3D              | 24     | Material + massing reference; source of the camera presets            |
 
 ## Accessibility
 

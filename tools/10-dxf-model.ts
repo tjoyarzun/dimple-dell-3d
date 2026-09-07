@@ -19,6 +19,7 @@ import {
   detectWalls,
   joinCorners,
   closeGaps,
+  closeJogs,
   dangling,
   type Wall,
 } from "./lib/dxf-walls.ts";
@@ -544,10 +545,25 @@ const walls = loaded.flatMap(({ segs, level, ents }) => {
   // closeGaps then reaches the collinear, long and cross-frame ones it cannot.
   const joined = joinCorners(attached.walls) as typeof attached.walls;
   /*
-   * Offsets last: joinCorners and closeGaps both move wall ends, so an offset
-   * measured before them is stale by however far the near end grew.
+   * Then the jogs: two parallel walls stepped across each other have no corner
+   * to extend into, so the short return between them has to be added.
    */
-  const found = reoffsetOpenings(closeGaps(joined, frames) as typeof attached.walls, frames);
+  const jogs = closeJogs(closeGaps(joined, frames), frames);
+  const squared = [
+    ...(jogs.walls as typeof attached.walls),
+    ...jogs.returns.map((r) => ({ ...r, openings: [] }) as (typeof attached.walls)[number]),
+  ];
+  if (jogs.returns.length > 0) {
+    console.log(
+      `   ${level}: ${jogs.returns.length} corner return${jogs.returns.length === 1 ? "" : "s"} ` +
+        `added where the facade steps (parallel walls, no crossing to extend into)`,
+    );
+  }
+  /*
+   * Offsets last: every pass above moves wall ends, so an offset measured
+   * before them is stale by however far the near end grew.
+   */
+  const found = reoffsetOpenings(squared, frames);
   const d = dangling(found);
 
   console.log(
@@ -559,7 +575,8 @@ const walls = loaded.flatMap(({ segs, level, ents }) => {
   );
 
   return found
-    .filter((w) => w.lengthFt >= 1.5)
+    // Corner returns are legitimately short — see closeJogs.
+    .filter((w) => w.lengthFt >= 1.5 || w.corner === true)
     .map((w, i) => {
       // Round the endpoints FIRST, then derive the length from them. Clamping
       // an offset against the unrounded length and rounding afterwards leaves
@@ -625,6 +642,7 @@ const walls = loaded.flatMap(({ segs, level, ents }) => {
         end,
         thickness: Number(w.thicknessFt.toFixed(4)),
         kind: classify(w),
+        corner: w.corner === true,
         height: retaining ? RETAINING_WALL_FT : wallHeightFor(level, refs),
         // Set below, once the roof planes are known.
         risesToRoof: false,
@@ -765,6 +783,56 @@ const walls = loaded.flatMap(({ segs, level, ents }) => {
       `   site retaining walls: ${merged} duplicate stub${merged === 1 ? "" : "s"} removed, ` +
         `${deepened} run${deepened === 1 ? "" : "s"} taken down to the lower floor`,
     );
+  }
+}
+
+/*
+ * A corner return is as tall as the shorter of the two walls it joins.
+ *
+ * They are created before any height is known, so they all defaulted to
+ * rising to the roof — which is right between two storey walls and wrong
+ * between two 3 ft site walls, where it leaves a full-height fin standing on
+ * the terrace. The shorter neighbour wins because a return cannot be taller
+ * than the wall it returns into without sticking out of it.
+ */
+{
+  const planEnds = (w: (typeof walls)[number]): [[number, number], [number, number]] => {
+    const f = frames.find((x) => x.id === w.frame);
+    const rad = f ? (f.rotationDeg * Math.PI) / 180 : 0;
+    const tp = (p2: readonly [number, number]): [number, number] => [
+      p2[0] * Math.cos(rad) - p2[1] * Math.sin(rad),
+      p2[0] * Math.sin(rad) + p2[1] * Math.cos(rad),
+    ];
+    return [tp(w.start), tp(w.end)];
+  };
+  const dist2seg = (q: readonly [number, number], a: number[], b: number[]): number => {
+    const dx = b[0]! - a[0]!;
+    const dy = b[1]! - a[1]!;
+    const l2 = dx * dx + dy * dy;
+    const t = l2 === 0 ? 0 : Math.max(0, Math.min(1, ((q[0] - a[0]!) * dx + (q[1] - a[1]!) * dy) / l2));
+    return Math.hypot(q[0] - (a[0]! + t * dx), q[1] - (a[1]! + t * dy));
+  };
+
+  let shortened = 0;
+  for (const w of walls) {
+    if (!w.corner) continue;
+    const ends = planEnds(w);
+    const neighbours = walls.filter((o) => {
+      if (o === w || o.corner || o.level !== w.level) return false;
+      const [a, b] = planEnds(o);
+      return ends.some((e) => dist2seg(e, a, b) < 0.4);
+    });
+    if (neighbours.length === 0) continue;
+    // A null height means "up to the roof", which is taller than any number.
+    if (neighbours.some((o) => o.height === null)) continue;
+    const lowest = Math.min(...neighbours.map((o) => o.height!));
+    if (w.height === null || lowest < w.height) {
+      w.height = lowest;
+      shortened++;
+    }
+  }
+  if (shortened > 0) {
+    console.log(`   ${shortened} corner returns capped at the height of the wall they join`);
   }
 }
 

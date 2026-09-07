@@ -14,6 +14,31 @@ import { roofUndersideAt } from "./roofHeight";
 
 export type WallGroup = "exterior" | "interior" | "foundation";
 
+/** How far to grow each end of a wall into the wall it butts against, feet. */
+interface Joint {
+  start: number;
+  end: number;
+}
+
+/**
+ * A butt joint leaves a notch, and there are 254 of them.
+ *
+ * A wall is extruded from its centreline endpoints outward by half its
+ * thickness, so where wall A ends against wall B, the square beyond A's end and
+ * outside B's centreline belongs to neither: a t/2 by t/2 nick — 3 1/4" on a
+ * 2x6 — at the OUTER corner of every junction in the house. Small on a
+ * 40 ft elevation, and impossible to miss standing next to one.
+ *
+ * The cure is to grow each end into the wall it meets, by half THAT wall's
+ * thickness, which is exactly the distance from its centreline to its far face.
+ * The model's centrelines are untouched — they are the drawing's own numbers —
+ * and the openings shift with the extension so nothing moves relative to the
+ * wall it is cut into.
+ */
+const TOUCH_FT = 0.4;
+/** Nothing needs more than this; a bigger gap is a hole, not a joint. */
+const MAX_JOINT_FT = 0.5;
+
 const GROUP_OF: Record<Wall["kind"], WallGroup> = {
   "exterior-2x6": "exterior",
   "interior-2x4": "interior",
@@ -51,13 +76,20 @@ function topProfile(
   model: HouseModel,
   wall: Wall,
   floorHeight: number,
+  ext: Joint = { start: 0, end: 0 },
   samples = 24,
 ): number[] {
   const frame = model.frames.find((f) => f.id === wall.frame);
   if (!frame) return [floorHeight, floorHeight];
 
-  const a = frameToPage(wall.start, frame);
-  const b = frameToPage(wall.end, frame);
+  const a0 = frameToPage(wall.start, frame);
+  const b0 = frameToPage(wall.end, frame);
+  // Sampled over the EXTENDED span, since that is what gets built.
+  const len = Math.hypot(b0[0] - a0[0], b0[1] - a0[1]) || 1;
+  const ux = (b0[0] - a0[0]) / len;
+  const uy = (b0[1] - a0[1]) / len;
+  const a: [number, number] = [a0[0] - ux * ext.start, a0[1] - uy * ext.start];
+  const b: [number, number] = [b0[0] + ux * ext.end, b0[1] + uy * ext.end];
   const out: number[] = [];
   for (let i = 0; i <= samples; i++) {
     const t = i / samples;
@@ -74,6 +106,8 @@ function wallShape(
   length: number,
   height: number,
   profile: number[] | null,
+  /** Feet the start was grown by, so openings keep their drawn position. */
+  shiftFt = 0,
 ): THREE.Shape {
   const shape = new THREE.Shape();
   shape.moveTo(0, 0);
@@ -102,8 +136,8 @@ function wallShape(
     // -- in practice it hangs rather than throwing, so this is a hard
     // requirement, not a nicety.
     const EPS = 0.02;
-    const x0 = Math.max(EPS, o.offset);
-    const x1 = Math.min(o.offset + spec.width, length - EPS);
+    const x0 = Math.max(EPS, o.offset + shiftFt);
+    const x1 = Math.min(o.offset + shiftFt + spec.width, length - EPS);
     const y0 = Math.max(EPS, spec.sill);
     const y1 = Math.min(spec.sill + spec.height, height - EPS);
     if (x1 - x0 < 0.05 || y1 - y0 < 0.05) continue;
@@ -120,15 +154,27 @@ function wallShape(
   return shape;
 }
 
-function wallGeometry(model: HouseModel, wall: Wall, off: PlanOffset): THREE.BufferGeometry | null {
+function wallGeometry(
+  model: HouseModel,
+  wall: Wall,
+  off: PlanOffset,
+  ext: Joint = { start: 0, end: 0 },
+): THREE.BufferGeometry | null {
   const frame = model.frames.find((f) => f.id === wall.frame);
   const level = model.levels.find((l) => l.id === wall.level);
   if (!frame || !level) return null;
 
-  const [ax, az] = frameToWorldXZ(wall.start, frame, off);
+  const [ax0, az0] = frameToWorldXZ(wall.start, frame, off);
   const [bx, bz] = frameToWorldXZ(wall.end, frame, off);
-  const length = Math.hypot(bx - ax, bz - az);
-  if (length <= 0) return null;
+  const drawn = Math.hypot(bx - ax0, bz - az0);
+  if (drawn <= 0) return null;
+
+  // Grown into its neighbours at each end; the drawn centreline is unchanged.
+  const ux = (bx - ax0) / drawn;
+  const uz = (bz - az0) / drawn;
+  const ax = ax0 - ux * ext.start;
+  const az = az0 - uz * ext.start;
+  const length = drawn + ext.start + ext.end;
 
   const flat = wallHeight(model, wall);
   /*
@@ -141,11 +187,11 @@ function wallGeometry(model: HouseModel, wall: Wall, off: PlanOffset): THREE.Buf
    * is what makes it a tower rather than a box on the roof.
    */
   const rises = wall.risesToRoof;
-  const profile = rises ? topProfile(model, wall, flat) : null;
+  const profile = rises ? topProfile(model, wall, flat, ext) : null;
   // The shape's own height must clear the tallest point of a raked top, or the
   // opening clamps below use a height the wall no longer has.
   const height = profile ? Math.max(flat, ...profile) : flat;
-  const geo = new THREE.ExtrudeGeometry(wallShape(model, wall, length, height, profile), {
+  const geo = new THREE.ExtrudeGeometry(wallShape(model, wall, length, height, profile, ext.start), {
     depth: wall.thickness,
     bevelEnabled: false,
   });
@@ -232,6 +278,52 @@ export function wallAtPoint(
 /**
  * @param finishOf wall id -> finish id, for walls the viewer has painted.
  */
+/**
+ * How far each wall's ends grow into their neighbours — see `MAX_JOINT_FT`.
+ *
+ * Computed once for the whole model rather than per wall, because it is an
+ * all-pairs question and the answer for a wall depends on every other.
+ */
+function wallJoints(model: HouseModel, off: PlanOffset): Map<string, Joint> {
+  const seg = model.walls
+    .map((w) => {
+      const frame = model.frames.find((f) => f.id === w.frame);
+      if (!frame) return null;
+      return {
+        w,
+        a: frameToWorldXZ(w.start, frame, off),
+        b: frameToWorldXZ(w.end, frame, off),
+      };
+    })
+    .filter((s): s is NonNullable<typeof s> => s !== null);
+
+  const distToSeg = (p: readonly [number, number], a: number[], b: number[]): number => {
+    const dx = b[0]! - a[0]!;
+    const dy = b[1]! - a[1]!;
+    const l2 = dx * dx + dy * dy;
+    const t =
+      l2 === 0 ? 0 : Math.max(0, Math.min(1, ((p[0] - a[0]!) * dx + (p[1] - a[1]!) * dy) / l2));
+    return Math.hypot(p[0] - (a[0]! + t * dx), p[1] - (a[1]! + t * dy));
+  };
+
+  const out = new Map<string, Joint>();
+  for (const s of seg) {
+    const reach = (p: readonly [number, number]): number => {
+      let best = 0;
+      for (const o of seg) {
+        if (o.w.id === s.w.id || o.w.level !== s.w.level) continue;
+        if (distToSeg(p, o.a, o.b) > TOUCH_FT) continue;
+        // Half the NEIGHBOUR's thickness: centreline to its far face, which is
+        // exactly how far this wall has to reach to fill the corner.
+        best = Math.max(best, o.w.thickness / 2);
+      }
+      return Math.min(best, MAX_JOINT_FT);
+    };
+    out.set(s.w.id, { start: reach(s.a), end: reach(s.b) });
+  }
+  return out;
+}
+
 export function buildWalls(
   model: HouseModel,
   levelFilter?: string,
@@ -242,9 +334,11 @@ export function buildWalls(
   const finishBuckets = new Map<string, THREE.BufferGeometry[]>();
   let wallCount = 0;
 
+  const joints = wallJoints(model, off);
+
   for (const wall of model.walls) {
     if (levelFilter && wall.level !== levelFilter) continue;
-    const geo = wallGeometry(model, wall, off);
+    const geo = wallGeometry(model, wall, off, joints.get(wall.id));
     if (!geo) continue;
     wallCount++;
 

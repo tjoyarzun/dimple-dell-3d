@@ -39,6 +39,15 @@ export interface Wall {
   lengthFt: number;
   /** True when either face came from a foundation layer. */
   foundation: boolean;
+  /**
+   * Added by `closeJogs` to fill a corner, rather than detected.
+   *
+   * These are legitimately short — a return is as long as the step in the
+   * facade, often under a foot — so they must survive the minimum-length filter
+   * that drops detection noise. Without the flag every one of them was dropped
+   * and the corners stayed open.
+   */
+  corner?: boolean;
 }
 
 function delta(a: number, b: number): number {
@@ -470,6 +479,152 @@ export function closeGaps(walls: Wall[], frames: Frame[], reachFt = 3): Wall[] {
     const end = toLocal(b, w.frame);
     return { ...w, start, end, lengthFt: Math.hypot(end[0] - start[0], end[1] - start[1]) };
   });
+}
+
+/**
+ * Close a JOG: two parallel walls, offset across, with a corner between them.
+ *
+ * `closeGaps` handles two cases and skips this one. A collinear neighbour it
+ * reaches along the wall's own axis; a perpendicular one it meets where the
+ * lines cross. Two PARALLEL walls at different offsets have no crossing to find
+ * and no amount of extending will make them touch — the drawing has a short
+ * return between them, and that return is what has to be added.
+ *
+ * 31 of these exist across this house, wherever the facade steps: the living
+ * room's glass wall stands 0.95 ft forward of the kitchen wall and their ends
+ * face each other across 1.43 ft, leaving a slot about a foot wide in the
+ * envelope. The returns ARE drawn — the DXF has 1.0 to 1.5 ft face lines at
+ * that corner — but they are too short, and their two faces too close, for
+ * pairing to find them.
+ *
+ * So: square the two ends up to a common position along the walls, then add the
+ * piece between them. Both ends move, by at most half the reach each, and only
+ * ends that are dangling against everything are touched.
+ */
+export function closeJogs(
+  walls: Wall[],
+  frames: Frame[],
+  reachFt = 2.5,
+): { walls: Wall[]; returns: Wall[] } {
+  const byId = new Map(frames.map((f) => [f.id, f]));
+  const toPlan = (p: [number, number], frameId: string): [number, number] => {
+    const f = byId.get(frameId);
+    if (!f) return [...p];
+    const t = (f.rotationDeg * Math.PI) / 180;
+    return [p[0] * Math.cos(t) - p[1] * Math.sin(t), p[0] * Math.sin(t) + p[1] * Math.cos(t)];
+  };
+  const toLocal = (p: [number, number], frameId: string): [number, number] => {
+    const f = byId.get(frameId);
+    if (!f) return [...p];
+    const t = (-f.rotationDeg * Math.PI) / 180;
+    return [p[0] * Math.cos(t) - p[1] * Math.sin(t), p[0] * Math.sin(t) + p[1] * Math.cos(t)];
+  };
+
+  const plan = walls.map((w) => ({
+    w,
+    a: toPlan(w.start, w.frame),
+    b: toPlan(w.end, w.frame),
+  }));
+
+  const dist2seg = (p: number[], a: number[], b: number[]): number => {
+    const dx = b[0]! - a[0]!;
+    const dy = b[1]! - a[1]!;
+    const l2 = dx * dx + dy * dy;
+    const t =
+      l2 === 0 ? 0 : Math.max(0, Math.min(1, ((p[0]! - a[0]!) * dx + (p[1]! - a[1]!) * dy) / l2));
+    return Math.hypot(p[0]! - (a[0]! + t * dx), p[1]! - (a[1]! + t * dy));
+  };
+  const dangling = (e: number[]): boolean =>
+    !plan.some((o) => o.a !== e && o.b !== e && dist2seg(e, o.a, o.b) < 0.35);
+
+  /** Below this the two walls are collinear and `closeGaps` already had it. */
+  const MIN_JOG_FT = 0.25;
+  /** Above this the "corner" is a room, not a step in the facade. */
+  const MAX_JOG_FT = 2;
+
+  const returns: Wall[] = [];
+
+  for (let i = 0; i < plan.length; i++) {
+    for (let j = i + 1; j < plan.length; j++) {
+      const p1 = plan[i]!;
+      const p2 = plan[j]!;
+      const l1 = Math.hypot(p1.b[0] - p1.a[0], p1.b[1] - p1.a[1]);
+      const l2 = Math.hypot(p2.b[0] - p2.a[0], p2.b[1] - p2.a[1]);
+      if (l1 < 1e-6 || l2 < 1e-6) continue;
+
+      const ux = (p1.b[0] - p1.a[0]) / l1;
+      const uy = (p1.b[1] - p1.a[1]) / l1;
+      // Parallel only, within about 4 degrees.
+      if (Math.abs(((p2.b[0] - p2.a[0]) * ux + (p2.b[1] - p2.a[1]) * uy) / l2) < 0.997) continue;
+
+      const perp = (p2.a[0] - p1.a[0]) * -uy + (p2.a[1] - p1.a[1]) * ux;
+      if (Math.abs(perp) < MIN_JOG_FT || Math.abs(perp) > MAX_JOG_FT) continue;
+
+      for (const e1 of [p1.a, p1.b]) {
+        for (const e2 of [p2.a, p2.b]) {
+          const gap = Math.hypot(e1[0] - e2[0], e1[1] - e2[1]);
+          if (gap > reachFt || gap < 0.35) continue;
+
+          /*
+           * Is the corner already filled?
+           *
+           * The question is whether anything BRIDGES these two ends — not
+           * whether each end touches something, which was the first version and
+           * fired on 3 of 31 corners. An end can sit hard against a
+           * perpendicular wall and still leave a slot open to the parallel one
+           * beside it, and that slot is exactly what is being closed.
+           */
+          const bridged = plan.some(
+            (o) =>
+              o !== p1 &&
+              o !== p2 &&
+              dist2seg(e1, o.a, o.b) < 0.35 &&
+              dist2seg(e2, o.a, o.b) < 0.35,
+          );
+          if (bridged) continue;
+
+          // Square the ends up when both are free, so the return is a true
+          // right angle. When one is already attached to something, leave both
+          // alone and let the return run between them as they are.
+          const far1 = e1 === p1.a ? p1.b : p1.a;
+          const far2 = e2 === p2.a ? p2.b : p2.a;
+          const a1 = (e1[0] - p1.a[0]) * ux + (e1[1] - p1.a[1]) * uy;
+          const a2 = (e2[0] - p1.a[0]) * ux + (e2[1] - p1.a[1]) * uy;
+          const f1 = (far1[0] - p1.a[0]) * ux + (far1[1] - p1.a[1]) * uy;
+          const f2 = (far2[0] - p1.a[0]) * ux + (far2[1] - p1.a[1]) * uy;
+          const mid = (a1 + a2) / 2;
+          const forward =
+            (Math.abs(a1 - f1) < 1e-6 || Math.sign(mid - f1) === Math.sign(a1 - f1)) &&
+            (Math.abs(a2 - f2) < 1e-6 || Math.sign(mid - f2) === Math.sign(a2 - f2));
+          if (dangling(e1) && dangling(e2) && forward) {
+            e1[0] += ux * (mid - a1);
+            e1[1] += uy * (mid - a1);
+            e2[0] += ux * (mid - a2);
+            e2[1] += uy * (mid - a2);
+          }
+
+          returns.push({
+            frame: p1.w.frame,
+            start: toLocal([e1[0], e1[1]], p1.w.frame),
+            end: toLocal([e2[0], e2[1]], p1.w.frame),
+            thicknessFt: Math.min(p1.w.thicknessFt, p2.w.thicknessFt),
+            lengthFt: Math.hypot(e1[0] - e2[0], e1[1] - e2[1]),
+            foundation: p1.w.foundation && p2.w.foundation,
+            corner: true,
+          });
+        }
+      }
+    }
+  }
+
+  return {
+    walls: plan.map(({ w, a, b }) => {
+      const start = toLocal(a, w.frame);
+      const end = toLocal(b, w.frame);
+      return { ...w, start, end, lengthFt: Math.hypot(end[0] - start[0], end[1] - start[1]) };
+    }),
+    returns,
+  };
 }
 
 /**

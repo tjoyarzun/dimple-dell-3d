@@ -189,6 +189,33 @@ and `detectWalls` does not find that either (its faces are ~0.3 ft apart with
 little overlap). 31 such corners exist across the model, including the L1 twin
 of this one, each leaving a notch of about a foot. Not yet addressed.
 
+### Corners: the model closes them, the renderer fills them
+
+Two different problems wear the same face.
+
+**In the model**, where the facade steps, two parallel walls need a short return between them and
+`closeGaps` has nothing to work with — it reaches along a wall's own axis for a collinear
+neighbour and to a crossing point for a perpendicular one, and two parallel walls at different
+offsets have neither. `closeJogs` adds the piece: it squares the two ends up to a common position
+along the walls when both are free, then inserts the return. 28 of them, mean length 1.0 ft.
+
+The guard that matters is what counts as "already closed". Asking whether each END touches
+something fired on 3 of 31 corners, because an end can sit hard against a perpendicular wall and
+still leave a slot open to the parallel one beside it. The right question is whether anything
+BRIDGES the two ends. Endpoints touching a neighbour went from 79% to 88%.
+
+Corner returns are legitimately short, so they carry a `corner` flag and are exempt from the
+minimum-length filter that drops detection noise — without it every one of them was dropped and
+the corners stayed open. The audit excludes them from its short-wall metric for the same reason.
+
+**In the renderer**, a wall is extruded from its centreline out by half its thickness, so where
+wall A ends against wall B the square beyond A's end and outside B's centreline belongs to
+neither: a t/2 × t/2 nick — 3¼" on a 2x6 — at the OUTER corner of every junction. `wallJoints`
+grows each end into the wall it meets by half THAT wall's thickness, which is exactly the distance
+from its centreline to its far face. 254 of 290 wall ends grow, by a mean of 3.2". The model's
+centrelines are untouched — they are the drawing's own numbers — and openings shift with the
+extension so nothing moves relative to the wall it is cut into.
+
 ### Site retaining walls: one run, at the height its ground demands
 
 A101 and A102 both draw the same site concrete, so each run became two 3 ft

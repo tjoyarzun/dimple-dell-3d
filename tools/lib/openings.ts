@@ -259,6 +259,8 @@ export function assignToWalls(
 export interface MergedWall extends WallRef {
   lengthFt: number;
   foundation: boolean;
+  /** Added to fill a corner rather than detected — see `closeJogs`. */
+  corner?: boolean;
   openings: { placement: Placement; offsetFt: number }[];
 }
 

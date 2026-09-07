@@ -121,6 +121,15 @@ export const Wall = z.object({
   /** Feet. 4" interior and 6" exterior dominate — see extraction.md. */
   thickness: z.number().positive(),
   kind: WallKind,
+  /**
+   * Added to close a corner rather than read off the drawing.
+   *
+   * Where the facade steps, two parallel walls need a short return between them
+   * and pairing cannot find one — its faces are inches apart with almost no
+   * overlap. These are legitimately short, so anything measuring wall length
+   * for noise has to exclude them.
+   */
+  corner: z.boolean().default(false),
   /** Overrides the room/level ceiling height when this wall is taller. */
   height: z.number().positive().nullable().default(null),
   /**

@@ -9,12 +9,18 @@
  * standing seam, and a pale ground so the building is the darkest thing on
  * screen only where it should be.
  *
- * No texture maps: the "clean modern" read comes from correct proportion and
- * good light, not from bitmaps. Keeping these as module-level singletons means
- * every merged geometry group shares one material, which is what keeps the
- * draw-call budget (<= 25) reachable.
+ * Colour stays flat: the "clean modern" read comes from correct proportion and
+ * good light, not from bitmaps. The ROOF gets relief anyway — see the bottom of
+ * this file — because a normal map changes how a surface answers the light
+ * without changing its colour at all, and a standing-seam roof is nothing but
+ * relief: 16" pans whose ribs catch the sun as it moves.
+ *
+ * Keeping these as module-level singletons means every merged geometry group
+ * shares one material, which is what keeps the draw-call budget (<= 25)
+ * reachable.
  */
 import * as THREE from "three";
+import { FINISH_BY_ID, makeNormalMap, makeRoughnessMap } from "./textures";
 
 export const materials = {
   /** Panel siding / stucco — the light field of the elevations. */
@@ -125,6 +131,46 @@ export const materials = {
   }),
 } as const;
 
+/**
+ * Relief on the three surfaces that are mostly relief.
+ *
+ * Borrowed from the finish library rather than drawn again, so the roof's seams
+ * land at the same 16" the A103 pans do and a wall painted "Standing seam"
+ * matches the roof above it exactly.
+ *
+ * Guarded on canvas being available: `makeNormalMap` returns null off the main
+ * thread, and these materials are imported by tests that never render.
+ */
+{
+  /*
+   * The ROOF only.
+   *
+   * The deck and the driveway are built from boxes whose UVs run 0..1 per
+   * face, so a repeat set from a tile size in feet would smear a fraction of
+   * one tile across each rectangle. The roof earns its exception because its
+   * UVs are rewritten in feet along the building's own axes — see `seamUvs` in
+   * buildFeatures — which is what makes the seams land at 16" and run up the
+   * slope. Give the others feet-valued UVs and they can join in.
+   */
+  const relief: [THREE.MeshStandardMaterial, string, number][] = [
+    [materials.roof, "metal-standing-seam", 0.85],
+  ];
+  for (const [mat, finishId, scale] of relief) {
+    const finish = FINISH_BY_ID.get(finishId);
+    if (!finish) continue;
+    const normal = makeNormalMap(finish);
+    if (!normal) continue;
+    mat.normalMap = normal;
+    mat.normalScale = new THREE.Vector2(scale, scale);
+    const rough = makeRoughnessMap(finish);
+    if (rough) mat.roughnessMap = rough;
+  }
+}
+
 export function disposeMaterials(): void {
-  for (const m of Object.values(materials)) m.dispose();
+  for (const m of Object.values(materials)) {
+    m.normalMap?.dispose();
+    m.roughnessMap?.dispose();
+    m.dispose();
+  }
 }

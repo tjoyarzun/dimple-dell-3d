@@ -11,7 +11,7 @@ type Rect = [number, number, number, number];
 interface Model {
   levels: { id: string; elevation: number; slab: Rect[]; deck: Rect[] }[];
   frames: { id: string; rotationDeg: number; origin: [number, number] }[];
-  walls: { id: string; level: string; frame: string; start: [number, number]; end: [number, number]; thickness: number; height: number | null; openings: { ref: string; offset: number }[] }[];
+  walls: { id: string; level: string; frame: string; start: [number, number]; end: [number, number]; thickness: number; height: number | null; corner?: boolean; openings: { ref: string; offset: number }[] }[];
   openings: Record<string, { kind: string; width: number; height: number; sill: number | null }>;
   rooms: { num: string; name: string; level: string; regionIndex: number | null }[];
   roomRegions: Rect[][];
@@ -90,8 +90,14 @@ for (const w of W) for (const e of [w.pa, w.pb]) {
 }
 console.log(`  endpoints touching ${touch}, free ${freeEnd} (${((touch/(touch+freeEnd))*100).toFixed(0)}% joined)`);
 console.log(`  free: ${freeList.join("  ")}`);
-const shorty = m.walls.filter((w) => Math.hypot(w.end[0]-w.start[0], w.end[1]-w.start[1]) < 1.5);
-console.log(`  walls under 1.5 ft: ${shorty.length}`);
+// Corner returns are DELIBERATELY short — a return is as long as the step in
+// the facade. Counting them here would retire the metric as a noise detector.
+const shorty = m.walls.filter(
+  (w) => !w.corner && Math.hypot(w.end[0] - w.start[0], w.end[1] - w.start[1]) < 1.5,
+);
+console.log(
+  `  walls under 1.5 ft: ${shorty.length} (excluding ${m.walls.filter((w) => w.corner).length} corner returns)`,
+);
 
 console.log("\n=== rooms and openings ===");
 console.log(`  rooms with no traced region: ${m.rooms.filter((r) => r.regionIndex === null).length} of ${m.rooms.length}`);

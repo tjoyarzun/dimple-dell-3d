@@ -116,6 +116,42 @@ export function buildFeatures(model: HouseModel): BuiltFeatures {
     if (step) stairs[level.id] = step;
   }
 
+  /*
+   * UVs in FEET, along the building's own axes, so the roof can carry relief.
+   *
+   * BoxGeometry's UVs run 0..1 per face, which for a texture whose repeat is
+   * set from a tile size in feet means one rectangle shows a smeared fraction
+   * of a tile. Walls avoid this because ExtrudeGeometry generates UVs from the
+   * shape's own feet-valued coordinates; a box has to be told.
+   *
+   * Rotated into the main frame rather than left on the world axes: the house
+   * sits about 70 degrees off north, and standing seams have to run up the
+   * slope, not diagonally across it.
+   *
+   * ONLY the up-and-down faces. A box's side faces are vertical, so projecting
+   * them onto XZ collapses each one's UV quad to a line — zero area, and a
+   * normal map on a zero-area UV gives the shader no derivatives to build a
+   * tangent frame from, which shows up as black fringing along the 11 7/8"
+   * fascia. Those faces keep the 0..1 UVs BoxGeometry gave them.
+   */
+  const seamUvs = (geo: THREE.BufferGeometry, m: HouseModel, o: PlanOffset): void => {
+    const frame = m.frames[0];
+    const t = frame ? (-frame.rotationDeg * Math.PI) / 180 : 0;
+    const cos = Math.cos(t);
+    const sin = Math.sin(t);
+    const pos = geo.attributes.position!;
+    const uv = geo.attributes.uv;
+    const nrm = geo.attributes.normal;
+    if (!uv || !nrm) return;
+    for (let i = 0; i < pos.count; i++) {
+      if (Math.abs(nrm.getY(i)) < 0.7) continue;
+      const px = pos.getX(i) + o.x;
+      const py = o.z - pos.getZ(i);
+      uv.setXY(i, px * cos - py * sin, px * sin + py * cos);
+    }
+    uv.needsUpdate = true;
+  };
+
   // The roof is drawn once, on A103, and belongs to the building rather than to
   // a level; it is toggled separately so the interior can be seen from above.
   let roof: THREE.BufferGeometry | null = null;
@@ -151,6 +187,7 @@ export function buildFeatures(model: HouseModel): BuiltFeatures {
       }
       pos.needsUpdate = true;
       geo.computeVertexNormals();
+      seamUvs(geo, model, off);
       roofParts.push(geo);
     }
   }
