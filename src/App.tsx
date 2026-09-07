@@ -4,6 +4,7 @@ import { loadModel } from "./model/loadModel";
 import type { HouseModel } from "./model/schema";
 import { Scene } from "./scene/Scene";
 import { RoomList } from "./ui/RoomList";
+import { Controls } from "./ui/Controls";
 import { PlanView } from "./plan/PlanView";
 import { FinishPalette } from "./ui/FinishPalette";
 import { FurniturePanel } from "./furniture/FurniturePanel";
@@ -17,7 +18,6 @@ import {
   useWalkSupported,
   usePresentMode,
 } from "./ui/hooks";
-import { CAMERA_PRESETS } from "./scene/cameraPresets";
 
 /**
  * A malformed model must show its error, not a white screen. loadModel throws a
@@ -74,6 +74,8 @@ function Viewer({ model }: { model: HouseModel }) {
   const [showClearance, setShowClearance] = useState(true);
   const [planWide, setPlanWide] = useState(false);
   const [showCatalogue, setShowCatalogue] = useState(false);
+  const [controlsOpen, setControlsOpen] = useState(true);
+
 
   /**
    * Bearings a piece can snap to: every direction a wall of this building runs.
@@ -191,6 +193,20 @@ function Viewer({ model }: { model: HouseModel }) {
     () => new URLSearchParams(window.location.search).get("view") ?? "iso",
   );
 
+  /*
+   * Recentre replaces the six camera-preset buttons.
+   *
+   * Orbit reaches anywhere a fixed viewpoint could and more, so the presets
+   * were a lot of chrome for very little. What was actually missing was a way
+   * BACK after orbiting somewhere unhelpful — and that has to work while
+   * already on the default view, which is the usual case.
+   */
+  const [recentreNonce, setRecentreNonce] = useState(0);
+  const recentre = useCallback(() => {
+    setView("iso");
+    setRecentreNonce((n) => n + 1);
+  }, []);
+
   const onStats = useCallback((s: { wallCount: number; meshCount: number }) => setStats(s), []);
   const onExitWalk = useCallback(() => setWalkLevel(null), []);
   const onWalkLevelChange = useCallback((id: string) => setWalkLevel(id), []);
@@ -240,6 +256,7 @@ function Viewer({ model }: { model: HouseModel }) {
           showRoof={showRoof}
           finishOf={scheme.finishOf}
           onPickWall={onPickWall}
+          recentreNonce={recentreNonce}
           furniture={scheme.furniture}
           selectedFurniture={selectedPiece}
           onSelectFurniture={setSelectedPiece}
@@ -276,182 +293,39 @@ function Viewer({ model }: { model: HouseModel }) {
         </button>
       )}
 
-      {/* Controls */}
       {!present && (
-      <div className="absolute inset-x-0 bottom-0 flex max-h-[45dvh] flex-wrap items-center gap-x-5 gap-y-2 overflow-y-auto bg-white/85 px-4 py-2 text-sm backdrop-blur sm:px-5 sm:py-3">
-        <fieldset className="flex items-center gap-2">
-          <legend className="sr-only">Visible levels</legend>
-          <span className="text-xs font-medium uppercase tracking-wide text-neutral-500">
-            Levels
-          </span>
-          {model.levels.map((l) => (
-            <button
-              key={l.id}
-              type="button"
-              onClick={() => toggleLevel(l.id)}
-              aria-pressed={visibleLevels.includes(l.id)}
-              className={`rounded px-3 py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 ${
-                visibleLevels.includes(l.id)
-                  ? "bg-neutral-900 text-white"
-                  : "bg-neutral-200 text-neutral-700"
-              }`}
-            >
-              {l.name}
-            </button>
-          ))}
-        </fieldset>
-
-        <fieldset className="flex items-center gap-1">
-          <legend className="sr-only">Camera view</legend>
-          <span className="text-xs font-medium uppercase tracking-wide text-neutral-500">View</span>
-          {CAMERA_PRESETS.map((p, i) => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => setView(p.id)}
-              aria-pressed={view === p.id}
-              title={`Press ${i + 1}`}
-              className={`rounded px-2 py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 ${
-                view === p.id ? "bg-neutral-900 text-white" : "bg-neutral-200 text-neutral-700"
-              }`}
-            >
-              {p.label}
-            </button>
-          ))}
-        </fieldset>
-
-        <label className="flex items-center gap-2">
-          <span className="text-xs font-medium uppercase tracking-wide text-neutral-500">Sun</span>
-          <input
-            type="range"
-            min={0}
-            max={360}
-            value={sunAzimuth}
-            onChange={(e) => setSunAzimuth(Number(e.target.value))}
-            aria-label="Sun direction in degrees"
-            className="w-32"
-          />
-          <input
-            type="range"
-            min={5}
-            max={85}
-            value={sunElevation}
-            onChange={(e) => setSunElevation(Number(e.target.value))}
-            aria-label="Sun height above horizon in degrees"
-            className="w-24"
-          />
-        </label>
-
-        <button
-          type="button"
-          onClick={() => setShowRoof((v) => !v)}
-          aria-pressed={showRoof}
-          className={`rounded px-3 py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 ${
-            showRoof ? "bg-neutral-900 text-white" : "bg-neutral-200 text-neutral-700"
-          }`}
-        >
-          Roof
-        </button>
-
-        <fieldset className="flex items-center gap-1">
-          <legend className="sr-only">Plan and measurements</legend>
-          <span className="text-xs font-medium uppercase tracking-wide text-neutral-500">Plan</span>
-          {model.levels.map((l) => (
-            <button
-              key={l.id}
-              type="button"
-              onClick={() => setPlanLevel((cur) => (cur === l.id ? null : l.id))}
-              aria-pressed={planLevel === l.id}
-              className={`rounded px-2 py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 ${
-                planLevel === l.id ? "bg-sky-800 text-white" : "bg-neutral-200 text-neutral-700"
-              }`}
-            >
-              {l.id}
-            </button>
-          ))}
-        </fieldset>
-
-        {walkSupported ? (
-          <fieldset className="flex items-center gap-1">
-            <legend className="sr-only">Walk through a level</legend>
-            <span className="text-xs font-medium uppercase tracking-wide text-neutral-500">
-              Walk
-            </span>
-            {model.levels.map((l) => (
-              <button
-                key={l.id}
-                type="button"
-                onClick={() => {
-                  const next = walkLevel === l.id ? null : l.id;
-                  setWalkLevel(next);
-                  // Inside the house the roof only blocks the light.
-                  if (next !== null) setShowRoof(false);
-                }}
-                aria-pressed={walkLevel === l.id}
-                className={`rounded px-2 py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 ${
-                  walkLevel === l.id
-                    ? "bg-emerald-700 text-white"
-                    : "bg-neutral-200 text-neutral-700"
-                }`}
-              >
-                {l.id}
-              </button>
-            ))}
-          </fieldset>
-        ) : (
-          /*
-           * Say what is missing and why, rather than showing a button that does
-           * nothing. Orbit still works here by touch, so this is a partial
-           * experience, not a dead end.
-           */
-          <p className="text-xs text-neutral-600">
-            <span className="font-medium text-neutral-800">Walkthrough needs a mouse.</span> Drag to
-            orbit, pinch to zoom — open on a desktop to walk inside.
-          </p>
-        )}
-
-        <button
-          type="button"
-          onClick={() => setShowFinishes((v) => !v)}
-          aria-pressed={showFinishes}
-          className={`rounded px-3 py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 ${
-            showFinishes ? "bg-neutral-900 text-white" : "bg-neutral-200 text-neutral-700"
-          }`}
-        >
-          Finishes
-        </button>
-
-        <button
-          type="button"
-          onClick={onCopyLink}
-          className="rounded bg-neutral-200 px-3 py-1 text-neutral-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900"
-        >
-          {copied ?? "Copy link"}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setShowRooms((v) => !v)}
-          aria-expanded={showRooms}
-          className="rounded bg-neutral-200 px-3 py-1 text-neutral-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900"
-        >
-          {showRooms ? "Hide" : "Show"} room list
-        </button>
-
-        <button
-          type="button"
-          onClick={togglePresent}
-          title="Full screen, no controls — for casting to a TV"
-          className="rounded bg-neutral-200 px-3 py-1 text-neutral-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900"
-        >
-          Present
-        </button>
-
-        <span className="ml-auto text-xs text-neutral-500">
-          {stats.wallCount} walls · {stats.meshCount} draw calls
-          {reducedMotion && " · reduced motion"}
-        </span>
-      </div>
+        <Controls
+          model={model}
+          open={controlsOpen}
+          onToggleOpen={() => setControlsOpen((v) => !v)}
+          visibleLevels={visibleLevels}
+          onToggleLevel={toggleLevel}
+          showRoof={showRoof}
+          onToggleRoof={() => setShowRoof((v) => !v)}
+          sunAzimuth={sunAzimuth}
+          sunElevation={sunElevation}
+          onSunAzimuth={setSunAzimuth}
+          onSunElevation={setSunElevation}
+          planLevel={planLevel}
+          onPlanLevel={setPlanLevel}
+          walkSupported={walkSupported}
+          walkLevel={walkLevel}
+          onWalkLevel={(id) => {
+            setWalkLevel(id);
+            // Inside the house the roof only blocks the light.
+            if (id !== null) setShowRoof(false);
+          }}
+          showFinishes={showFinishes}
+          onToggleFinishes={() => setShowFinishes((v) => !v)}
+          showRooms={showRooms}
+          onToggleRooms={() => setShowRooms((v) => !v)}
+          onRecentre={recentre}
+          onCopyLink={onCopyLink}
+          copied={copied}
+          onPresent={togglePresent}
+          stats={stats}
+          reducedMotion={reducedMotion}
+        />
       )}
 
       {!present && walkLevel !== null && (

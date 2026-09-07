@@ -33,6 +33,8 @@ export interface SceneProps {
   finishOf?: Readonly<Record<string, string>>;
   /** Clicking a wall in the 3D view reports it here, for the finish palette. */
   onPickWall?: (wallId: string | null) => void;
+  /** Bump to snap the camera back to the overview. */
+  recentreNonce?: number;
   furniture?: FurniturePiece[];
   selectedFurniture?: string | null;
   onSelectFurniture?: (id: string) => void;
@@ -65,7 +67,23 @@ function hasTarget(c: unknown): c is TargetControls {
   );
 }
 
-function CameraRig({ view, extent }: { view: string; extent: number }) {
+function CameraRig({
+  view,
+  extent,
+  recentreNonce,
+}: {
+  view: string;
+  extent: number;
+  /**
+   * Bumped to re-run this effect without changing the view.
+   *
+   * Recentre has to work when you are already ON the default view — which is
+   * the usual case, since you orbit away from it rather than switching presets.
+   * A nonce says that explicitly; nudging the view id to something unmatched
+   * would only work by falling through `presetById`'s default.
+   */
+  recentreNonce: number;
+}) {
   const camera = useThree((s) => s.camera);
   const controls = useThree((s) => s.controls);
 
@@ -79,7 +97,7 @@ function CameraRig({ view, extent }: { view: string; extent: number }) {
     } else {
       camera.lookAt(...preset.target);
     }
-  }, [view, extent, camera, controls]);
+  }, [view, extent, camera, controls, recentreNonce]);
 
   return null;
 }
@@ -100,6 +118,7 @@ export function Scene({
   onStats,
   finishOf,
   onPickWall,
+  recentreNonce = 0,
   furniture = [],
   selectedFurniture = null,
   onSelectFurniture,
@@ -141,7 +160,7 @@ export function Scene({
         gl.toneMappingExposure = 1.15;
       }}
     >
-      {walkLevel === null && <CameraRig view={view} extent={extent} />}
+      {walkLevel === null && <CameraRig view={view} extent={extent} recentreNonce={recentreNonce} />}
       <Lighting azimuth={sunAzimuth} elevation={sunElevation} extent={extent} />
 
       <House

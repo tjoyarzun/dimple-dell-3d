@@ -8,7 +8,9 @@ Kellie Horrocks Architect · structural by Focus Engineering · Sandy City permi
 Two ways to experience it:
 
 - **Orbit** — spin the exterior massing, toggle the roof off, isolate a level for a dollhouse read,
-  drag the sun across the sky.
+  drag the sun across the sky. Controls live in a floating card that collapses to a single pill;
+  there are no camera presets, because orbit reaches anywhere they could and `Recentre` covers
+  getting back.
 - **Walk** — first-person WASD + mouse-look through the interior. Click to look, `WASD` to move,
   `Shift` to run, `Esc` to exit. Walk a stair to move between levels.
 
