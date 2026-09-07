@@ -274,18 +274,40 @@ describe("wall joints and site walls", () => {
     for (const w of short) expect(w.kind).toBe("foundation");
   });
 
-  it("does not mistake a short retaining wall for a vault", () => {
-    // The roof steps up over walls that exceed the flat ceiling. Retaining
-    // walls also carry an explicit height and must never trigger that.
+  it("keeps the retaining walls short while the tower stays tall", () => {
+    /*
+     * These used to be one assertion, back when the roof was two flat planes
+     * derived from wall heights and nothing could legitimately exceed 16 ft.
+     * The roof now comes from A103's six planes, so the tower reaching A201's
+     * T.O. ROOF is correct — but the retaining walls must still be 3 ft.
+     */
     const model = loadModel();
-    const tops = model.roof.map((r) => r.topFt);
-    for (const w of model.walls) {
-      if (w.height === null) continue;
-      const flat = model.levels.find((l) => l.id === w.level)?.defaultCeilingHeight ?? 0;
-      if (w.height > flat) continue;
-      expect(Math.max(...tops)).toBeLessThan(w.height + 20);
-    }
-    expect(Math.max(...tops)).toBeLessThan(16);
+    const short = model.walls.filter((w) => w.height === 3);
+    expect(short.length).toBeGreaterThan(10);
+
+    const tower = model.roof.find((r) => r.tower);
+    expect(tower, "expected a tower plane").toBeTruthy();
+    // Its peak is A201's stated T.O. ROOF, 23'-8 7/8".
+    const peak = Math.max(
+      ...tower!.rects.flatMap(([x, y, w, h]) =>
+        (
+          [
+            [x, y],
+            [x + w, y],
+            [x, y + h],
+            [x + w, y + h],
+          ] as [number, number][]
+        ).map(
+          (c) =>
+            tower!.topFt +
+            (c[0] - tower!.originAt[0]) * tower!.gradient[0] +
+            (c[1] - tower!.originAt[1]) * tower!.gradient[1],
+        ),
+      ),
+    );
+    expect(peak).toBeCloseTo(23.738, 1);
+    // And nothing rises above it.
+    for (const r of model.roof) expect(r.topFt).toBeLessThanOrEqual(peak + 0.01);
   });
 });
 
@@ -534,5 +556,44 @@ describe("surfaces are solid and do not overlap", () => {
       const sf = level.slab.reduce((n, r) => n + r[2] * r[3], 0);
       expect(sf, `${level.id} slab`).toBeGreaterThan(level.conditionedSF * 0.9);
     }
+  });
+});
+
+describe("roof planes", () => {
+  const model = loadModel();
+
+  it("has one plane per slope arrow on A103", () => {
+    // Flooding the roof outline bounded by its own ridge and valley lines gives
+    // six regions, and A103 carries six slope arrows. The 1:1 match is what
+    // says the segmentation is the architect's own rather than an artifact.
+    expect(model.roof).toHaveLength(6);
+  });
+
+  it("slopes every plane at the 1:12 the arrows state", () => {
+    for (const r of model.roof) {
+      const mag = Math.hypot(r.gradient[0], r.gradient[1]);
+      expect(mag, `${r.id} slope`).toBeCloseTo(1 / 12, 4);
+    }
+  });
+
+  it("marks exactly one tower", () => {
+    expect(model.roof.filter((r) => r.tower)).toHaveLength(1);
+  });
+
+  it("puts the tower over the stairwell", () => {
+    const tower = model.roof.find((r) => r.tower)!;
+    const stairRooms = model.rooms.filter((r) => /STAIR/i.test(r.name) && r.labelAt);
+    expect(stairRooms.length).toBeGreaterThan(0);
+    // At least one STAIR label falls inside the tower's footprint.
+    const covered = stairRooms.some((room) =>
+      tower.rects.some(
+        ([x, y, w, h]) =>
+          room.labelAt![0] >= x - 2 &&
+          room.labelAt![0] <= x + w + 2 &&
+          room.labelAt![1] >= y - 2 &&
+          room.labelAt![1] <= y + h + 2,
+      ),
+    );
+    expect(covered, "no STAIR label lies under the tower").toBe(true);
   });
 });

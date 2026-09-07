@@ -52,6 +52,7 @@ import { DOORS, WINDOWS, ROOMS, parseFeetInches } from "./data/a501-schedules.ts
 import { registerRcp, ceilingCallouts, assignCeilings } from "./lib/rcp.ts";
 import { readDimensions, type PlanDimension } from "./lib/dimensions.ts";
 import { buildDriveway } from "./lib/site.ts";
+import { buildRoofPlanes, planeHeightAt } from "./lib/roof.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, "out");
@@ -73,8 +74,6 @@ const SLAB_LAYERS = new Set(["A-WALL", "I-WALL", "A-DOOR", "A-DOOR-FRAM", "A-GLA
 /** Edges that bound exterior floor: deck perimeters and their guardrails. */
 const DECK_LAYERS = new Set(["A-FLOR", "A-FLOR-HRAL", "A-FLOR-HRAL-MBND"]);
 
-/** The roof outline (eaves), from A103. A-ROOF adds ridges and valleys. */
-const ROOF_LAYERS = new Set(["A-ROOF-OTLN", "A-ROOF"]);
 
 /**
  * Top of the roof above the second-floor datum, DERIVED:
@@ -167,9 +166,13 @@ const LEVELS = [
 ] as const;
 
 const roofPlanes: {
+  id: string;
   level: string;
   topFt: number;
   thicknessFt: number;
+  gradient: [number, number];
+  originAt: [number, number];
+  tower: boolean;
   rects: SlabRect[];
 }[] = [];
 
@@ -217,23 +220,37 @@ for (const { level, slabSegs, ents, clip, ext } of loaded) {
 
   // The roof is drawn once, on A103, so build it from the upper level only.
   if (level === "L2") {
-    // A103 is a separate sheet: read it here rather than from this level's
-    // entities, and clip it to the wall extent like everything else.
     const roofEnts = readDxf(join(OUT, "a103.dxf"));
-    const roofRaw = segmentsOnLayers(roofEnts, ROOF_LAYERS);
-    const roofSegs = ext ? clipToExtent(roofRaw, ext) : roofRaw;
-    const roof = buildSlab(roofSegs, 3);
-    if (roof.rects.length > 0) {
+    const planes = buildRoofPlanes(roofEnts, ext, { eaveFt: ROOF_TOP_FT });
+    for (const pl of planes) {
       roofPlanes.push({
+        id: pl.id,
         level,
-        topFt: Number(ROOF_TOP_FT.toFixed(4)),
+        topFt: Number(pl.topFt.toFixed(4)),
         thicknessFt: Number(ROOF_THICKNESS_FT.toFixed(4)),
-        // A roof with holes in it is not a roof: ridge, valley and vent
-        // linework punch voids the same way the driveway's joints did.
-        rects: remeshRects(fillRectHoles(roof.rects)),
+        gradient: [Number(pl.gradient[0].toFixed(6)), Number(pl.gradient[1].toFixed(6))],
+        originAt: [Number(pl.originAt[0].toFixed(3)), Number(pl.originAt[1].toFixed(3))],
+        tower: pl.tower,
+        rects: pl.rects,
       });
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (const [rx, ry, rw, rh] of pl.rects) {
+        for (const c of [
+          [rx, ry],
+          [rx + rw, ry],
+          [rx, ry + rh],
+          [rx + rw, ry + rh],
+        ] as [number, number][]) {
+          const z = planeHeightAt(pl, c);
+          lo = Math.min(lo, z);
+          hi = Math.max(hi, z);
+        }
+      }
       console.log(
-        `   roof: ${roof.areaSF.toFixed(0)} SF in ${roof.rects.length} rects at +${ROOF_TOP_FT.toFixed(2)} ft`,
+        `   roof ${pl.id}: ${pl.areaSF.toFixed(0).padStart(4)} SF  ` +
+          `${lo.toFixed(2)} .. ${hi.toFixed(2)} ft  slope 1:12` +
+          (pl.tower ? "   [TOWER over the stairwell]" : ""),
       );
     }
   }
@@ -818,102 +835,77 @@ for (const { level, ents, slabSegs, ext } of loaded) {
   );
 }
 
-/**
- * Step the roof to follow the walls beneath it.
+/*
+ * Lift any roof plane an opening would otherwise come through.
  *
- * The roof was built as one flat plane, which is wrong in a way the model can
- * now detect: where a wall had to grow to contain its own windows, a roof at
- * the typical height would cut through them. So each roof rectangle takes the
- * tallest wall it sits on, and rectangles are regrouped into one plane per
- * distinct height.
- *
- * This is a LOWER BOUND on the real roof, not a reconstruction of it. A201
- * shows the roof reaching 23'-8 7/8" and stepping in six 1:12 planes; only the
- * steps forced by an opening are reproduced here. The rest needs the elevation
- * views registered onto the plan, which is unsolved — see extraction.md.
+ * This replaces an earlier pass that stepped one flat roof by wall height. The
+ * roof is now six real sloping planes from A103, so the same reasoning applies
+ * per plane and to its own sloped surface: window mark J's head is at 13'-0",
+ * two feet above the 11'-0" ceiling A402 states, and the plane above it has to
+ * clear that.
  */
-if (roofPlanes.length > 0) {
-  const plane = roofPlanes[0]!;
+{
   const byFrame = new Map(frames.map((f) => [f.id, f]));
-
-  /** Tall walls, in PLAN coordinates. */
-  const tall: { a: [number, number]; b: [number, number]; top: number }[] = [];
+  const heads: { at: [number, number]; headFt: number }[] = [];
   for (const w of walls) {
-    // A wall is "tall" only if it exceeds the level's flat ceiling. Retaining
-    // walls also carry an explicit height, and they are SHORT.
-    const flat = LEVEL_CEILING_FT[w.level] ?? 0;
-    if (w.level !== plane.level || w.height === null || w.height <= flat) continue;
     const f = byFrame.get(w.frame);
     if (!f) continue;
     const rad = (f.rotationDeg * Math.PI) / 180;
-    const toPlan = (p: readonly [number, number]): [number, number] => [
-      p[0] * Math.cos(rad) - p[1] * Math.sin(rad),
-      p[0] * Math.sin(rad) + p[1] * Math.cos(rad),
+    const toPlan = (q: readonly [number, number]): [number, number] => [
+      q[0] * Math.cos(rad) - q[1] * Math.sin(rad),
+      q[0] * Math.sin(rad) + q[1] * Math.cos(rad),
     ];
-    tall.push({ a: toPlan(w.start), b: toPlan(w.end), top: w.height + ROOF_THICKNESS_FT });
-  }
-
-  /** Distance from a point to an axis-aligned rectangle, feet. 0 when inside. */
-  const distToRect = (p: [number, number], r: SlabRect): number => {
-    const dx = Math.max(r[0] - p[0], 0, p[0] - (r[0] + r[2]));
-    const dy = Math.max(r[1] - p[1], 0, p[1] - (r[1] + r[3]));
-    return Math.hypot(dx, dy);
-  };
-
-  /**
-   * The room a tall wall encloses, found by probing inward.
-   *
-   * A wall bounds a space on one side; stepping a couple of feet off its
-   * midpoint along each normal and asking which flood-filled region that lands
-   * in identifies the room without needing the wall-to-room adjacency that the
-   * extraction never builds.
-   */
-  const vaultRegions = new Set<number>();
-  for (const s of tall) {
-    const mid: [number, number] = [(s.a[0] + s.b[0]) / 2, (s.a[1] + s.b[1]) / 2];
-    const dx = s.b[0] - s.a[0];
-    const dy = s.b[1] - s.a[1];
-    const L = Math.hypot(dx, dy) || 1;
-    for (const sign of [1, -1]) {
-      const probe: [number, number] = [mid[0] + (sign * -dy * 2) / L, mid[1] + (sign * dx * 2) / L];
-      let best: { idx: number; d: number } | undefined;
-      roomRegions.forEach((rects, idx) => {
-        for (const r of rects) {
-          const d = distToRect(probe, r);
-          if (best === undefined || d < best.d) best = { idx, d };
-        }
+    const a = toPlan(w.start);
+    const b = toPlan(w.end);
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    for (const o of w.openings) {
+      const spec = openings[o.ref];
+      if (!spec || spec.sill === null) continue;
+      const t = (o.offset + spec.width / 2) / len;
+      heads.push({
+        at: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t],
+        headFt: spec.sill + spec.height + HEADER_FT,
       });
-      if (best && best.d < 1) vaultRegions.add(best.idx);
     }
   }
 
-  const vaultTop = Math.max(...tall.map((s) => s.top));
-  if (vaultRegions.size > 0) {
-    /** Eave overhang beyond the wall line, from A103's 1'-7" and 2'-1" dims. */
-    const EAVE_FT = 2.5;
-    const footprint = [...vaultRegions].flatMap((i) => roomRegions[i] ?? []);
-    const overlaps = (r: SlabRect): boolean =>
-      footprint.some(
-        (v) =>
-          r[0] < v[0] + v[2] + EAVE_FT &&
-          r[0] + r[2] > v[0] - EAVE_FT &&
-          r[1] < v[1] + v[3] + EAVE_FT &&
-          r[1] + r[3] > v[1] - EAVE_FT,
+  for (const pl of roofPlanes) {
+    let need = 0;
+    for (const h of heads) {
+      const under = pl.rects.some(
+        (r) =>
+          h.at[0] >= r[0] - 1 &&
+          h.at[0] <= r[0] + r[2] + 1 &&
+          h.at[1] >= r[1] - 1 &&
+          h.at[1] <= r[1] + r[3] + 1,
       );
-
-    const raised = plane.rects.filter(overlaps);
-    const rest = plane.rects.filter((r) => !overlaps(r));
-    roofPlanes.length = 0;
-    if (rest.length > 0) roofPlanes.push({ ...plane, rects: rest });
-    if (raised.length > 0) {
-      roofPlanes.push({ ...plane, topFt: Number(vaultTop.toFixed(4)), rects: raised });
+      if (under) need = Math.max(need, h.headFt);
     }
-    console.log(
-      `   roof stepped over ${vaultRegions.size} vaulted region(s) by ${tall.length} tall wall(s): ` +
-        roofPlanes.map((p) => `+${p.topFt.toFixed(2)}ft x${p.rects.length}`).join(", "),
-    );
-  } else if (tall.length > 0) {
-    console.log(`   ! ${tall.length} tall wall(s) but no room region to step the roof over`);
+    if (need <= 0) continue;
+
+    let lowest = Infinity;
+    for (const [rx, ry, rw, rh] of pl.rects) {
+      for (const c of [
+        [rx, ry],
+        [rx + rw, ry],
+        [rx, ry + rh],
+        [rx + rw, ry + rh],
+      ] as [number, number][]) {
+        lowest = Math.min(
+          lowest,
+          pl.topFt +
+            (c[0] - pl.originAt[0]) * pl.gradient[0] +
+            (c[1] - pl.originAt[1]) * pl.gradient[1],
+        );
+      }
+    }
+    if (lowest < need) {
+      const lift = need - lowest;
+      pl.topFt = Number((pl.topFt + lift).toFixed(4));
+      console.log(
+        `   roof ${pl.id}: lifted ${lift.toFixed(2)} ft to clear a ${need.toFixed(2)} ft opening head`,
+      );
+    }
   }
 }
 

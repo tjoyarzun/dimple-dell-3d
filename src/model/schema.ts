@@ -171,10 +171,23 @@ export const Room = z.object({
  * agent-docs/extraction.md.
  */
 export const Roof = z.object({
+  id: z.string().default("RP"),
   level: z.string(),
-  /** Top of the roof above the level's floor, feet. */
+  /** Height of the plane at `originAt`, feet above the level's floor. */
   topFt: z.number(),
   thicknessFt: z.number().positive(),
+  /**
+   * Feet of rise per foot of plan travel, along plan X and Y. [0,0] is flat.
+   *
+   * Every slope arrow on A103 reads 1" / 1'-0", so the magnitude is always
+   * 1:12; the direction comes from each arrow's arrowhead, corroborated by
+   * five of the six planes then draining to an eave.
+   */
+  gradient: z.tuple([z.number(), z.number()]).default([0, 0]),
+  /** Plan point at which `topFt` is measured — the plane's downhill corner. */
+  originAt: Point.default([0, 0]),
+  /** The tall element over the stairwell, topping out at A201's T.O. ROOF. */
+  tower: z.boolean().default(false),
   rects: z.array(z.tuple([z.number(), z.number(), z.number(), z.number()])).default([]),
 });
 

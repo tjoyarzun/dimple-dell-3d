@@ -123,9 +123,36 @@ export function buildFeatures(model: HouseModel): BuiltFeatures {
   for (const r of model.roof) {
     const level = model.levels.find((l) => l.id === r.level);
     if (!level) continue;
-    const top = level.elevation + off.y + r.topFt;
-    const g = rectsGeometry(r.rects, top, r.thicknessFt, off);
-    if (g) roofParts.push(g);
+    const base = level.elevation + off.y;
+    for (const [rx, ry, rw, rh] of r.rects) {
+      const geo = new THREE.BoxGeometry(rw, r.thicknessFt, rh);
+      geo.translate(rx + rw / 2 - off.x, 0, -(ry + rh / 2 - off.z));
+
+      /*
+       * Slope the slab by moving each vertex onto the plane.
+       *
+       * Rotating the whole box would be simpler and wrong: adjacent rectangles
+       * would pivot about their own centres and open gaps along every seam.
+       * Displacing vertices keeps the thickness constant and the surface
+       * continuous, because every rectangle reads its height from the same
+       * plane equation.
+       *
+       * Y already holds +/- half the thickness from BoxGeometry, so adding the
+       * plane height gives a slab of constant thickness rather than a wedge.
+       */
+      const pos = geo.attributes.position!;
+      for (let i = 0; i < pos.count; i++) {
+        // World back to plan: X is offset, Z is negated (plan Y is north).
+        const planX = pos.getX(i) + off.x;
+        const planY = off.z - pos.getZ(i);
+        const z =
+          r.topFt + (planX - r.originAt[0]) * r.gradient[0] + (planY - r.originAt[1]) * r.gradient[1];
+        pos.setY(i, base + z + pos.getY(i));
+      }
+      pos.needsUpdate = true;
+      geo.computeVertexNormals();
+      roofParts.push(geo);
+    }
   }
   roof = merge(roofParts);
 
