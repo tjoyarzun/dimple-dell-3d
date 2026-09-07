@@ -103,28 +103,53 @@ function CameraRig({
   return null;
 }
 
+/** Cube face size for the backdrop. The panorama is 2048 wide, so 1024 holds it. */
+const BACKDROP_CUBE_PX = 1024;
+
 /**
  * The lot's own horizon, behind everything.
  *
  * Set as `scene.background` rather than as a mesh, so it is infinitely far
- * away, needs no geometry, and cannot be walked into. Equirectangular, so the
- * Wasatch stays east of the house as the camera orbits — see backdrop.ts.
+ * away, needs no geometry, and cannot be walked into.
+ *
+ * ## The panorama has to become a CUBE first
+ *
+ * three's background only skyboxes a cube texture — `isCubeTexture` or
+ * `CubeUVReflectionMapping`. Anything else, equirectangular included, falls
+ * through to `background.isTexture` and is drawn as a flat screen-space quad
+ * with the whole 360° squashed across the viewport. It does not sample by
+ * direction, so it does not stay put as the camera orbits. Setting
+ * `mapping = EquirectangularReflectionMapping` and expecting a skybox is simply
+ * wrong, and it fails QUIETLY: you get a stretched image rather than an error.
+ *
+ * So the panorama is rendered into a cube once, at mount. That is what makes
+ * the Wasatch sit east of the house and stay there — see backdrop.ts for why
+ * east is the middle of the source image.
  *
  * NOT set as `scene.environment`: that would light the model from the painting,
  * and the lighting here is a controllable sun the viewer drives with a slider.
  */
 function Backdrop() {
   const scene = useThree((s) => s.scene);
+  const gl = useThree((s) => s.gl);
+
   useEffect(() => {
-    const tex = makeBackdrop();
-    if (!tex) return;
+    const panorama = makeBackdrop();
+    if (!panorama) return;
+
+    const cube = new THREE.WebGLCubeRenderTarget(BACKDROP_CUBE_PX);
+    cube.fromEquirectangularTexture(gl, panorama);
+    // The source is needed only for that one render.
+    panorama.dispose();
+
     const previous = scene.background;
-    scene.background = tex;
+    scene.background = cube.texture;
     return () => {
       scene.background = previous;
-      tex.dispose();
+      cube.dispose();
     };
-  }, [scene]);
+  }, [scene, gl]);
+
   return null;
 }
 

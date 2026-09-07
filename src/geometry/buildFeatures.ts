@@ -28,10 +28,27 @@ const RAIL_ON_STAIR_FT = 1.5;
 const TREAD_DEPTH_FT = 0.9;
 const TREAD_THICKNESS_FT = 0.25;
 
+/**
+ * Merge, normalising index-ness first.
+ *
+ * `mergeGeometries` returns NULL — with a console error and nothing else — if
+ * some inputs are indexed and some are not. `BoxGeometry` is indexed and
+ * `ExtrudeGeometry` is not, so the moment railings came in two kinds, flat
+ * boxes and raked extrusions, every railing on the level disappeared. Not the
+ * raked ones: ALL of them, because one merge produces one geometry.
+ *
+ * That is a nasty failure to debug, because a null merge looks exactly like
+ * geometry that was never built. Converting to non-indexed costs some vertices
+ * — a box goes from 24 to 36 — and buys immunity from ever hitting it again.
+ */
 function merge(parts: THREE.BufferGeometry[]): THREE.BufferGeometry | null {
   if (parts.length === 0) return null;
-  const m = mergeGeometries(parts, false);
+  const mixed =
+    parts.some((p) => p.index !== null) && parts.some((p) => p.index === null);
+  const ready = mixed ? parts.map((p) => (p.index ? p.toNonIndexed() : p)) : parts;
+  const m = mergeGeometries(ready, false);
   for (const p of parts) p.dispose();
+  if (mixed) for (const p of ready) p.dispose();
   return m ?? null;
 }
 

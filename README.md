@@ -210,11 +210,17 @@ this repo is a searchable floor plan of an occupied home already; `.gitignore` b
 formats outright, and the app ships no image assets at all, so nothing is lost by it. What crossed
 into the code is twelve hex values and a description of the skyline.
 
-It is **equirectangular**, which is the point: three samples a background by direction with
-`u = atan2(z, x) / 2π + 0.5`, so the middle of the image is +X, and +X is east here because
+It is **equirectangular**, which is the point: such an image is addressed by direction with
+`u = atan2(z, x) / 2π + 0.5`, so the middle of it is +X, and +X is east here because
 `planToWorldXZ` maps plan north to −Z. The Wasatch front is east of Dimple Dell, so painting the
 massif at the middle of the canvas puts it east of the house — and it stays there as you orbit. A
 flat backdrop would swing around with the camera and read as wallpaper.
+
+The panorama is rendered into a **cube** at mount before being used, because three only skyboxes a
+cube texture. Handed an equirectangular one, it falls through to drawing a flat screen-space quad —
+no direction sampling, the whole 360° squashed across the viewport — and it does that _quietly_,
+with a stretched picture and no error. Setting `mapping = EquirectangularReflectionMapping` and
+expecting a skybox does not work.
 
 Two things it deliberately is not. The warm glow sits in the west, where the sun was in the
 photograph, and does **not** follow the sun slider: the texture is baked once, and redrawing a

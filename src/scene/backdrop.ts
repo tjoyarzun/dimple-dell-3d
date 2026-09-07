@@ -35,13 +35,20 @@
  *
  * ## Why an equirectangular panorama
  *
- * Because then the mountains are in the right PLACE. Three samples an
- * equirectangular background by direction, with `u = atan2(z, x) / 2π + 0.5`,
- * so the middle of the image is +X — and +X is east in this model's world
- * space, since `planToWorldXZ` maps plan north to −Z. The Wasatch front is east
- * of Dimple Dell, so painting the massif at the middle of the canvas puts it
- * east of the house, and it stays there as the camera orbits. A flat backdrop
- * would swing around with the view and read as wallpaper.
+ * Because then the mountains are in the right PLACE. An equirectangular image
+ * is addressed by direction, `u = atan2(z, x) / 2π + 0.5`, so the middle of it
+ * is +X — and +X is east in this model's world space, since `planToWorldXZ`
+ * maps plan north to −Z. The Wasatch front is east of Dimple Dell, so painting
+ * the massif at the middle of the canvas puts it east of the house, and it
+ * stays there as the camera orbits. A flat backdrop would swing around with the
+ * view and read as wallpaper.
+ *
+ * ⚠️ This texture is NOT usable as `scene.background` directly. three only
+ * skyboxes a cube texture; an equirectangular one falls through to a flat
+ * screen-space quad, which ignores direction entirely and squashes the whole
+ * 360° across the viewport. It fails quietly — a stretched picture, no error.
+ * `Backdrop` in Scene.tsx renders this into a cube once, at mount, and that
+ * conversion is what makes any of the above true.
  *
  * ## What it is not
  *

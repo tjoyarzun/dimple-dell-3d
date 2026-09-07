@@ -123,6 +123,37 @@ describe("levels", () => {
     expect(stairAlong(m, rail[0], rail[1], 1.5, 0.6, "L2")).toBeNull();
   });
 
+  it("keeps flat and raked railings on the SAME level, together", () => {
+    /*
+     * The bug Tommy hit: "missing the handrail on both L1 and L2 decking".
+     *
+     * `mergeGeometries` returns NULL — console error, no throw — when some
+     * inputs are indexed and some are not. A flat rail is a BoxGeometry, which
+     * is indexed; a raked one is an ExtrudeGeometry, which is not. One merge
+     * makes one geometry per level, so the moment a level had both kinds, EVERY
+     * railing on it vanished. Both levels had both kinds.
+     *
+     * The earlier fixture missed it by having exactly one rail per level, so no
+     * level was ever mixed. This one puts both on one level, which is the only
+     * arrangement that reproduces it.
+     */
+    const base = JSON.parse(JSON.stringify(well())) as Record<string, unknown>;
+    base.railings = [
+      // On the stair, so raked: an ExtrudeGeometry.
+      { level: "L1", a: [1.6, 0], b: [1.6, 13.6] },
+      // Well clear of it, so flat: a BoxGeometry.
+      { level: "L1", a: [40, 0], b: [40, 12] },
+    ];
+    const geo = buildFeatures(parseModel(base)).railings.L1;
+    expect(geo, "the whole level's railings went missing").toBeTruthy();
+    geo!.computeBoundingBox();
+    const box = geo!.boundingBox!;
+    // Both are there: the flat one is 40 ft east, the raked one at x = 1.6.
+    expect(box.max.x - box.min.x).toBeGreaterThan(30);
+    // ...and the raked one still spans the stair's rise.
+    expect(box.max.y - box.min.y).toBeGreaterThan(8);
+  });
+
   it("builds the guard above a stair flat, and the stair's own rail raked", () => {
     /*
      * Both rails are in the SAME place; only their level differs. Asserted on
