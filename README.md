@@ -222,6 +222,22 @@ no direction sampling, the whole 360° squashed across the viewport — and it d
 with a stretched picture and no error. Setting `mapping = EquirectangularReflectionMapping` and
 expecting a skybox does not work.
 
+Everything in it is sized in **degrees of elevation**, not fractions of the canvas. An
+equirectangular image maps its vertical axis linearly to latitude, so 1° is 1/180 of the height —
+and authoring by eye instead painted the Wasatch **28.8° tall**, nearly three times the 10.4° it
+actually subtends from this lot (Lone Peak at 11,253 ft, the valley at ~4,500, seven miles out),
+with scrub oak as tall as the whole mountain front. Nothing looked wrong in isolation; the
+proportions were simply never checked against the place.
+
+The middle ground is painted **below** the horizon, because the house looks downhill over Dimple
+Dell. With it all crammed above the skyline, the default view showed a third of the frame as bare
+tan between the ground pad's far edge and the horizon — which is exactly the band the gully fills.
+
+The **overview camera** was lowered to suit it (`0.55` → `0.38` of the plan's extent). At 0.55 the
+view pitched 19° down and left 3.4° of sky — 7% of the screen — which was fine against flat grey
+and useless against a landscape. At 0.38 the pitch is 11°, a quarter of the frame is sky, and the
+range fits inside it.
+
 Two things it deliberately is not. The warm glow sits in the west, where the sun was in the
 photograph, and does **not** follow the sun slider: the texture is baked once, and redrawing a
 2048×1024 canvas per frame to chase a slider is not worth it. And it is set as `scene.background`

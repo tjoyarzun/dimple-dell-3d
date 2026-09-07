@@ -66,6 +66,23 @@ const HEIGHT = 1024;
 /** Fraction of the height the horizon sits at. Half is the true eye level. */
 const HORIZON = 0.5;
 
+/**
+ * How much v one degree of elevation is worth.
+ *
+ * An equirectangular image maps its vertical axis linearly to latitude, so its
+ * full height is 180° and one degree is 1/180 of it. Every height below is
+ * written in DEGREES for that reason, and the reason is not tidiness:
+ *
+ * The first pass wrote them as fractions of the canvas, chosen by eye, and
+ * painted the Wasatch **28.8° tall** — nearly three times the real range, which
+ * from this lot subtends 10.4° (Lone Peak at 11,253 ft, the valley at ~4,500,
+ * about seven miles out). The scrub oak came out at 9.4°, as tall as the whole
+ * mountain front. Nothing looked wrong in isolation; the proportions were
+ * simply never checked against the place.
+ */
+const V_PER_DEG = 1 / 180;
+const deg = (d: number): number => d * V_PER_DEG;
+
 /*
  * Lifted from the photo's samples, with the sky kept SATURATED.
  *
@@ -310,14 +327,14 @@ function paint(ctx: CanvasRenderingContext2D): void {
   // Furthest: a pale suggestion, low and wide.
   band(
     ctx,
-    (u) => (0.03 + 0.045 * farCrags(u)) * (0.3 + 0.7 * massifEnvelope(u)),
+    (u) => (deg(2.2) + deg(2.8) * farCrags(u)) * (0.3 + 0.7 * massifEnvelope(u)),
     PALETTE.ridgeFarthest,
     null,
   );
   // Middle: hazy grey-green, the ridges receding north.
   band(
     ctx,
-    (u) => (0.034 + 0.06 * farCrags(u + 0.3)) * (0.28 + 0.72 * massifEnvelope(u)),
+    (u) => (deg(2.6) + deg(4.0) * farCrags(u + 0.3)) * (0.28 + 0.72 * massifEnvelope(u)),
     PALETTE.ridgeFar,
     "rgba(158,161,150,0.47)",
     2,
@@ -331,7 +348,8 @@ function paint(ctx: CanvasRenderingContext2D): void {
    */
   band(
     ctx,
-    (u) => massifEnvelope(u) * (0.055 + 0.105 * crags(u)) + 0.012 * crags(u * 3 + 0.2),
+    // Peaks at about 10.5 degrees, against the range's measured 10.4.
+    (u) => massifEnvelope(u) * (deg(3.4) + deg(6.4) * crags(u)) + deg(0.7) * crags(u * 3 + 0.2),
     PALETTE.massif,
     "rgba(108,113,114,0.8)",
     2.5,
@@ -346,12 +364,13 @@ function paint(ctx: CanvasRenderingContext2D): void {
    * mountains' bases dissolve into pale sky rather than meeting the ground.
    * Also softens where the range runs into the scrub country in front of it.
    */
-  const haze = ctx.createLinearGradient(0, (HORIZON - 0.075) * HEIGHT, 0, HORIZON * HEIGHT);
+  const hazeTop = HORIZON - deg(6);
+  const haze = ctx.createLinearGradient(0, hazeTop * HEIGHT, 0, HORIZON * HEIGHT);
   haze.addColorStop(0, "rgba(195,216,220,0)");
   haze.addColorStop(0.55, "rgba(195,216,220,0.19)");
   haze.addColorStop(1, "rgba(195,216,220,0.62)");
   ctx.fillStyle = haze;
-  ctx.fillRect(0, (HORIZON - 0.075) * HEIGHT, WIDTH, 0.075 * HEIGHT);
+  ctx.fillRect(0, hazeTop * HEIGHT, WIDTH, deg(6) * HEIGHT);
 
   /*
    * The rolling scrub country between the lot and the range.
@@ -365,13 +384,19 @@ function paint(ctx: CanvasRenderingContext2D): void {
     { steps: 15, weight: 0.5, seed: 103 },
     { steps: 37, weight: 0.22, seed: 107 },
   ]);
-  band(ctx, (u) => 0.02 + 0.042 * hills(u), PALETTE.grassLit, "rgba(176,160,124,0.47)", 2);
-  band(ctx, (u) => 0.012 + 0.034 * hills(u + 0.45), PALETTE.grass, "rgba(148,134,103,0.47)", 2);
+  band(ctx, (u) => deg(1.4) + deg(2.6) * hills(u), PALETTE.grassLit, "rgba(176,160,124,0.47)", 2);
+  band(
+    ctx,
+    (u) => deg(0.8) + deg(2.1) * hills(u + 0.45),
+    PALETTE.grass,
+    "rgba(148,134,103,0.47)",
+    2,
+  );
   const scrub = fbm([
     { steps: 11, weight: 1, seed: 149 },
     { steps: 27, weight: 0.5, seed: 151 },
   ]);
-  band(ctx, (u) => 0.01 + 0.03 * scrub(u), PALETTE.scrub, "rgba(146,132,100,0.43)", 2);
+  band(ctx, (u) => deg(0.7) + deg(1.9) * scrub(u), PALETTE.scrub, "rgba(146,132,100,0.43)", 2);
 
   /*
    * Oak, in CLUMPS.
@@ -387,7 +412,7 @@ function paint(ctx: CanvasRenderingContext2D): void {
   ]);
   band(
     ctx,
-    (u) => 0.006 + 0.046 * oakTop(u) * (Math.max(0, oakMask(u) - 0.18) / 0.82),
+    (u) => deg(0.4) + deg(2.6) * oakTop(u) * (Math.max(0, oakMask(u) - 0.18) / 0.82),
     PALETTE.oak,
     "rgba(94,88,60,0.43)",
     2,
@@ -400,23 +425,51 @@ function paint(ctx: CanvasRenderingContext2D): void {
   ]);
   band(
     ctx,
-    (u) => 0.042 * firTop(u) * (Math.max(0, firMask(u) - 0.66) / 0.34),
+    (u) => deg(3.4) * firTop(u) * (Math.max(0, firMask(u) - 0.66) / 0.34),
     PALETTE.conifer,
     null,
   );
 
   /*
-   * Below the horizon.
+   * BELOW the horizon: the gully.
    *
-   * Mostly hidden by the site's own ground pad, so this only has to be right
-   * where a sliver shows past it: dry earth, warm, darkening down.
+   * This is the correction that matters most for this lot. The house looks
+   * DOWNHILL over Dimple Dell — the photograph is taken over a fall of a
+   * hundred-odd feet — so the scrub country is below the skyline, not on it.
+   * Painted with everything crammed above the horizon, the default view showed
+   * a third of the frame as bare tan between the ground pad's far edge and the
+   * horizon, which is precisely the band the gully should fill.
+   *
+   * Drawn far to near: each band fills from the bottom of the canvas up to its
+   * own edge, so a nearer band drawn later covers the one beyond it.
    */
-  const ground = ctx.createLinearGradient(0, HORIZON * HEIGHT, 0, HEIGHT);
-  ground.addColorStop(0, PALETTE.grass);
-  ground.addColorStop(0.25, PALETTE.earth);
+  band(
+    ctx,
+    (u) => -deg(1.6) + deg(2.2) * hills(u + 0.2),
+    PALETTE.grassLit,
+    "rgba(176,160,124,0.4)",
+    2,
+  );
+  band(ctx, (u) => -deg(6) + deg(3.0) * scrub(u + 0.6), PALETTE.grass, "rgba(150,136,105,0.4)", 2);
+  band(
+    ctx,
+    (u) => -deg(11) + deg(3.4) * oakTop(u + 0.3) * (0.35 + 0.65 * oakMask(u + 0.5)),
+    PALETTE.oak,
+    "rgba(94,88,60,0.4)",
+    2,
+  );
+
+  /*
+   * And the ground under all of it.
+   *
+   * Mostly hidden by the site's own pad, so this only has to be right where a
+   * sliver shows past it: dry earth, warm, darkening downward.
+   */
+  const ground = ctx.createLinearGradient(0, (HORIZON + deg(14)) * HEIGHT, 0, HEIGHT);
+  ground.addColorStop(0, PALETTE.earth);
   ground.addColorStop(1, PALETTE.earthDeep);
   ctx.fillStyle = ground;
-  ctx.fillRect(0, (HORIZON + 0.004) * HEIGHT, WIDTH, HEIGHT);
+  ctx.fillRect(0, (HORIZON + deg(14)) * HEIGHT, WIDTH, HEIGHT);
 
   /*
    * Paper, last and over everything.

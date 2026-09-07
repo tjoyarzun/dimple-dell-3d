@@ -19,7 +19,17 @@ export interface CameraPreset {
 }
 
 export const CAMERA_PRESETS: CameraPreset[] = [
-  { id: "iso", label: "Overview", position: [0.9, 0.55, 0.9], target: [0, 8, 0] },
+  /*
+   * The overview, lowered so the HORIZON is in frame.
+   *
+   * At 0.55 the view pitched 19 degrees down, and with a 45 degree field that
+   * left 3.4 degrees of sky — 7% of the screen — above the horizon. Fine while
+   * the background was flat grey; useless once there is a landscape painted
+   * behind the house, since the whole of it sat above the frame. At 0.38 the
+   * pitch is 11 and about a fifth of the frame is sky, which is also a better
+   * architectural view: less top-down, more the way the house will be seen.
+   */
+  { id: "iso", label: "Overview", position: [0.9, 0.38, 0.9], target: [0, 9, 0] },
   { id: "front", label: "Front", position: [0, 0.3, 1.15], target: [0, 8, 0] },
   { id: "back", label: "Back", position: [0, 0.3, -1.15], target: [0, 8, 0] },
   { id: "entry", label: "Entry", position: [0.75, 0.22, 0.75], target: [0, 6, 0] },
