@@ -21,6 +21,8 @@ const PX_PER_FT = 128;
 export interface Finish {
   id: string;
   label: string;
+  /** Groups the picker. Without it 20 finishes are an undifferentiated grid. */
+  family: string;
   /** Size of one tile in feet: [along the wall, up the wall]. */
   tileFt: [number, number];
   draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void;
@@ -62,9 +64,97 @@ function grain(ctx: CanvasRenderingContext2D, w: number, h: number, amount: numb
  * `FP_1`/`FP_2` ids rather than material names. That is exactly why this is a
  * thing you assign by hand rather than something the extraction infers.
  */
+
+/**
+ * Painted horizontal shiplap in any colour.
+ *
+ * A factory rather than seven near-identical entries: the drawing is the same
+ * every time and only the colour changes, so duplicating it would be seven
+ * chances to fix a shadow line in six places.
+ *
+ * 6" boards with a shadowed reveal — the flat, tight-jointed look of painted
+ * Nordic cladding rather than the thick shadow of American lap siding.
+ */
+function paintedShiplap(id: string, label: string, colour: string, seed: number): Finish {
+  return {
+    id,
+    family: "Painted timber",
+    label,
+    tileFt: [6, 6 / 12],
+    roughness: 0.9,
+    metalness: 0,
+    swatch: colour,
+    draw: (ctx, w, h) => {
+      ctx.fillStyle = colour;
+      ctx.fillRect(0, 0, w, h);
+      // A narrow shadow at the board joint, not a deep lap.
+      ctx.fillStyle = "rgba(0,0,0,0.20)";
+      ctx.fillRect(0, 0, w, Math.max(1, h * 0.10));
+      ctx.fillStyle = "rgba(255,255,255,0.05)";
+      ctx.fillRect(0, h * 0.10, w, Math.max(1, h * 0.08));
+      grain(ctx, w, h, 6, seed);
+    },
+  };
+}
+
+/**
+ * Vertical timber boards, colour and grain strength given.
+ *
+ * `grainAlpha` is what separates charred timber from whitewashed: the same
+ * board layout reads completely differently depending on how much grain shows
+ * through the finish.
+ */
+function verticalBoards(
+  id: string,
+  label: string,
+  colour: string,
+  grainColour: string,
+  grainAlpha: number,
+  boardFt: number,
+  seed: number,
+): Finish {
+  return {
+    id,
+    family: "Timber",
+    label,
+    tileFt: [boardFt, 8],
+    roughness: 0.88,
+    metalness: 0,
+    swatch: colour,
+    draw: (ctx, w, h) => {
+      ctx.fillStyle = colour;
+      ctx.fillRect(0, 0, w, h);
+      const rnd = mulberry32(seed);
+      ctx.strokeStyle = grainColour;
+      ctx.globalAlpha = grainAlpha;
+      for (let i = 0; i < 18; i++) {
+        ctx.lineWidth = 0.5 + rnd() * 1.4;
+        const x = rnd() * w;
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.bezierCurveTo(
+          x + (rnd() - 0.5) * w * 0.35,
+          h / 3,
+          x + (rnd() - 0.5) * w * 0.35,
+          (2 * h) / 3,
+          x,
+          h,
+        );
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      // The joint between boards.
+      ctx.fillStyle = "rgba(0,0,0,0.30)";
+      ctx.fillRect(0, 0, Math.max(1, w * 0.05), h);
+      grain(ctx, w, h, 8, seed + 1);
+    },
+  };
+}
+
 export const FINISHES: Finish[] = [
   {
     id: "siding-lap",
+    family: "Siding",
     label: 'Lap siding 8"',
     // Courses every 8"; the horizontal repeat only needs to break up butt joints.
     tileFt: [8, 8 / 12],
@@ -92,6 +182,7 @@ export const FINISHES: Finish[] = [
   },
   {
     id: "siding-board-batten",
+    family: "Timber",
     label: "Board & batten",
     tileFt: [1, 4],
     roughness: 0.88,
@@ -111,6 +202,7 @@ export const FINISHES: Finish[] = [
   },
   {
     id: "stone-veneer",
+    family: "Stone",
     label: "Stone veneer",
     tileFt: [4, 2.5],
     roughness: 0.92,
@@ -138,6 +230,7 @@ export const FINISHES: Finish[] = [
   },
   {
     id: "stucco",
+    family: "Render",
     label: "Stucco",
     tileFt: [3, 3],
     roughness: 0.95,
@@ -151,6 +244,7 @@ export const FINISHES: Finish[] = [
   },
   {
     id: "wood-vertical",
+    family: "Timber",
     label: "Cedar, vertical",
     tileFt: [0.5, 6],
     roughness: 0.8,
@@ -188,6 +282,7 @@ export const FINISHES: Finish[] = [
   },
   {
     id: "metal-standing-seam",
+    family: "Metal",
     label: "Standing seam",
     // 16" pans, the spacing A103 calls for.
     tileFt: [16 / 12, 8],
@@ -211,6 +306,7 @@ export const FINISHES: Finish[] = [
   },
   {
     id: "brick",
+    family: "Masonry",
     label: "Brick",
     tileFt: [2, 8 / 12 / 1],
     roughness: 0.9,
@@ -234,9 +330,154 @@ export const FINISHES: Finish[] = [
       grain(ctx, w, h, 14, 7);
     },
   },
+
+  // ── Scandinavian contemporary ───────────────────────────────────────────
+  // Charred, whitewashed and pale-natural timber, flat white and greige
+  // render, large-format fibre cement, pale coursed stone and light zinc.
+  verticalBoards("timber-charred", "Charred timber", "#26262a", "#000000", 0.55, 0.5, 21),
+  verticalBoards("timber-whitewashed", "Whitewashed pine", "#e6e2da", "#b9b0a2", 0.35, 0.55, 23),
+  verticalBoards("timber-larch", "Natural larch", "#c9a878", "#8a6a44", 0.30, 0.5, 25),
+  verticalBoards("timber-ash", "Thermo ash, dark", "#6b5646", "#3a2c22", 0.40, 0.5, 27),
+  {
+    id: "batten-screen",
+    family: "Timber",
+    label: "Batten screen",
+    // 2" battens at 3" centres, the open rainscreen rhythm.
+    tileFt: [3 / 12, 8],
+    roughness: 0.85,
+    metalness: 0,
+    swatch: "#b08d5f",
+    draw: (ctx, w, h) => {
+      // The dark gap BEHIND the battens is what makes this read as a screen.
+      ctx.fillStyle = "#2a2622";
+      ctx.fillRect(0, 0, w, h);
+      const batten = w * 0.66;
+      ctx.fillStyle = "#b08d5f";
+      ctx.fillRect(0, 0, batten, h);
+      // Round the batten with a light edge and a shadow at the gap.
+      const g = ctx.createLinearGradient(0, 0, batten, 0);
+      g.addColorStop(0, "rgba(0,0,0,0.28)");
+      g.addColorStop(0.4, "rgba(255,255,255,0.10)");
+      g.addColorStop(1, "rgba(0,0,0,0.35)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, batten, h);
+      grain(ctx, w, h, 9, 29);
+    },
+  },
+  {
+    id: "render-white",
+    family: "Render",
+    label: "Lime render, white",
+    tileFt: [4, 4],
+    roughness: 0.96,
+    metalness: 0,
+    swatch: "#f2f0eb",
+    draw: (ctx, w, h) => {
+      ctx.fillStyle = "#f2f0eb";
+      ctx.fillRect(0, 0, w, h);
+      grain(ctx, w, h, 13, 31);
+    },
+  },
+  {
+    id: "render-greige",
+    family: "Render",
+    label: "Render, greige",
+    tileFt: [4, 4],
+    roughness: 0.96,
+    metalness: 0,
+    swatch: "#ded8cd",
+    draw: (ctx, w, h) => {
+      ctx.fillStyle = "#ded8cd";
+      ctx.fillRect(0, 0, w, h);
+      grain(ctx, w, h, 15, 33);
+    },
+  },
+  {
+    id: "panel-fibre-cement",
+    family: "Panel",
+    label: "Fibre cement panel",
+    // 4 ft x 8 ft sheets with an open reveal joint — the flat modern surface.
+    tileFt: [4, 8],
+    roughness: 0.9,
+    metalness: 0,
+    swatch: "#d6d5d0",
+    draw: (ctx, w, h) => {
+      ctx.fillStyle = "#d6d5d0";
+      ctx.fillRect(0, 0, w, h);
+      // Shadow reveal on two edges only, so joints do not double up.
+      ctx.fillStyle = "rgba(0,0,0,0.30)";
+      ctx.fillRect(0, 0, Math.max(1, w * 0.012), h);
+      ctx.fillRect(0, 0, w, Math.max(1, h * 0.008));
+      grain(ctx, w, h, 7, 35);
+    },
+  },
+  {
+    id: "stone-pale",
+    family: "Stone",
+    label: "Pale limestone",
+    tileFt: [4, 2],
+    roughness: 0.9,
+    metalness: 0,
+    swatch: "#cfc7b8",
+    draw: (ctx, w, h) => {
+      const rnd = mulberry32(37);
+      ctx.fillStyle = "#c2b9a8";
+      ctx.fillRect(0, 0, w, h);
+      // Long thin courses: the stacked, almost linear look, not rubble.
+      const courses = 8;
+      const ch = h / courses;
+      for (let c = 0; c < courses; c++) {
+        let x = -rnd() * w * 0.4;
+        while (x < w) {
+          const bw = w * (0.2 + rnd() * 0.3);
+          const tone = 196 + Math.floor(rnd() * 34);
+          ctx.fillStyle = `rgb(${tone},${tone - 5},${tone - 16})`;
+          ctx.fillRect(x + 1, c * ch + 1, bw - 2, ch - 2);
+          x += bw;
+        }
+      }
+      grain(ctx, w, h, 14, 39);
+    },
+  },
+  {
+    id: "metal-zinc",
+    family: "Metal",
+    label: "Zinc, pale grey",
+    tileFt: [16 / 12, 8],
+    roughness: 0.45,
+    metalness: 0.55,
+    swatch: "#b6bcbf",
+    draw: (ctx, w, h) => {
+      ctx.fillStyle = "#b6bcbf";
+      ctx.fillRect(0, 0, w, h);
+      const g = ctx.createLinearGradient(0, 0, w, 0);
+      g.addColorStop(0, "rgba(255,255,255,0.20)");
+      g.addColorStop(0.5, "rgba(0,0,0,0.03)");
+      g.addColorStop(1, "rgba(0,0,0,0.16)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = "rgba(255,255,255,0.22)";
+      ctx.fillRect(0, 0, Math.max(1, w * 0.055), h);
+      grain(ctx, w, h, 4, 41);
+    },
+  },
+  // Painted timber, the colour range Scandinavian cladding actually uses:
+  // off-white, warm chalk, muted sage, slate, deep charcoal, and Falu red.
+  paintedShiplap("paint-offwhite", "Off-white", "#eeece5", 51),
+  paintedShiplap("paint-chalk", "Warm chalk", "#e0d7c6", 53),
+  paintedShiplap("paint-sage", "Muted sage", "#9aa694", 55),
+  paintedShiplap("paint-olive", "Olive grey", "#7d8271", 57),
+  paintedShiplap("paint-slate", "Slate blue", "#8395a0", 59),
+  paintedShiplap("paint-charcoal", "Charcoal", "#3b3f42", 61),
+  paintedShiplap("paint-black", "Soft black", "#24262a", 63),
+  paintedShiplap("paint-falu", "Falu red", "#8a4438", 65),
+  paintedShiplap("paint-clay", "Clay", "#b98a76", 67),
 ];
 
 export const FINISH_BY_ID = new Map(FINISHES.map((f) => [f.id, f]));
+
+/** Families in the order they are declared, so the picker is stable. */
+export const FINISH_FAMILIES = [...new Set(FINISHES.map((f) => f.family))];
 
 /**
  * Render a finish to a repeating texture.

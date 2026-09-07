@@ -21,12 +21,22 @@ export function Lighting({ azimuth, elevation, extent }: LightingProps) {
   // Warmer and dimmer as the sun drops, the way late light actually behaves.
   const warmth = Math.max(0, Math.min(1, elevation / 45));
   const colour = `hsl(${38 - warmth * 8}, ${60 - warmth * 45}%, ${72 + warmth * 22}%)`;
-  const intensity = 0.6 + warmth * 1.7;
+  // Softer sun than before. With the sky doing more of the work, a hard sun
+  // only crushes the highlights on pale surfaces.
+  const intensity = 0.45 + warmth * 1.05;
 
   return (
     <>
       <Sky sunPosition={sun} turbidity={6} rayleigh={1.4} mieCoefficient={0.006} />
-      <hemisphereLight args={["#cfe0ef", "#6d6a60", 0.55]} />
+      {/*
+        Sky and bounce, raised hard.
+        
+        The old 0.55 left shadowed faces almost black, which is what made the
+        model read as murky. Real daylight fills shade from the whole sky dome,
+        and a pale ground bounces a lot back up; 1.15 with a much lighter ground
+        term is closer to that, and it is what lets the sun be gentler.
+      */}
+      <hemisphereLight args={["#dceaf6", "#cdc9bd", 1.15]} />
       <directionalLight
         position={sun}
         intensity={intensity}

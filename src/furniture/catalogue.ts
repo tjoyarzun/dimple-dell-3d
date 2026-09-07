@@ -300,6 +300,57 @@ export const CATALOGUE: CatalogueItem[] = [
     heightFt: ft(50),
     color: "#6b5b4c",
   },
+  { kind: "console", label: "Console table", category: "Other", size: [ft(48), ft(16)], heightFt: ft(30), color: "#c9bda8" },
+  { kind: "sideboard", label: "Sideboard", category: "Other", size: [ft(70), ft(18)], heightFt: ft(32), color: "#c9bda8" },
+  { kind: "bench", label: "Bench", category: "Other", size: [ft(48), ft(16)], heightFt: ft(18), color: "#c9bda8" },
+  { kind: "hall-tree", label: "Hall tree", category: "Other", size: [ft(40), ft(18)], heightFt: ft(72), color: "#c9bda8" },
+  { kind: "wardrobe", label: "Wardrobe", category: "Other", size: [ft(60), ft(24)], heightFt: ft(80), color: "#c9bda8" },
+  { kind: "sauna-bench", label: "Sauna bench", category: "Other", size: [ft(72), ft(20)], heightFt: ft(18), color: "#d8c39a" },
+
+  // ── Seating, extended ───────────────────────────────────────────────────
+  { kind: "sectional-r", label: "L sectional, mirrored", category: "Seating", size: [ft(85), ft(105)], heightFt: ft(33), color: "#a9b5a0" },
+  { kind: "chaise", label: "Chaise", category: "Seating", size: [ft(64), ft(34)], heightFt: ft(33), color: "#a9b5a0" },
+  { kind: "accent-chair", label: "Accent chair", category: "Seating", size: [ft(30), ft(31)], heightFt: ft(30), color: "#a9b5a0" },
+  { kind: "pouf", label: "Pouf / ottoman", category: "Seating", size: [ft(26), ft(26)], heightFt: ft(17), color: "#a9b5a0" },
+  { kind: "side-table", label: "Side table", category: "Seating", size: [ft(22), ft(22)], heightFt: ft(24), color: "#c9bda8" },
+  { kind: "media-console", label: "Media console", category: "Seating", size: [ft(72), ft(18)], heightFt: ft(24), color: "#5b6067" },
+  { kind: "floor-lamp", label: "Floor lamp", category: "Seating", size: [ft(16), ft(16)], heightFt: ft(62), color: "#cfcac2" },
+
+  /*
+   * Rugs. Flat, at real carpet sizes, and unexpectedly among the most useful
+   * entries here: a rug is how a seating zone gets defined, and whether an 8x10
+   * still leaves a walkway is exactly the question this app exists to answer.
+   */
+  { kind: "rug-5x8", label: "Rug 5x8", category: "Rugs", size: [5, 8], heightFt: 0.06, color: "#ded5c4" },
+  { kind: "rug-8x10", label: "Rug 8x10", category: "Rugs", size: [8, 10], heightFt: 0.06, color: "#ded5c4" },
+  { kind: "rug-9x12", label: "Rug 9x12", category: "Rugs", size: [9, 12], heightFt: 0.06, color: "#ded5c4" },
+  { kind: "runner", label: "Runner 2.5x8", category: "Rugs", size: [2.5, 8], heightFt: 0.06, color: "#ded5c4" },
+
+  // ── Dining, extended ────────────────────────────────────────────────────
+  { kind: "dining-4", label: "Dining, 4", category: "Dining", size: [ft(48), ft(36)], heightFt: ft(30), color: "#c9bda8" },
+  { kind: "dining-10", label: "Dining, 10", category: "Dining", size: [ft(120), ft(42)], heightFt: ft(30), color: "#c9bda8" },
+  { kind: "dining-bench", label: "Dining bench", category: "Dining", size: [ft(60), ft(14)], heightFt: ft(18), color: "#c9bda8" },
+  { kind: "dining-chair", label: "Dining chair", category: "Dining", size: [ft(19), ft(21)], heightFt: ft(34), color: "#c9bda8" },
+
+  // ── Kitchen, extended ───────────────────────────────────────────────────
+  { kind: "peninsula", label: "Peninsula", category: "Kitchen", size: [ft(60), ft(30)], heightFt: ft(36), color: "#c9bda8" },
+  { kind: "wine-fridge", label: "Wine fridge", category: "Kitchen", size: [ft(24), ft(24)], heightFt: ft(34), color: "#cfd4d8" },
+  { kind: "double-oven", label: "Double oven", category: "Kitchen", size: [ft(30), ft(26)], heightFt: ft(50), color: "#cfd4d8" },
+  { kind: "stacked-wd", label: "Washer/dryer stacked", category: "Kitchen", size: [ft(27), ft(31)], heightFt: ft(76), color: "#cfd4d8" },
+
+  // ── Beds, extended ──────────────────────────────────────────────────────
+  { kind: "bunk", label: "Bunk bed", category: "Beds", size: [ft(42), ft(80)], heightFt: ft(68), color: "#b8c4d4" },
+  { kind: "crib", label: "Crib", category: "Beds", size: [ft(30), ft(54)], heightFt: ft(36), color: "#b8c4d4" },
+  { kind: "changing-table", label: "Changing table", category: "Beds", size: [ft(36), ft(20)], heightFt: ft(36), color: "#c9bda8" },
+  { kind: "chest", label: "Tall chest", category: "Beds", size: [ft(36), ft(20)], heightFt: ft(54), color: "#c9bda8" },
+
+  // ── Play & fitness ──────────────────────────────────────────────────────
+  { kind: "pool-table", label: "Pool table 8ft", category: "Play", size: [ft(102), ft(56)], heightFt: ft(32), color: "#7d8271" },
+  { kind: "ping-pong", label: "Ping pong", category: "Play", size: [ft(108), ft(60)], heightFt: ft(30), color: "#7d8271" },
+  { kind: "treadmill", label: "Treadmill", category: "Play", size: [ft(72), ft(35)], heightFt: ft(58), color: "#5b6067" },
+  { kind: "bike", label: "Exercise bike", category: "Play", size: [ft(48), ft(24)], heightFt: ft(60), color: "#5b6067" },
+  { kind: "piano-grand", label: "Baby grand", category: "Play", size: [ft(58), ft(60)], heightFt: ft(40), color: "#6b5b4c" },
+
   {
     kind: "box",
     label: "Blank box",

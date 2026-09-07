@@ -8,7 +8,7 @@
  * material names. So this is a decision to be made by hand, which is exactly
  * what the panel is for.
  */
-import { FINISHES } from "../scene/textures";
+import { FINISHES, FINISH_FAMILIES } from "../scene/textures";
 import type { HouseModel } from "../model/schema";
 import { formatFeetInches } from "../model/format";
 
@@ -76,35 +76,39 @@ export function FinishPalette({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
-              {FINISHES.map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  onClick={() => onAssign(wall.id, f.id)}
-                  aria-pressed={current === f.id}
-                  className={`flex items-center gap-2 rounded border px-2 py-2 text-left text-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 ${
-                    current === f.id
-                      ? "border-neutral-900 bg-neutral-900 text-white"
-                      : "border-neutral-300 bg-white text-neutral-800 hover:border-neutral-500"
-                  }`}
-                >
-                  <span
-                    aria-hidden
-                    className="h-7 w-7 shrink-0 rounded border border-black/20"
-                    style={{ background: f.swatch }}
-                  />
-                  <span>
-                    {f.label}
-                    <span className="block text-[10px] opacity-60">
-                      {/* Tile size in feet is the whole point: the pattern is
-                          drawn at true scale, so 8" courses really are 8". */}
-                      {formatFeetInches(f.tileFt[0])} × {formatFeetInches(f.tileFt[1])}
-                    </span>
-                  </span>
-                </button>
-              ))}
-            </div>
+            {/* Grouped by family. Twenty-six swatches in one grid is a wall of
+                colour with no way in; by family you scan to Painted timber or
+                Render and compare within it. */}
+            {FINISH_FAMILIES.map((family) => (
+              <div key={family} className="mb-3">
+                <div className="mb-1 text-[10px] font-medium uppercase tracking-wide text-neutral-500">
+                  {family}
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {FINISHES.filter((f) => f.family === family).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => onAssign(wall.id, f.id)}
+                      aria-pressed={current === f.id}
+                      title={`${formatFeetInches(f.tileFt[0])} × ${formatFeetInches(f.tileFt[1])} tile, drawn at true scale`}
+                      className={`flex items-center gap-2 rounded border px-1.5 py-1.5 text-left text-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 ${
+                        current === f.id
+                          ? "border-neutral-900 bg-neutral-900 text-white"
+                          : "border-neutral-300 bg-white text-neutral-800 hover:border-neutral-500"
+                      }`}
+                    >
+                      <span
+                        aria-hidden
+                        className="h-6 w-6 shrink-0 rounded border border-black/20"
+                        style={{ background: f.swatch }}
+                      />
+                      <span className="leading-tight">{f.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
 
             <div className="mt-3 flex flex-wrap gap-2">
               <button

@@ -143,10 +143,15 @@ sheet draws them. Labels round to **1/8"** because that is what the architect's 
 does — the DXF stores one run as `649.9375"` while the sheet prints `54'-2"`. Derived numbers are
 only as good as the extraction, hence the `~`.
 
-**Finishes** — click a wall in 3D, pick a material. Textures are drawn to a canvas at real-world
-scale rather than bundled as photographs: the question is whether 8" lap siding looks right, which
-is a question about scale, and a photo has its scale baked in. `ExtrudeGeometry` already emits UVs
-in feet, so `repeat = 1/tileFt` lands the pattern at true size. The whole set costs ~13 KB gzipped.
+**Finishes** — click a wall in 3D, pick a material. **26 finishes across 8 families**, weighted to
+Scandinavian contemporary: charred and whitewashed timber, natural larch, an open batten screen,
+white lime render, large-format fibre cement, pale limestone, light zinc, and painted timber in
+off-white, chalk, sage, olive, slate, charcoal, soft black, Falu red and clay.
+
+Textures are drawn to a canvas at real-world scale rather than bundled as photographs: the question
+is whether 8" lap siding looks right, which is a question about scale, and a photo has its scale
+baked in. `ExtrudeGeometry` already emits UVs in feet, so `repeat = 1/tileFt` lands the pattern at
+true size. All 26 cost about 20 KB gzipped, because they are code rather than images.
 
 > Which wall gets which material is **not in the drawings**. The elevations name the materials in
 > leader notes but never tag a wall, and the `A-WALL-PATT` hatches carry Revit's generic `FP_1` /
@@ -154,9 +159,12 @@ in feet, so `repeat = 1/tileFt` lands the pattern at true size. The whole set co
 
 **Furniture** — the plan panel is a split editor: drag in the plan, watch the 3D. Placement happens
 in plan because that is where it is accurate — no foreshortening, and the gap to a wall is a real
-distance. Catalogue sizes are US standards (king 76×80", 84" sofa, 36" fridge) and every dimension
-is editable, because the sofa you own is not a catalogue sofa. Toggle the 3'-0" clearance ring: a
-bed that fits but leaves 14" to the wall does not really fit.
+distance. **67 pieces in 8 categories** at US standard sizes (king 76×80", 84" sofa, 36" fridge), every
+dimension editable because the sofa you own is not a catalogue sofa. Rugs are in there too, at real
+carpet sizes — a rug is how a seating zone gets defined, and whether an 8×10 still leaves a walkway
+is exactly this app's question. Toggle the 3'-0" clearance ring: a bed that fits but leaves 14" to
+the wall does not really fit. Drag the amber handle to rotate; it snaps to the bearings the
+building's own walls run at.
 
 **Saving.** Everything autosaves to `localStorage`, and **Copy link** encodes the whole arrangement
 into the URL — there is no backend, so the link *is* the save file. A shared link wins over local

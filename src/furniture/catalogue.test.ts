@@ -73,3 +73,27 @@ describe("cornersOf", () => {
     }
   });
 });
+
+describe("catalogue breadth", () => {
+  it("covers enough to lay out a whole house", () => {
+    expect(CATALOGUE.length).toBeGreaterThanOrEqual(60);
+    expect(new Set(CATALOGUE.map((c) => c.category)).size).toBeGreaterThanOrEqual(7);
+  });
+
+  it("has unique labels, so the picker is not ambiguous", () => {
+    const labels = CATALOGUE.map((c) => c.label);
+    expect(new Set(labels).size).toBe(labels.length);
+  });
+
+  it("keeps rugs flat", () => {
+    // A rug is for reading a seating zone in plan; given real height it would
+    // become a plinth in the 3D view.
+    for (const r of CATALOGUE.filter((c) => c.category === "Rugs")) {
+      expect(r.heightFt, r.label).toBeLessThan(0.2);
+    }
+  });
+
+  it("gives every piece a valid hex colour", () => {
+    for (const c of CATALOGUE) expect(c.color, c.kind).toMatch(/^#[0-9a-f]{6}$/i);
+  });
+});

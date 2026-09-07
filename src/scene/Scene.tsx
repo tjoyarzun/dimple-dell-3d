@@ -129,6 +129,16 @@ export function Scene({
        */
       onCreated={({ gl }) => {
         gl.shadowMap.type = THREE.PCFSoftShadowMap;
+        /*
+         * ACES filmic tone mapping with a little exposure.
+         *
+         * Without tone mapping, pale surfaces under a bright sun clip to flat
+         * white and lose their edges — exactly the wrong failure for a model
+         * whose whole palette is now light. ACES rolls the highlights off
+         * instead, so a white render wall still shows its corner.
+         */
+        gl.toneMapping = THREE.ACESFilmicToneMapping;
+        gl.toneMappingExposure = 1.15;
       }}
     >
       {walkLevel === null && <CameraRig view={view} extent={extent} />}
