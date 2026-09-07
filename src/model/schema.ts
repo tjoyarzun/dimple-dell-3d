@@ -130,6 +130,16 @@ export const Wall = z.object({
    * for noise has to exclude them.
    */
   corner: z.boolean().default(false),
+  /**
+   * This wall retains a stairwell, so its top FOLLOWS the stair down.
+   *
+   * `height` is the full drop it retains, which is right at the head of the
+   * stair and 11 ft too tall at the foot. On a walk-out lot the grade falls
+   * with the stair, so the wall's top falls with it too, staying the sheet's
+   * 36" minimum above whatever the ground is doing. Built flat it stands a
+   * storey proud of the ADU end.
+   */
+  stairwell: z.boolean().default(false),
   /** Overrides the room/level ceiling height when this wall is taller. */
   height: z.number().positive().nullable().default(null),
   /**

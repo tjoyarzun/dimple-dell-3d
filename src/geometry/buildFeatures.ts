@@ -9,11 +9,21 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { HouseModel } from "../model/schema";
 import { planOffset, planToWorldXZ, type PlanOffset } from "./coords";
+import { stairAlong, stairProfile } from "./stairHeight";
 
 const DECK_THICKNESS_FT = 0.5;
 /** A101/A102 sheet notes: "36" MIN. ... GUARDRAIL". */
 const RAILING_HEIGHT_FT = 3;
 const RAILING_THICKNESS_FT = 0.15;
+
+/**
+ * How close a railing must be to a tread to count as being ON the stair.
+ *
+ * Distance is measured to the tread LINE, which spans the stair's full width,
+ * so a rail at the edge of a tread is almost touching it. Tight on purpose: at
+ * 4 ft the terrace rails beside the ADU stair's head were raked as well.
+ */
+const RAIL_ON_STAIR_FT = 1.5;
 /** Treads are drawn as lines; give them a real nosing depth to stand on. */
 const TREAD_DEPTH_FT = 0.9;
 const TREAD_THICKNESS_FT = 0.25;
@@ -41,6 +51,49 @@ function rectsGeometry(
 }
 
 /** A vertical panel standing on the floor, from a to b in plan. */
+/**
+ * A panel whose bottom AND top follow a stair, at a constant height above it.
+ *
+ * A guardrail beside a stair sits ON the stair, so both its edges rake. Built
+ * flat — one box at its level's floor plus 3 ft — the ADU stairwell's rails
+ * came out as two bands, one at -8 and one at +3, with the stair running
+ * diagonally between them and through both.
+ *
+ * `tops` are absolute elevations sampled along the run, so the outline is that
+ * profile and the same profile lifted by `height`.
+ */
+function rakedPanel(
+  a: readonly [number, number],
+  b: readonly [number, number],
+  tops: number[],
+  height: number,
+  thickness: number,
+  off: PlanOffset,
+): THREE.BufferGeometry | null {
+  const [ax, az] = planToWorldXZ([a[0], a[1]], off);
+  const [bx, bz] = planToWorldXZ([b[0], b[1]], off);
+  const length = Math.hypot(bx - ax, bz - az);
+  if (length < 0.1 || tops.length < 2) return null;
+
+  // Relative to the lowest point, so the shape sits at y >= 0 and one
+  // translate puts it in place.
+  const baseY = Math.min(...tops);
+  const shape = new THREE.Shape();
+  const xAt = (i: number): number => (i / (tops.length - 1)) * length;
+  shape.moveTo(0, tops[0]! - baseY);
+  for (let i = 1; i < tops.length; i++) shape.lineTo(xAt(i), tops[i]! - baseY);
+  for (let i = tops.length - 1; i >= 0; i--) shape.lineTo(xAt(i), tops[i]! - baseY + height);
+  shape.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false });
+  geo.applyMatrix4(new THREE.Matrix4().makeRotationY(-Math.atan2(bz - az, bx - ax)));
+  geo.translate(ax, baseY + off.y, az);
+  // Extrusion grew one way from the centreline; centre it.
+  const angle = Math.atan2(bz - az, bx - ax);
+  geo.translate(Math.sin(angle) * (thickness / 2), 0, -Math.cos(angle) * (thickness / 2));
+  return geo;
+}
+
 function panel(
   a: readonly [number, number],
   b: readonly [number, number],
@@ -87,7 +140,25 @@ export function buildFeatures(model: HouseModel): BuiltFeatures {
     const railParts: THREE.BufferGeometry[] = [];
     for (const r of model.railings) {
       if (r.level !== level.id) continue;
-      const g = panel(r.a, r.b, floorY, RAILING_HEIGHT_FT, RAILING_THICKNESS_FT, off);
+      /*
+       * On a stair, the rail rakes with it; anywhere else it is flat.
+       *
+       * A tight reach on purpose: distance is measured to the tread LINE, which
+       * spans the stair's width, so a rail at the edge of a tread is almost
+       * touching it while a terrace rail a couple of feet outboard is not. At
+       * 4 ft the deck rails beside the stair's head were being raked too.
+       */
+      const onStair = stairAlong(model, r.a, r.b, RAIL_ON_STAIR_FT, 0.6);
+      const g = onStair
+        ? rakedPanel(
+            r.a,
+            r.b,
+            stairProfile(model, r.a, r.b, onStair),
+            RAILING_HEIGHT_FT,
+            RAILING_THICKNESS_FT,
+            off,
+          )
+        : panel(r.a, r.b, floorY, RAILING_HEIGHT_FT, RAILING_THICKNESS_FT, off);
       if (g) railParts.push(g);
     }
     const rail = merge(railParts);

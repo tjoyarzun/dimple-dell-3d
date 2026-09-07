@@ -643,6 +643,8 @@ const walls = loaded.flatMap(({ segs, level, ents }) => {
         thickness: Number(w.thicknessFt.toFixed(4)),
         kind: classify(w),
         corner: w.corner === true,
+        // Set below, once the stairs are known.
+        stairwell: false,
         height: retaining ? RETAINING_WALL_FT : wallHeightFor(level, refs),
         // Set below, once the roof planes are known.
         risesToRoof: false,
@@ -769,7 +771,11 @@ const walls = loaded.flatMap(({ segs, level, ents }) => {
     for (const o of drop) walls.splice(walls.indexOf(o), 1);
     merged += drop.length;
     if (nearWell) {
-      for (const o of keep) o.height = Number((storeyFt + RETAINING_WALL_FT).toFixed(4));
+      for (const o of keep) {
+        o.height = Number((storeyFt + RETAINING_WALL_FT).toFixed(4));
+        // The renderer rakes these along the stair; see Wall.stairwell.
+        o.stairwell = true;
+      }
       deepened += keep.length;
       console.log(
         `   stairwell wall: ${keep.map((o) => o.id).join(", ")} raised to ` +

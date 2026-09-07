@@ -11,6 +11,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import type { HouseModel, Wall } from "../model/schema";
 import { frameToWorldXZ, frameToPage, planOffset, type PlanOffset } from "./coords";
 import { roofUndersideAt } from "./roofHeight";
+import { stairAlong, stairProfile } from "./stairHeight";
 
 export type WallGroup = "exterior" | "interior" | "foundation";
 
@@ -210,8 +211,20 @@ function wallGeometry(
    * tower goes up, because a tower over a stairwell is an open shaft, and that
    * is what makes it a tower rather than a box on the roof.
    */
+  /*
+   * A stairwell wall's top follows the stair, not the roof.
+   *
+   * `height` is the whole storey the stair descends, which is right at its head
+   * and 11 ft too tall at its foot. On a walk-out lot the grade falls with the
+   * stair, so the wall falls with it, staying the sheet's 36" minimum above the
+   * ground — the same line the guardrail beside it takes.
+   */
   const rises = wall.risesToRoof;
-  const profile = rises ? topProfile(model, wall, flat, ext) : null;
+  const profile = wall.stairwell
+    ? stairwellProfile(model, wall, level.elevation, flat)
+    : rises
+      ? topProfile(model, wall, flat, ext)
+      : null;
   // The shape's own height must clear the tallest point of a raked top, or the
   // opening clamps below use a height the wall no longer has.
   const height = profile ? Math.max(flat, ...profile) : flat;
@@ -302,6 +315,39 @@ export function wallAtPoint(
 /**
  * @param finishOf wall id -> finish id, for walls the viewer has painted.
  */
+/** Guard above the ground a stairwell wall retains. A002: 36" minimum. */
+const STAIRWELL_GUARD_FT = 3;
+
+/**
+ * Heights along a stairwell wall's top, following the stair beside it.
+ *
+ * Returns heights above the wall's own floor, like `topProfile`, so the same
+ * shape builder handles both. Falls back to a flat top when the wall turns out
+ * not to run along any one stair — better a wall that is too tall than one
+ * whose top wanders to a height nothing supports.
+ */
+function stairwellProfile(
+  model: HouseModel,
+  wall: Wall,
+  floorFt: number,
+  flat: number,
+): number[] | null {
+  const frame = model.frames.find((f) => f.id === wall.frame);
+  if (!frame) return null;
+  const a = frameToPage(wall.start, frame);
+  const b = frameToPage(wall.end, frame);
+  // A low fraction: these are gated by `Wall.stairwell` already, and the
+  // runs carry on past the well. See stairAlong.
+  const stairId = stairAlong(model, a, b, 4, 0.15);
+  if (stairId === null) return null;
+
+  return stairProfile(model, a, b, stairId).map((topFt) =>
+    // Never below the guard alone, never above the flat height the wall was
+    // given: the drop it retains is the most it can ever need.
+    Math.max(STAIRWELL_GUARD_FT, Math.min(flat, topFt - floorFt + STAIRWELL_GUARD_FT)),
+  );
+}
+
 /**
  * How far each wall's ends grow into their neighbours — see `MAX_JOINT_FT`.
  *

@@ -189,6 +189,39 @@ and `detectWalls` does not find that either (its faces are ~0.3 ft apart with
 little overlap). 31 such corners exist across the model, including the L1 twin
 of this one, each leaving a notch of about a foot. Not yet addressed.
 
+### Beside a stair, things follow the stair
+
+A guardrail sits ON a stair, and where the stair is a well cut into the slope, so does the wall
+retaining the ground beside it. Both were built flat — at their own level's floor plus their own
+height — which beside a stair descending a full storey leaves them 11 ft proud at one end and
+buried at the other. The ADU stairwell showed it worst: its rails came out as **two flat bands,
+one at −8 and one at +3**, with the stair running diagonally between them and through both.
+
+`stairHeight.ts` reads the elevation off the **treads**, which is the one part of a stair the
+drawing states directly. No interpolation along a path: a stair with a quarter turn has no single
+path parameter, and the nearest tread is both simpler and exact — a tread IS a level surface at a
+known height. Distance is measured to the tread LINE, not its midpoint, because a tread is 3 ft
+wide and a rail sits at one end of it.
+
+|                | Reach  | How much of the run must be near the stair     |
+| -------------- | ------ | ---------------------------------------------- |
+| guardrail      | 1.5 ft | 60% — a rail on a stair runs _along_ it        |
+| stairwell wall | 4 ft   | 15%, because `Wall.stairwell` already gated it |
+
+Both numbers exist because of a failure. At a low bar, a **39 ft deck rail** that merely ends
+beside a stair's head took that stair's height along its entire length. At a high bar — the whole
+run near the stair — only one of the ADU stairwell's four walls found a stair at all: those runs
+carry on past the well along the ADU's own west side, and the far end of a 14 ft run is nowhere
+near a 5 ft flight. So beyond the stair the profile **holds level** at the height the stair
+reached, which is what the ground does either side of a cut. The four walls now step down +2.5 →
+−3.7, −4.7 → −6.1, −6.1 → −7.5 and level at −3.7; 46 of 75 rails rake.
+
+⚠️ **A bounding box cannot see a rake**, which made this hard to test. The wall's highest point is
+at the head of the stair either way, so `max.y` moves 0.8 ft while the far end comes down by ten.
+Nor can the mean vertex height: a raked wall carries 17 profile vertices along its top against a
+flat one's 2, which drags the average UP as the wall gets shorter. The test compares the top edge
+at each END of the run.
+
 ### Corners: the model closes them, the renderer fills them
 
 Two different problems wear the same face.

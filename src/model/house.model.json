@@ -7378,6 +7378,7 @@
       "thickness": 0.6667,
       "kind": "foundation",
       "corner": false,
+      "stairwell": false,
       "height": 3,
       "risesToRoof": false,
       "openings": []
@@ -7397,6 +7398,7 @@
       "thickness": 0.6667,
       "kind": "foundation",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -7416,6 +7418,7 @@
       "thickness": 0.6667,
       "kind": "foundation",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -7435,6 +7438,7 @@
       "thickness": 0.6667,
       "kind": "foundation",
       "corner": false,
+      "stairwell": false,
       "height": 3,
       "risesToRoof": false,
       "openings": []
@@ -7454,6 +7458,7 @@
       "thickness": 0.5514,
       "kind": "exterior-2x6",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -7473,6 +7478,7 @@
       "thickness": 0.5219,
       "kind": "exterior-2x6",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": [
@@ -7501,6 +7507,7 @@
       "thickness": 0.3522,
       "kind": "interior-2x4",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": false,
       "openings": [
@@ -7525,6 +7532,7 @@
       "thickness": 0.3522,
       "kind": "interior-2x4",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": false,
       "openings": [
@@ -7549,6 +7557,7 @@
       "thickness": 0.3333,
       "kind": "interior-2x4",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": false,
       "openings": []
@@ -7568,6 +7577,7 @@
       "thickness": 0.3333,
       "kind": "interior-2x4",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": false,
       "openings": []
@@ -7587,6 +7597,7 @@
       "thickness": 0.5104,
       "kind": "exterior-2x6",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -7606,6 +7617,7 @@
       "thickness": 0.5233,
       "kind": "exterior-2x6",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": [
@@ -7630,6 +7642,7 @@
       "thickness": 0.3229,
       "kind": "interior-2x4",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": false,
       "openings": []
@@ -7649,6 +7662,7 @@
       "thickness": 0.3333,
       "kind": "interior-2x4",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": false,
       "openings": []
@@ -7668,6 +7682,7 @@
       "thickness": 0.543,
       "kind": "exterior-2x6",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": [
@@ -7692,6 +7707,7 @@
       "thickness": 0.5247,
       "kind": "exterior-2x6",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": [
@@ -7720,6 +7736,7 @@
       "thickness": 0.6667,
       "kind": "foundation",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -7739,6 +7756,7 @@
       "thickness": 0.6667,
       "kind": "foundation",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -7758,6 +7776,7 @@
       "thickness": 0.3125,
       "kind": "interior-2x4",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": false,
       "openings": []
@@ -7777,6 +7796,7 @@
       "thickness": 0.3296,
       "kind": "interior-2x4",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": false,
       "openings": [
@@ -7805,6 +7825,7 @@
       "thickness": 0.6806,
       "kind": "foundation",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -7824,6 +7845,7 @@
       "thickness": 0.5237,
       "kind": "exterior-2x6",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": [
@@ -7852,6 +7874,7 @@
       "thickness": 0.2917,
       "kind": "interior-2x4",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": false,
       "openings": []
@@ -7871,6 +7894,7 @@
       "thickness": 0.6667,
       "kind": "foundation",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -7890,6 +7914,7 @@
       "thickness": 0.3333,
       "kind": "interior-2x4",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": false,
       "openings": []
@@ -7909,6 +7934,7 @@
       "thickness": 0.375,
       "kind": "interior-2x4",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": false,
       "openings": []
@@ -7928,6 +7954,7 @@
       "thickness": 0.3333,
       "kind": "interior-2x4",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": false,
       "openings": [
@@ -7952,6 +7979,7 @@
       "thickness": 0.5221,
       "kind": "exterior-2x6",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -7971,6 +7999,7 @@
       "thickness": 0.5301,
       "kind": "exterior-2x6",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": [
@@ -7995,6 +8024,7 @@
       "thickness": 0.5272,
       "kind": "exterior-2x6",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": [
@@ -8019,6 +8049,7 @@
       "thickness": 0.5309,
       "kind": "exterior-2x6",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": [
@@ -8051,6 +8082,7 @@
       "thickness": 0.9896,
       "kind": "foundation",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -8070,6 +8102,7 @@
       "thickness": 0.3368,
       "kind": "foundation",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -8089,6 +8122,7 @@
       "thickness": 0.3548,
       "kind": "foundation",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -8108,6 +8142,7 @@
       "thickness": 0.3625,
       "kind": "interior-2x4",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": false,
       "openings": [
@@ -8132,6 +8167,7 @@
       "thickness": 0.6667,
       "kind": "foundation",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -8151,6 +8187,7 @@
       "thickness": 0.3125,
       "kind": "foundation",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -8170,6 +8207,7 @@
       "thickness": 0.355,
       "kind": "interior-2x4",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": false,
       "openings": [
@@ -8194,6 +8232,7 @@
       "thickness": 0.355,
       "kind": "interior-2x4",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": false,
       "openings": [
@@ -8218,6 +8257,7 @@
       "thickness": 0.3125,
       "kind": "interior-2x4",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": false,
       "openings": []
@@ -8237,6 +8277,7 @@
       "thickness": 0.2917,
       "kind": "interior-2x4",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": false,
       "openings": []
@@ -8256,6 +8297,7 @@
       "thickness": 0.6667,
       "kind": "foundation",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -8275,6 +8317,7 @@
       "thickness": 0.5193,
       "kind": "exterior-2x6",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": [
@@ -8299,6 +8342,7 @@
       "thickness": 0.3167,
       "kind": "interior-2x4",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": false,
       "openings": [
@@ -8323,6 +8367,7 @@
       "thickness": 0.3167,
       "kind": "interior-2x4",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": false,
       "openings": []
@@ -8342,6 +8387,7 @@
       "thickness": 0.3167,
       "kind": "interior-2x4",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": false,
       "openings": []
@@ -8361,6 +8407,7 @@
       "thickness": 1,
       "kind": "foundation",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": [
@@ -8389,6 +8436,7 @@
       "thickness": 0.6667,
       "kind": "foundation",
       "corner": false,
+      "stairwell": true,
       "height": 14,
       "risesToRoof": true,
       "openings": []
@@ -8408,6 +8456,7 @@
       "thickness": 0.6667,
       "kind": "foundation",
       "corner": false,
+      "stairwell": true,
       "height": 14,
       "risesToRoof": true,
       "openings": []
@@ -8427,6 +8476,7 @@
       "thickness": 0.6667,
       "kind": "foundation",
       "corner": false,
+      "stairwell": true,
       "height": 14,
       "risesToRoof": true,
       "openings": []
@@ -8446,6 +8496,7 @@
       "thickness": 0.6667,
       "kind": "foundation",
       "corner": false,
+      "stairwell": true,
       "height": 14,
       "risesToRoof": true,
       "openings": []
@@ -8465,6 +8516,7 @@
       "thickness": 0.6667,
       "kind": "foundation",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -8484,6 +8536,7 @@
       "thickness": 0.3125,
       "kind": "foundation",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -8503,6 +8556,7 @@
       "thickness": 0.6667,
       "kind": "foundation",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -8522,6 +8576,7 @@
       "thickness": 0.6667,
       "kind": "foundation",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -8541,6 +8596,7 @@
       "thickness": 0.3125,
       "kind": "foundation",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": [
@@ -8565,6 +8621,7 @@
       "thickness": 0.3125,
       "kind": "foundation",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": [
@@ -8589,6 +8646,7 @@
       "thickness": 0.3333,
       "kind": "interior-2x4",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": false,
       "openings": []
@@ -8608,6 +8666,7 @@
       "thickness": 0.3281,
       "kind": "foundation",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -8627,6 +8686,7 @@
       "thickness": 0.6753,
       "kind": "foundation",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -8646,6 +8706,7 @@
       "thickness": 0.3531,
       "kind": "foundation",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -8665,6 +8726,7 @@
       "thickness": 0.6667,
       "kind": "foundation",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -8684,6 +8746,7 @@
       "thickness": 0.3333,
       "kind": "interior-2x4",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": false,
       "openings": []
@@ -8703,6 +8766,7 @@
       "thickness": 0.3125,
       "kind": "foundation",
       "corner": true,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -8722,6 +8786,7 @@
       "thickness": 0.3167,
       "kind": "interior-2x4",
       "corner": true,
+      "stairwell": false,
       "height": null,
       "risesToRoof": false,
       "openings": []
@@ -8741,6 +8806,7 @@
       "thickness": 0.6667,
       "kind": "foundation",
       "corner": true,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -8760,6 +8826,7 @@
       "thickness": 0.3281,
       "kind": "foundation",
       "corner": true,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -8779,6 +8846,7 @@
       "thickness": 0.5272,
       "kind": "exterior-2x6",
       "corner": true,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -8798,6 +8866,7 @@
       "thickness": 0.3548,
       "kind": "foundation",
       "corner": true,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -8817,6 +8886,7 @@
       "thickness": 0.3125,
       "kind": "foundation",
       "corner": true,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -8836,6 +8906,7 @@
       "thickness": 0.3125,
       "kind": "foundation",
       "corner": true,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -8855,6 +8926,7 @@
       "thickness": 0.3125,
       "kind": "interior-2x4",
       "corner": true,
+      "stairwell": false,
       "height": null,
       "risesToRoof": false,
       "openings": []
@@ -8874,6 +8946,7 @@
       "thickness": 0.6667,
       "kind": "foundation",
       "corner": false,
+      "stairwell": false,
       "height": 3,
       "risesToRoof": false,
       "openings": []
@@ -8893,6 +8966,7 @@
       "thickness": 0.6667,
       "kind": "foundation",
       "corner": false,
+      "stairwell": false,
       "height": 3,
       "risesToRoof": false,
       "openings": []
@@ -8912,6 +8986,7 @@
       "thickness": 0.5013,
       "kind": "exterior-2x6",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -8931,6 +9006,7 @@
       "thickness": 0.4763,
       "kind": "foundation",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -8950,6 +9026,7 @@
       "thickness": 0.7118,
       "kind": "foundation",
       "corner": false,
+      "stairwell": false,
       "height": 3,
       "risesToRoof": false,
       "openings": []
@@ -8969,6 +9046,7 @@
       "thickness": 0.5631,
       "kind": "exterior-2x6",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -8988,6 +9066,7 @@
       "thickness": 0.3125,
       "kind": "interior-2x4",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -9007,6 +9086,7 @@
       "thickness": 0.3539,
       "kind": "interior-2x4",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": [
@@ -9035,6 +9115,7 @@
       "thickness": 0.5189,
       "kind": "exterior-2x6",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": [
@@ -9063,6 +9144,7 @@
       "thickness": 0.3333,
       "kind": "interior-2x4",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": false,
       "openings": []
@@ -9082,6 +9164,7 @@
       "thickness": 0.3125,
       "kind": "interior-2x4",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": false,
       "openings": []
@@ -9101,6 +9184,7 @@
       "thickness": 0.5,
       "kind": "exterior-2x6",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -9120,6 +9204,7 @@
       "thickness": 0.5233,
       "kind": "exterior-2x6",
       "corner": false,
+      "stairwell": false,
       "height": 14,
       "risesToRoof": true,
       "openings": [
@@ -9144,6 +9229,7 @@
       "thickness": 0.5049,
       "kind": "exterior-2x6",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -9163,6 +9249,7 @@
       "thickness": 0.3542,
       "kind": "interior-2x4",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": false,
       "openings": []
@@ -9182,6 +9269,7 @@
       "thickness": 0.543,
       "kind": "exterior-2x6",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": [
@@ -9206,6 +9294,7 @@
       "thickness": 0.5205,
       "kind": "exterior-2x6",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": [
@@ -9230,6 +9319,7 @@
       "thickness": 0.5072,
       "kind": "foundation",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": [
@@ -9254,6 +9344,7 @@
       "thickness": 0.6867,
       "kind": "foundation",
       "corner": false,
+      "stairwell": false,
       "height": 3,
       "risesToRoof": false,
       "openings": []
@@ -9273,6 +9364,7 @@
       "thickness": 0.5161,
       "kind": "exterior-2x6",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -9292,6 +9384,7 @@
       "thickness": 0.6667,
       "kind": "foundation",
       "corner": false,
+      "stairwell": false,
       "height": 3,
       "risesToRoof": false,
       "openings": []
@@ -9311,6 +9404,7 @@
       "thickness": 0.5313,
       "kind": "exterior-2x6",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": [
@@ -9335,6 +9429,7 @@
       "thickness": 0.5313,
       "kind": "exterior-2x6",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -9354,6 +9449,7 @@
       "thickness": 0.5313,
       "kind": "exterior-2x6",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": [
@@ -9378,6 +9474,7 @@
       "thickness": 0.5313,
       "kind": "exterior-2x6",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": [
@@ -9402,6 +9499,7 @@
       "thickness": 0.3715,
       "kind": "interior-2x4",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": false,
       "openings": []
@@ -9421,6 +9519,7 @@
       "thickness": 0.6607,
       "kind": "foundation",
       "corner": false,
+      "stairwell": false,
       "height": 3,
       "risesToRoof": false,
       "openings": []
@@ -9440,6 +9539,7 @@
       "thickness": 0.3155,
       "kind": "interior-2x4",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": false,
       "openings": []
@@ -9459,6 +9559,7 @@
       "thickness": 0.4913,
       "kind": "exterior-2x6",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -9478,6 +9579,7 @@
       "thickness": 0.5013,
       "kind": "exterior-2x6",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -9497,6 +9599,7 @@
       "thickness": 0.5442,
       "kind": "exterior-2x6",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": [
@@ -9525,6 +9628,7 @@
       "thickness": 0.7269,
       "kind": "foundation",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": [
@@ -9549,6 +9653,7 @@
       "thickness": 0.5227,
       "kind": "exterior-2x6",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -9568,6 +9673,7 @@
       "thickness": 0.6667,
       "kind": "foundation",
       "corner": false,
+      "stairwell": false,
       "height": 3,
       "risesToRoof": false,
       "openings": []
@@ -9587,6 +9693,7 @@
       "thickness": 0.5215,
       "kind": "foundation",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": [
@@ -9611,6 +9718,7 @@
       "thickness": 0.5215,
       "kind": "foundation",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -9630,6 +9738,7 @@
       "thickness": 0.5521,
       "kind": "exterior-2x6",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -9649,6 +9758,7 @@
       "thickness": 0.4913,
       "kind": "exterior-2x6",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -9668,6 +9778,7 @@
       "thickness": 0.3625,
       "kind": "interior-2x4",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": false,
       "openings": []
@@ -9687,6 +9798,7 @@
       "thickness": 0.3715,
       "kind": "interior-2x4",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": false,
       "openings": []
@@ -9706,6 +9818,7 @@
       "thickness": 0.2917,
       "kind": "interior-2x4",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": false,
       "openings": []
@@ -9725,6 +9838,7 @@
       "thickness": 0.513,
       "kind": "exterior-2x6",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -9744,6 +9858,7 @@
       "thickness": 0.5265,
       "kind": "exterior-2x6",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": [
@@ -9772,6 +9887,7 @@
       "thickness": 0.5195,
       "kind": "exterior-2x6",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": [
@@ -9800,6 +9916,7 @@
       "thickness": 0.4913,
       "kind": "exterior-2x6",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -9819,6 +9936,7 @@
       "thickness": 0.6667,
       "kind": "foundation",
       "corner": false,
+      "stairwell": false,
       "height": 3,
       "risesToRoof": false,
       "openings": []
@@ -9838,6 +9956,7 @@
       "thickness": 0.5146,
       "kind": "exterior-2x6",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -9857,6 +9976,7 @@
       "thickness": 0.5146,
       "kind": "exterior-2x6",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": [
@@ -9885,6 +10005,7 @@
       "thickness": 0.5622,
       "kind": "exterior-2x6",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -9904,6 +10025,7 @@
       "thickness": 0.4927,
       "kind": "foundation",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": [
@@ -9932,6 +10054,7 @@
       "thickness": 0.3125,
       "kind": "interior-2x4",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": false,
       "openings": []
@@ -9951,6 +10074,7 @@
       "thickness": 0.6667,
       "kind": "foundation",
       "corner": false,
+      "stairwell": false,
       "height": 3,
       "risesToRoof": false,
       "openings": []
@@ -9970,6 +10094,7 @@
       "thickness": 0.6667,
       "kind": "foundation",
       "corner": false,
+      "stairwell": false,
       "height": 3,
       "risesToRoof": false,
       "openings": []
@@ -9989,6 +10114,7 @@
       "thickness": 0.5208,
       "kind": "exterior-2x6",
       "corner": false,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": [
@@ -10025,6 +10151,7 @@
       "thickness": 0.3715,
       "kind": "interior-2x4",
       "corner": true,
+      "stairwell": false,
       "height": null,
       "risesToRoof": false,
       "openings": []
@@ -10044,6 +10171,7 @@
       "thickness": 0.5208,
       "kind": "exterior-2x6",
       "corner": true,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -10063,6 +10191,7 @@
       "thickness": 0.5072,
       "kind": "exterior-2x6",
       "corner": true,
+      "stairwell": false,
       "height": null,
       "risesToRoof": true,
       "openings": []
@@ -10082,6 +10211,7 @@
       "thickness": 0.2917,
       "kind": "interior-2x4",
       "corner": true,
+      "stairwell": false,
       "height": null,
       "risesToRoof": false,
       "openings": []
@@ -10101,6 +10231,7 @@
       "thickness": 0.2917,
       "kind": "interior-2x4",
       "corner": true,
+      "stairwell": false,
       "height": null,
       "risesToRoof": false,
       "openings": []
