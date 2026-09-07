@@ -26,18 +26,35 @@ export interface ClerestoryPlacement {
 
 export const CLERESTORY: ClerestoryPlacement[] = [
   {
-    wallId: "W-L2-009",
+    wallId: "W-L2-018",
     mark: "ZA",
     widthFt: 7,
     heightFt: 2,
     type: "Metal Louvered Window System - 84_ x 24_",
     because:
-      "The tower's stairwell vent. A501 lists mark ZA once — 7'-0\" x 2'-0\", sill " +
-      "18'-9\", motorised insulated blades. A201 tags it at view x 80.8, height 20.07 ft, " +
-      "which matches ZA's centre at 19.75 and falls inside the tower's projected range of " +
-      "74.9 to 87.3. Of the tower's walls seen face-on in that view, W-L2-003 is only 4.5 ft " +
-      "and cannot hold a 7 ft window, and W-L2-007 is interior; W-L2-009 is exterior, 7.2 ft, " +
-      "and its soffit is 22.2 ft, so a 20.75 ft head clears by 1.45 ft. It already carries a " +
-      "door and a louvre at low sills, which is no conflict — this one is 18'-9\" up.",
+      "The tower's stairwell vent: A501 lists mark ZA once, 7'-0\" x 2'-0\", sill 18'-9\", " +
+      "motorised insulated blades. THE FACE IS TOMMY'S, not derived — he can see the house. " +
+      "A201 tags ZA at view x 80.8, height 20.07 ft, which matches its centre at 19.75 and " +
+      "falls inside the tower's projected range, so the tower is certain; but the elevation " +
+      "cannot say WHICH face, because the two faces it could be are at different depths and " +
+      "an elevation collapses depth. An earlier attempt put it on the 7.2 ft WNW face purely " +
+      "because the width fit, which left 1.2\" of jamb a side and was the wrong side. " +
+      "W-L2-018 looks SSW toward the street, is 12.5 ft, and its soffit is 22.6 ft, so a " +
+      "20.75 ft head clears by 1.8 ft.",
+  },
+  {
+    wallId: "W-L2-022",
+    mark: "B",
+    widthFt: 10.75,
+    heightFt: 5,
+    type: "Fixed - 129_ x 60_",
+    because:
+      "Mark B, 10'-9\" x 5'-0\" at a 15'-10 3/4\" sill, so its head is 20.90 ft. That height " +
+      "is what places it: every roof plane except the tower tops out at 14.33 ft, so no other " +
+      "wall in the building has a soffit anywhere near 20.9 ft. It has to be a tower wall. " +
+      "Only two tower walls exceed 10.75 ft plus jambs — the 12.5 ft SSW face and the 17.4 ft " +
+      "NNE one — and ZA takes the first. So B is W-L2-022 by elimination, not by preference. " +
+      "Its soffit is 21.9 ft, clearing the 20.90 ft head by 1.0 ft. The existing door low on " +
+      "the same wall is no conflict at 15'-10 3/4\".",
   },
 ];

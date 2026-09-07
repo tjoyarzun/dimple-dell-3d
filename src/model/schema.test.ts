@@ -677,14 +677,65 @@ describe("the tower's clerestory", () => {
     expect(head).toBeLessThan(soffit);
   });
 
-  it("still has mark B unplaced, and says so", () => {
+  it("puts mark B on the only wall that can hold it", () => {
     /*
-     * The other high window: 10'-9" x 5'-0" at a 15'-10 3/4" sill, tagged in a
-     * DIFFERENT elevation view whose registration is not solved. Asserted as
-     * absent on purpose — if it ever gets placed this test should be the thing
-     * that makes someone justify where.
+     * B is 10'-9" x 5'-0" at a 15'-10 3/4" sill, so its head is 20.90 ft — and
+     * THAT is what places it. Every roof plane but the tower tops out at
+     * 14.33 ft, so no other wall in the building has a soffit near 20.9. It has
+     * to be a tower wall; only two exceed 10.75 ft plus jambs, and ZA takes the
+     * shorter. B follows by elimination rather than preference.
      */
-    const b = Object.values(model.openings).find((o) => o.a501Mark === "B");
-    expect(b, "mark B was placed — update this test with the evidence").toBeUndefined();
+    const b = Object.entries(model.openings).find(([, o]) => o.a501Mark === "B");
+    expect(b, "mark B missing").toBeTruthy();
+    const [ref, spec] = b!;
+    expect(spec.width).toBeCloseTo(10.75, 3);
+    expect(spec.sill).toBeCloseTo(15.8958, 3);
+
+    const host = model.walls.find((w) => w.openings.some((o) => o.ref === ref))!;
+    expect(host.risesToRoof).toBe(true);
+
+    // No wall outside the tower could hold a 20.9 ft head.
+    const towerTop = model.roof.find((r) => r.tower)!.topFt;
+    for (const plane of model.roof) {
+      if (plane.tower) continue;
+      expect(plane.topFt).toBeLessThan(towerTop - 5);
+    }
+  });
+
+  it("gives both high windows real jambs and roof clearance", () => {
+    // The first attempt put ZA in a 7.2 ft wall — 1.2" of jamb a side, which is
+    // not a window in a wall, it is a wall made of window.
+    for (const mark of ["ZA", "B"]) {
+      const found = Object.entries(model.openings).find(([, o]) => o.a501Mark === mark);
+      expect(found, `${mark} missing`).toBeTruthy();
+      const [ref, spec] = found!;
+      const host = model.walls.find((w) => w.openings.some((o) => o.ref === ref))!;
+      const len = Math.hypot(host.end[0] - host.start[0], host.end[1] - host.start[1]);
+      const jambFt = (len - spec.width) / 2;
+      expect(jambFt, `${mark} jamb`).toBeGreaterThan(0.5);
+
+      const frame = model.frames.find((f) => f.id === host.frame)!;
+      const t = (frame.rotationDeg * Math.PI) / 180;
+      const toPage = (q: readonly [number, number]): [number, number] => [
+        q[0] * Math.cos(t) - q[1] * Math.sin(t) + frame.origin[0],
+        q[0] * Math.sin(t) + q[1] * Math.cos(t) + frame.origin[1],
+      ];
+      const a = toPage(host.start);
+      const bb = toPage(host.end);
+      const mid: [number, number] = [(a[0] + bb[0]) / 2, (a[1] + bb[1]) / 2];
+      const soffit = roofUndersideAt(model, host.level, mid)!;
+      expect(spec.sill! + spec.height, `${mark} head`).toBeLessThan(soffit);
+    }
+  });
+
+  it("keeps the two high windows on different walls", () => {
+    // 7 ft plus 10.75 ft does not fit in the 12.5 ft face, so they cannot share.
+    const refs = ["ZA", "B"].map(
+      (mk) => Object.entries(model.openings).find(([, o]) => o.a501Mark === mk)![0],
+    );
+    const hosts = refs.map(
+      (r) => model.walls.find((w) => w.openings.some((o) => o.ref === r))!.id,
+    );
+    expect(new Set(hosts).size).toBe(2);
   });
 });
