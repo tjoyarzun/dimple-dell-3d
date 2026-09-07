@@ -171,13 +171,27 @@ export const Room = z.object({
  * shallow enough (A301: "STANDING SEAM METAL ROOFING APPROVED FOR LOW-SLOPE ROOF
  * CONDITIONS") that a flat plane at the right height is a close approximation.
  *
- * The stepping here is a LOWER BOUND. A step appears only where a wall had to
- * grow past the flat ceiling to contain its own window, which is derivable; the
- * rest is not. A201/A202 put the roof between 8'-0" and 23'-8 7/8", but assigning
- * those heights back to plan positions needs the elevation views registered onto
- * the plan, and every window on an elevation lies in the one wall being viewed —
- * so the mark tags are collinear and cannot fix the view's bearing. See
- * agent-docs/extraction.md.
+ * Each plane's eave comes from what is UNDER it, not from a shared datum:
+ *
+ *   garage        9'-0" ceiling + rafter = 9.99 ft. A402 states no garage
+ *                 ceiling, so 9'-0" is derived — and A201's drawn minimum over
+ *                 the garage's own viewX window is 9.98, agreement to a
+ *                 hundredth of a foot from an unrelated source.
+ *   flat ceiling  the lowest ceiling A402 states beneath the plane, + rafter.
+ *   vaulted       18.0 ft, so the peak lands on A201's drawn 20.33 ft. A402's
+ *                 note is "VAULTED CEILING TO MATCH ROOF SLOPE ABOVE", so there
+ *                 is no ceiling to read and the elevation is the only source.
+ *   tower         A201's T.O. ROOF, 23'-8 7/8".
+ *
+ * A single shared datum made the garage exactly as tall as the house, which is
+ * how this was caught.
+ *
+ * Still approximate: the vault height is fitted to one measured window rather
+ * than derived plane by plane, because that needs the elevation views
+ * registered onto the plan and every window on an elevation lies in the one
+ * wall being viewed — so the mark tags are collinear and cannot fix the view's
+ * bearing. A201/A202 also draw roof down to 8'-0", lower than anything modelled
+ * here. See agent-docs/extraction.md.
  */
 export const Roof = z.object({
   id: z.string().default("RP"),

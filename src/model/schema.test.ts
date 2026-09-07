@@ -678,13 +678,41 @@ describe("the tower's clerestory", () => {
     expect(spec.sill! + spec.height).toBeLessThan(roofUndersideAt(model, host.level, mid)!);
   });
 
-  it("only the tower could hold a 20 ft window head", () => {
-    // This is what fixes B to the tower without needing the elevation at all:
-    // no other roof plane comes anywhere near a 20.9 ft soffit.
-    const towerTop = model.roof.find((r) => r.tower)!.topFt;
+  it("only the tower could hold B's 20.9 ft head", () => {
+    /*
+     * This is what fixes B to the tower without needing the elevation at all.
+     * Stated as a SOFFIT comparison rather than a gap between plane heights:
+     * the earlier version asserted every other plane was at least 5 ft below
+     * the tower, which broke the moment the vaulted planes were re-heighted to
+     * 18 ft — while the real constraint was untouched, since a vault's soffit
+     * still tops out below 19.4 ft.
+     */
+    const [, b] = Object.entries(model.openings).find(([, o]) => o.a501Mark === "B")!;
+    const head = b.sill! + b.height;
+
+    const maxSoffit = (plane: (typeof model.roof)[number]): number =>
+      Math.max(
+        ...plane.rects.flatMap(([x, y, w, h]) =>
+          (
+            [
+              [x, y],
+              [x + w, y],
+              [x, y + h],
+              [x + w, y + h],
+            ] as [number, number][]
+          ).map(
+            (c) =>
+              plane.topFt +
+              (c[0] - plane.originAt[0]) * plane.gradient[0] +
+              (c[1] - plane.originAt[1]) * plane.gradient[1] -
+              plane.thicknessFt,
+          ),
+        ),
+      );
+
     for (const plane of model.roof) {
-      if (plane.tower) continue;
-      expect(plane.topFt).toBeLessThan(towerTop - 5);
+      if (plane.tower) expect(maxSoffit(plane), plane.id).toBeGreaterThan(head);
+      else expect(maxSoffit(plane), plane.id).toBeLessThan(head);
     }
   });
 
@@ -704,5 +732,80 @@ describe("the tower's clerestory", () => {
      */
     const za = Object.values(model.openings).find((o) => o.a501Mark === "ZA");
     expect(za, "ZA was placed — resolve the width/wall conflict first").toBeUndefined();
+  });
+});
+
+describe("roof heights step by what is beneath them", () => {
+  const model = loadModel();
+  const topAt = (p: (typeof model.roof)[number], at: readonly [number, number]): number =>
+    p.topFt + (at[0] - p.originAt[0]) * p.gradient[0] + (at[1] - p.originAt[1]) * p.gradient[1];
+  const range = (p: (typeof model.roof)[number]): [number, number] => {
+    const zs = p.rects.flatMap(([x, y, w, h]) =>
+      (
+        [
+          [x, y],
+          [x + w, y],
+          [x, y + h],
+          [x + w, y + h],
+        ] as [number, number][]
+      ).map((c) => topAt(p, c)),
+    );
+    return [Math.min(...zs), Math.max(...zs)];
+  };
+  const planeOver = (label: RegExp) => {
+    const room = model.rooms.find((r) => label.test(r.name) && r.labelAt)!;
+    return model.roof.find((p) =>
+      p.rects.some(
+        (q) =>
+          room.labelAt![0] >= q[0] - 1 &&
+          room.labelAt![0] <= q[0] + q[2] + 1 &&
+          room.labelAt![1] >= q[1] - 1 &&
+          room.labelAt![1] <= q[1] + q[3] + 1,
+      ),
+    )!;
+  };
+
+  it("puts the main house above the garage roof", () => {
+    /*
+     * Every plane shared one datum before this, so the garage was exactly as
+     * tall as the house. Tommy spotted it. A 9'-0" garage ceiling plus the
+     * 11 7/8" rafter is 9.99 ft, and A201's drawn minimum over the garage's own
+     * viewX window — the one place a single plane appears alone — is 9.98.
+     */
+    const garage = planeOver(/GARAGE/i);
+    expect(range(garage)[0]).toBeCloseTo(9.99, 2);
+
+    for (const plane of model.roof) {
+      if (plane === garage) continue;
+      // Allow a third of a foot: the flat-ceilinged planes sit over 11 ft
+      // ceilings and legitimately come close to the garage's ridge.
+      expect(range(plane)[0], plane.id).toBeGreaterThan(range(garage)[1] - 0.35);
+    }
+  });
+
+  it("vaults the living room to the height A201 draws", () => {
+    // 18.0 ft eave puts the peak at 20.34 against the sheet's drawn 20.33.
+    const [lo, hi] = range(planeOver(/LIVING ROOM/i));
+    expect(lo).toBeCloseTo(18, 1);
+    expect(hi).toBeCloseTo(20.33, 1);
+  });
+
+  it("keeps the tower the tallest thing on the house", () => {
+    const tower = model.roof.find((r) => r.tower)!;
+    const peak = range(tower)[1];
+    // A201's stated T.O. ROOF.
+    expect(peak).toBeCloseTo(23.738, 1);
+    for (const plane of model.roof) {
+      if (plane.tower) continue;
+      expect(range(plane)[1], plane.id).toBeLessThan(peak);
+    }
+  });
+
+  it("gives the roof the stepped range the elevations show", () => {
+    // A201/A202 draw roof between 8.00 and 23.74 ft. The model should span most
+    // of that rather than sitting in a 4 ft band as it did.
+    const all = model.roof.flatMap((p) => range(p));
+    expect(Math.min(...all)).toBeLessThan(11);
+    expect(Math.max(...all)).toBeGreaterThan(23);
   });
 });

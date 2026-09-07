@@ -12257,7 +12257,7 @@
     {
       "id": "RP-1",
       "level": "L2",
-      "topFt": 11.9896,
+      "topFt": 9.9896,
       "thicknessFt": 0.9896,
       "gradient": [
         0.082067,
@@ -12777,7 +12777,7 @@
     {
       "id": "RP-3",
       "level": "L2",
-      "topFt": 11.9896,
+      "topFt": 18,
       "thicknessFt": 0.9896,
       "gradient": [
         -0.028909,
@@ -13094,7 +13094,7 @@
     {
       "id": "RP-4",
       "level": "L2",
-      "topFt": 14,
+      "topFt": 18,
       "thicknessFt": 0.9896,
       "gradient": [
         0.02891,

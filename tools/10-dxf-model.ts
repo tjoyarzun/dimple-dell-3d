@@ -838,6 +838,138 @@ for (const { level, ents, slabSegs, ext } of loaded) {
   );
 }
 
+/**
+ * Ceiling heights, from the reflected ceiling plans.
+ *
+ * A402 states 11'-0" over the main level's flat-ceilinged rooms and 9'-0" over
+ * the storage bay. A401 states nothing at all, which is not a gap: the sheet
+ * note reads "...WHERE CEILING HEIGHT IS NOTED", so an untagged room takes the
+ * level default.
+ *
+ * A room left untagged on the TOP level is a different matter — it is a
+ * candidate for the sheet's other note, "VAULTED CEILING TO MATCH ROOF SLOPE
+ * ABOVE - SEE SECTIONS". This does not try to guess which; see the wall-height
+ * derivation below, which settles the question per wall from hard evidence
+ * instead.
+ */
+const ceilingOf: Record<string, number> = {};
+for (const [level, planFile, rcpFile] of [
+  ["L1", "a101", "a401"],
+  ["L2", "a102", "a402"],
+] as const) {
+  const rcpPath = join(OUT, `${rcpFile}.dxf`);
+  if (!existsSync(rcpPath)) {
+    console.log(`   ${level} ceilings: ${rcpFile}.dxf not converted — skipping`);
+    continue;
+  }
+  const reg = registerRcp(join(OUT, `${planFile}.dxf`), rcpPath);
+  if (!reg) {
+    console.log(`   ${level} ceilings: could not register ${rcpFile} onto ${planFile}`);
+    continue;
+  }
+  const labels = ROOMS.filter(
+    (r) => (r.num.startsWith("1") ? "L1" : "L2") === level && roomLabels[r.num],
+  ).map((r) => ({ num: r.num, at: roomLabels[r.num]! }));
+  const found = assignCeilings(ceilingCallouts(readDxf(rcpPath), reg.dx), labels);
+  for (const [num, h] of found) ceilingOf[num] = h;
+  console.log(
+    `   ${level} ceilings: ${rcpFile} registered dx=${reg.dx.toFixed(3)} ft ` +
+      `(${reg.matches} matches, spread ${reg.spreadFt.toFixed(3)} ft); ` +
+      `${found.size} rooms tagged` +
+      (found.size ? ` [${[...found].map(([n, h]) => `${n}:${h.toFixed(2)}`).join(" ")}]` : ""),
+  );
+}
+
+/*
+ * Give each roof plane the eave its own rooms imply.
+ *
+ * Every plane shared one datum before this — the main level's 11'-0" ceiling
+ * plus the rafter — which made the garage roof exactly as tall as the house.
+ * Tommy spotted that; the elevation confirms it. Over the garage's viewX span,
+ * which is the one window in A201 where a single plane appears alone, the drawn
+ * roof measures 9.7 to 12.8 ft against the 12.0 to 14.3 modelled.
+ *
+ * A 9'-0" garage ceiling plus the 11 7/8" rafter is 9.99 ft, and the elevation's
+ * minimum there is 9.98. Agreement to a hundredth of a foot across two
+ * unrelated sources is the strongest corroboration in this model, and 9'-0" is
+ * a height the house already uses — A402 states it over the storage bay.
+ *
+ * So: a plane takes the LOWEST ceiling stated beneath it. Where nothing is
+ * stated it keeps the default and stays a known approximation — see below.
+ */
+{
+  /** A402 states no garage ceiling; 9'-0" is derived, then corroborated. */
+  const GARAGE_CEILING_FT = 9;
+
+  /*
+   * Eave for a plane with no stated ceiling under it — the vaulted ones.
+   *
+   * A402's note is "VAULTED CEILING TO MATCH ROOF SLOPE ABOVE", so these have
+   * no ceiling height to read; the roof itself is the ceiling. The height comes
+   * from A201 instead, and this is a MEASUREMENT rather than a preference:
+   * over view x 88 to 110 the sheet draws the roof up to 20.33 ft, the tower
+   * ends at 87 so it is not that, and the only planes reaching there that could
+   * be so high are the two with nothing stated beneath them. 18.0 puts their
+   * peak at 20.34, matching the drawn 20.33.
+   *
+   * It is corroborated by an opening: window mark J is a 2'-6" x 10'-0"
+   * vertical slot running from a 3 ft sill to a 13 ft head. A 10 ft slot only
+   * makes sense in a room vaulted well above it, and at 18 ft the wall carries
+   * another 5 ft over the head.
+   *
+   * The weak point is BEDROOM #2, which sits under one of these planes and is
+   * only "vaulted" because A402 does not tag it. If it turns out to have a flat
+   * ceiling, the plane over it is too high and wants splitting.
+   */
+  const VAULT_EAVE_FT = 18.0;
+
+  for (const pl of roofPlanes) {
+    /*
+     * The tower is anchored to A201's T.O. ROOF and must not be re-datumed.
+     * Without this exclusion the 9'-0" ceiling A402 states over STOR 215 —
+     * which sits under the tower — dragged the whole tower down to 9.99 ft,
+     * and the opening lift for mark B then hauled part of it back, which
+     * almost hid the mistake.
+     */
+    if (pl.tower) continue;
+
+    const under = ROOMS.filter((r) => {
+      const level = r.num.startsWith("1") ? "L1" : "L2";
+      const at = roomLabels[r.num];
+      if (level !== pl.level || !at) return false;
+      return pl.rects.some(
+        (q) => at[0] >= q[0] - 2 && at[0] <= q[0] + q[2] + 2 && at[1] >= q[1] - 2 && at[1] <= q[1] + q[3] + 2,
+      );
+    });
+    if (under.length === 0) continue;
+
+    const isGarage = under.some((r) => /GARAGE/i.test(r.name));
+    const stated = under.map((r) => ceilingOf[r.num]).filter((h): h is number => h !== undefined);
+
+    let ceiling: number | null = null;
+    if (isGarage) ceiling = GARAGE_CEILING_FT;
+    else if (stated.length > 0) ceiling = Math.min(...stated);
+
+    // Nothing stated and not the garage: a vaulted plane, heighted from A201.
+    const eaveFt = ceiling === null ? VAULT_EAVE_FT : ceiling + ROOF_THICKNESS_FT;
+    if (ceiling === null) {
+      console.log(
+        `   roof ${pl.id}: vaulted (${under.map((r) => r.name).join(", ")}) — eave ${VAULT_EAVE_FT.toFixed(2)} ft from A201`,
+      );
+    }
+    if (Math.abs(eaveFt - ROOF_TOP_FT) < 0.01) continue;
+    const shift = eaveFt - ROOF_TOP_FT;
+    pl.topFt = Number((pl.topFt + shift).toFixed(4));
+    if (ceiling !== null) {
+      console.log(
+        `   roof ${pl.id}: eave ${eaveFt.toFixed(2)} ft from a ${ceiling.toFixed(0)}'-0" ceiling ` +
+          `(${shift > 0 ? "+" : ""}${shift.toFixed(2)} ft)${isGarage ? "  [garage]" : ""}`,
+      );
+    }
+  }
+}
+
+
 /*
  * Cut in the openings the floor plans do not draw.
  *
@@ -1080,47 +1212,6 @@ for (const level of Object.keys(decks)) {
   if (cut > 0.05) console.log(`   driveway: ${cut.toFixed(1)} SF trimmed off floor and deck`);
 }
 
-/**
- * Ceiling heights, from the reflected ceiling plans.
- *
- * A402 states 11'-0" over the main level's flat-ceilinged rooms and 9'-0" over
- * the storage bay. A401 states nothing at all, which is not a gap: the sheet
- * note reads "...WHERE CEILING HEIGHT IS NOTED", so an untagged room takes the
- * level default.
- *
- * A room left untagged on the TOP level is a different matter — it is a
- * candidate for the sheet's other note, "VAULTED CEILING TO MATCH ROOF SLOPE
- * ABOVE - SEE SECTIONS". This does not try to guess which; see the wall-height
- * derivation below, which settles the question per wall from hard evidence
- * instead.
- */
-const ceilingOf: Record<string, number> = {};
-for (const [level, planFile, rcpFile] of [
-  ["L1", "a101", "a401"],
-  ["L2", "a102", "a402"],
-] as const) {
-  const rcpPath = join(OUT, `${rcpFile}.dxf`);
-  if (!existsSync(rcpPath)) {
-    console.log(`   ${level} ceilings: ${rcpFile}.dxf not converted — skipping`);
-    continue;
-  }
-  const reg = registerRcp(join(OUT, `${planFile}.dxf`), rcpPath);
-  if (!reg) {
-    console.log(`   ${level} ceilings: could not register ${rcpFile} onto ${planFile}`);
-    continue;
-  }
-  const labels = ROOMS.filter(
-    (r) => (r.num.startsWith("1") ? "L1" : "L2") === level && roomLabels[r.num],
-  ).map((r) => ({ num: r.num, at: roomLabels[r.num]! }));
-  const found = assignCeilings(ceilingCallouts(readDxf(rcpPath), reg.dx), labels);
-  for (const [num, h] of found) ceilingOf[num] = h;
-  console.log(
-    `   ${level} ceilings: ${rcpFile} registered dx=${reg.dx.toFixed(3)} ft ` +
-      `(${reg.matches} matches, spread ${reg.spreadFt.toFixed(3)} ft); ` +
-      `${found.size} rooms tagged` +
-      (found.size ? ` [${[...found].map(([n, h]) => `${n}:${h.toFixed(2)}`).join(" ")}]` : ""),
-  );
-}
 
 const model = {
   units: "feet",
