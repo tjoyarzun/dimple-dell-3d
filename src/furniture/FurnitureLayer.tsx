@@ -23,8 +23,45 @@ export interface FurnitureLayerProps {
   proj: PlanProjection;
   selectedId: string | null;
   showClearance: boolean;
+  /**
+   * Rotations worth snapping to, degrees — the bearings of the building's own
+   * walls. Lining a bed up with a wall by eye is the fiddliest part of laying
+   * out a room, and this house makes it worse: it is three blocks at 69.7, 80
+   * and 10.2 degrees, so no piece ever lands on a round number.
+   */
+  snapAngles: number[];
   onSelect: (id: string | null) => void;
   onMove: (id: string, at: [number, number]) => void;
+  onRotate: (id: string, deg: number) => void;
+}
+
+/** How close a drag must come to a wall bearing before it snaps, degrees. */
+const SNAP_WITHIN_DEG = 6;
+
+/** Shortest angular distance between two bearings, 0..180 degrees. */
+function angleGap(a: number, b: number): number {
+  const d = (((a - b) % 360) + 360) % 360;
+  return d > 180 ? 360 - d : d;
+}
+
+/** Snap to the nearest wall bearing, or leave the angle alone. */
+export function snapRotation(
+  deg: number,
+  targets: number[],
+  withinDeg = SNAP_WITHIN_DEG,
+): number {
+  const norm = ((deg % 360) + 360) % 360;
+  let best = norm;
+  let bestGap = withinDeg;
+  for (const t of targets) {
+    const tn = ((t % 360) + 360) % 360;
+    const gap = angleGap(norm, tn);
+    if (gap < bestGap) {
+      bestGap = gap;
+      best = tn;
+    }
+  }
+  return best;
 }
 
 /** Corners of a rotated piece, in plan feet. */
@@ -49,12 +86,16 @@ export function FurnitureLayer({
   proj,
   selectedId,
   showClearance,
+  snapAngles,
   onSelect,
   onMove,
+  onRotate,
 }: FurnitureLayerProps) {
   const svgRef = useRef<SVGGElement | null>(null);
   // Where in the piece the grab started, so it does not jump to centre.
   const grab = useRef<{ id: string; dx: number; dy: number } | null>(null);
+  // A rotate drag tracks the angle from the piece's centre instead.
+  const spin = useRef<{ id: string; centre: [number, number]; offset: number } | null>(null);
 
   /** Pointer position in PLAN feet. */
   const planAt = useCallback(
@@ -87,19 +128,43 @@ export function FurnitureLayer({
     [planAt, onSelect],
   );
 
+  const onRotateDown = useCallback(
+    (e: ReactPointerEvent, piece: FurniturePiece) => {
+      e.stopPropagation();
+      const p = planAt(e);
+      if (!p) return;
+      const angle = (Math.atan2(p[1] - piece.at[1], p[0] - piece.at[0]) * 180) / Math.PI;
+      // Remember where in the handle the grab started, so the piece does not
+      // jump to align with the cursor on the first pixel of movement.
+      spin.current = { id: piece.id, centre: piece.at, offset: angle - piece.rotationDeg };
+      onSelect(piece.id);
+      (e.target as Element).setPointerCapture?.(e.pointerId);
+    },
+    [planAt, onSelect],
+  );
+
   const onPointerMove = useCallback(
     (e: ReactPointerEvent) => {
+      const s2 = spin.current;
+      if (s2) {
+        const p = planAt(e);
+        if (!p) return;
+        const angle = (Math.atan2(p[1] - s2.centre[1], p[0] - s2.centre[0]) * 180) / Math.PI;
+        onRotate(s2.id, snapRotation(angle - s2.offset, snapAngles));
+        return;
+      }
       const g = grab.current;
       if (!g) return;
       const p = planAt(e);
       if (!p) return;
       onMove(g.id, [p[0] - g.dx, p[1] - g.dy]);
     },
-    [planAt, onMove],
+    [planAt, onMove, onRotate, snapAngles],
   );
 
   const endDrag = useCallback((e: ReactPointerEvent) => {
     grab.current = null;
+    spin.current = null;
     (e.target as Element).releasePointerCapture?.(e.pointerId);
   }, []);
 
@@ -157,6 +222,40 @@ export function FurnitureLayer({
             >
               {label}
             </text>
+            {selected &&
+              (() => {
+                // The handle sits off the piece's own +X edge, so it always
+                // shows which way the piece is facing.
+                const rad = (piece.rotationDeg * Math.PI) / 180;
+                const reach = piece.size[0] / 2 + 2;
+                const tip = proj.toSvg([
+                  piece.at[0] + Math.cos(rad) * reach,
+                  piece.at[1] + Math.sin(rad) * reach,
+                ]);
+                return (
+                  <g>
+                    <line
+                      x1={centre[0]}
+                      y1={centre[1]}
+                      x2={tip[0]}
+                      y2={tip[1]}
+                      className="stroke-neutral-900/50"
+                      strokeWidth={0.1}
+                    />
+                    <circle
+                      cx={tip[0]}
+                      cy={tip[1]}
+                      r={0.9}
+                      onPointerDown={(e) => onRotateDown(e, piece)}
+                      onPointerMove={onPointerMove}
+                      onPointerUp={endDrag}
+                      onPointerCancel={endDrag}
+                      style={{ cursor: "grab", touchAction: "none" }}
+                      className="fill-amber-500 stroke-neutral-900 [stroke-width:0.12]"
+                    />
+                  </g>
+                );
+              })()}
             {selected && (
               <text
                 x={centre[0]}

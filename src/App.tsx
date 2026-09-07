@@ -15,6 +15,7 @@ import {
   useWebGL2Support,
   useDebugFlag,
   useWalkSupported,
+  usePresentMode,
 } from "./ui/hooks";
 import { CAMERA_PRESETS } from "./scene/cameraPresets";
 
@@ -53,6 +54,7 @@ function Viewer({ model }: { model: HouseModel }) {
   const webgl2 = useWebGL2Support();
   const debug = useDebugFlag();
   const walkSupported = useWalkSupported();
+  const { present, toggle: togglePresent, exit: exitPresent } = usePresentMode();
 
   const allLevels = useMemo(() => model.levels.map((l) => l.id), [model]);
   const [visibleLevels, setVisibleLevels] = useState<string[]>(allLevels);
@@ -70,6 +72,18 @@ function Viewer({ model }: { model: HouseModel }) {
   const [copied, setCopied] = useState<string | null>(null);
   const [selectedPiece, setSelectedPiece] = useState<string | null>(null);
   const [showClearance, setShowClearance] = useState(true);
+  const [planWide, setPlanWide] = useState(false);
+  const [showCatalogue, setShowCatalogue] = useState(false);
+
+  /**
+   * Bearings a piece can snap to: every direction a wall of this building runs.
+   * Three blocks at 69.7, 80 and 10.2 degrees means no wall-parallel angle is a
+   * round number, so snapping is the only practical way to line something up.
+   */
+  const snapAngles = useMemo(
+    () => model.frames.flatMap((f) => [0, 90, 180, 270].map((q) => (f.rotationDeg + q) % 360)),
+    [model.frames],
+  );
 
   const addPiece = useCallback(
     (kind: string) => {
@@ -104,6 +118,16 @@ function Viewer({ model }: { model: HouseModel }) {
       furniture: s2.furniture.map((p) => (p.id === id ? { ...p, ...patch } : p)),
     }));
   }, []);
+
+  const rotatePiece = useCallback(
+    (id: string, deg: number) => {
+      setScheme((s2) => ({
+        ...s2,
+        furniture: s2.furniture.map((p) => (p.id === id ? { ...p, rotationDeg: deg } : p)),
+      }));
+    },
+    [],
+  );
 
   const removePiece = useCallback((id: string) => {
     setScheme((s2) => ({ ...s2, furniture: s2.furniture.filter((p) => p.id !== id) }));
@@ -179,6 +203,17 @@ function Viewer({ model }: { model: HouseModel }) {
         : [...allLevels].filter((l) => cur.includes(l) || l === id),
     );
 
+  // Esc is the one key everyone tries. Pointer lock owns it in walk mode, so
+  // this only acts when the walkthrough is not running.
+  useEffect(() => {
+    if (!present) return;
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === "Escape" && walkLevel === null) exitPresent();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [present, walkLevel, exitPresent]);
+
   if (webgl2 === false) {
     return (
       <main className="mx-auto max-w-3xl p-8">
@@ -217,14 +252,32 @@ function Viewer({ model }: { model: HouseModel }) {
       )}
 
       {/* Title block */}
+      {!present && (
       <header className="pointer-events-none absolute left-0 top-0 p-5">
         <h1 className="text-lg font-semibold tracking-tight text-neutral-900 drop-shadow-sm">
           {model.project.name}
         </h1>
         <p className="text-xs text-neutral-700 drop-shadow-sm">Sandy, Utah</p>
       </header>
+      )}
+
+      {/*
+        Presentation mode: one small button, and it fades until hovered. On a
+        television there is nothing to click with anyway, so the only job is to
+        leave a way back on a laptop without putting furniture on the screen.
+      */}
+      {present && (
+        <button
+          type="button"
+          onClick={exitPresent}
+          className="absolute right-3 top-3 z-20 rounded bg-neutral-900/30 px-3 py-1.5 text-xs text-white/70 opacity-30 transition hover:bg-neutral-900/70 hover:opacity-100 focus:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+        >
+          Exit &middot; Esc
+        </button>
+      )}
 
       {/* Controls */}
+      {!present && (
       <div className="absolute inset-x-0 bottom-0 flex max-h-[45dvh] flex-wrap items-center gap-x-5 gap-y-2 overflow-y-auto bg-white/85 px-4 py-2 text-sm backdrop-blur sm:px-5 sm:py-3">
         <fieldset className="flex items-center gap-2">
           <legend className="sr-only">Visible levels</legend>
@@ -385,13 +438,23 @@ function Viewer({ model }: { model: HouseModel }) {
           {showRooms ? "Hide" : "Show"} room list
         </button>
 
+        <button
+          type="button"
+          onClick={togglePresent}
+          title="Full screen, no controls — for casting to a TV"
+          className="rounded bg-neutral-200 px-3 py-1 text-neutral-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900"
+        >
+          Present
+        </button>
+
         <span className="ml-auto text-xs text-neutral-500">
           {stats.wallCount} walls · {stats.meshCount} draw calls
           {reducedMotion && " · reduced motion"}
         </span>
       </div>
+      )}
 
-      {walkLevel !== null && (
+      {!present && walkLevel !== null && (
         <div className="pointer-events-none absolute inset-x-0 top-16 flex flex-col items-center gap-2">
           <div className="rounded bg-neutral-900/85 px-4 py-2 text-center text-sm text-white">
             <div className="font-medium">{currentRoom ?? "—"}</div>
@@ -406,8 +469,14 @@ function Viewer({ model }: { model: HouseModel }) {
         </div>
       )}
 
-      {planLevel !== null && (
-        <aside className="absolute inset-y-0 right-0 flex w-full flex-col border-l border-neutral-300 bg-white/95 backdrop-blur sm:w-[min(64rem,72vw)]">
+      {!present && planLevel !== null && (
+        <aside
+          className={`absolute z-10 flex flex-col overflow-hidden rounded-t-lg border border-neutral-300 bg-white/95 shadow-2xl backdrop-blur sm:rounded-lg ${
+            planWide
+              ? "inset-x-0 bottom-0 top-14 sm:inset-x-4 sm:bottom-4 sm:top-4"
+              : "inset-x-0 bottom-0 top-1/3 sm:inset-auto sm:bottom-16 sm:right-4 sm:h-[min(30rem,58dvh)] sm:w-[min(30rem,42vw)]"
+          }`}
+        >
           <div className="flex flex-wrap items-center gap-3 border-b border-neutral-200 px-4 py-2 text-sm">
             <span className="font-medium">
               {model.levels.find((l) => l.id === planLevel)?.name} &mdash; measurements
@@ -430,19 +499,28 @@ function Viewer({ model }: { model: HouseModel }) {
             </label>
             <button
               type="button"
-              onClick={() => setPlanLevel(null)}
+              onClick={() => setPlanWide((v) => !v)}
+              aria-pressed={planWide}
+              title={planWide ? "Shrink the plan" : "Expand the plan"}
               className="ml-auto rounded px-2 py-1 text-xs text-neutral-600 hover:bg-neutral-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900"
+            >
+              {planWide ? "Shrink" : "Expand"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setPlanLevel(null)}
+              className="rounded px-2 py-1 text-xs text-neutral-600 hover:bg-neutral-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900"
             >
               Close
             </button>
           </div>
-          <div className="flex min-h-0 flex-1">
+          <div className="flex min-h-0 flex-1 flex-col">
             <PlanView
               model={model}
               level={planLevel}
               showPlanDimensions={showPlanDims}
               showDerived={showDerived}
-              className="min-h-0 flex-1 bg-white p-3"
+              className="min-h-0 flex-1 bg-white p-2"
             >
               {(proj) => (
                 <FurnitureLayer
@@ -450,29 +528,55 @@ function Viewer({ model }: { model: HouseModel }) {
                   proj={proj}
                   selectedId={selectedPiece}
                   showClearance={showClearance}
+                  snapAngles={snapAngles}
                   onSelect={setSelectedPiece}
                   onMove={(id, at) => updatePiece(id, { at })}
+                  onRotate={rotatePiece}
                 />
               )}
             </PlanView>
-            <div className="w-64 shrink-0 overflow-hidden border-l border-neutral-200">
-              <FurniturePanel
-                level={planLevel}
-                levelName={model.levels.find((l) => l.id === planLevel)?.name ?? planLevel}
-                pieces={scheme.furniture}
-                selectedId={selectedPiece}
-                showClearance={showClearance}
-                onToggleClearance={setShowClearance}
-                onAdd={addPiece}
-                onUpdate={updatePiece}
-                onRemove={removePiece}
-                onClearLevel={() =>
-                  setScheme((s2) => ({
-                    ...s2,
-                    furniture: s2.furniture.filter((p) => p.level !== planLevel),
-                  }))
-                }
-              />
+
+            {/* The catalogue is a drawer, not a permanent column: it is only
+                needed for the moment you add something, and a fixed column made
+                the panel wide enough to hide the model it is meant to help you
+                judge. */}
+            {showCatalogue && (
+              <div className="max-h-[45%] shrink-0 overflow-y-auto border-t border-neutral-200">
+                <FurniturePanel
+                  level={planLevel}
+                  levelName={model.levels.find((l) => l.id === planLevel)?.name ?? planLevel}
+                  pieces={scheme.furniture}
+                  selectedId={selectedPiece}
+                  showClearance={showClearance}
+                  onToggleClearance={setShowClearance}
+                  onAdd={addPiece}
+                  onUpdate={updatePiece}
+                  onRemove={removePiece}
+                  onClearLevel={() =>
+                    setScheme((s2) => ({
+                      ...s2,
+                      furniture: s2.furniture.filter((p) => p.level !== planLevel),
+                    }))
+                  }
+                />
+              </div>
+            )}
+
+            <div className="flex shrink-0 items-center gap-2 border-t border-neutral-200 px-3 py-1.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setShowCatalogue((v) => !v)}
+                aria-expanded={showCatalogue}
+                className="rounded bg-neutral-900 px-2.5 py-1 text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900"
+              >
+                {showCatalogue ? "Hide furniture" : "Add furniture"}
+              </button>
+              {selectedPiece !== null && (
+                <span className="text-neutral-500">
+                  Drag to move &middot; drag the amber handle to rotate &mdash; it snaps to the
+                  walls
+                </span>
+              )}
             </div>
           </div>
           <p className="border-t border-neutral-200 px-4 py-2 text-xs leading-relaxed text-neutral-500">
@@ -484,7 +588,7 @@ function Viewer({ model }: { model: HouseModel }) {
         </aside>
       )}
 
-      {showFinishes && (
+      {!present && showFinishes && (
         <aside className="absolute inset-y-0 left-0 w-full border-r border-neutral-300 bg-white/95 backdrop-blur sm:w-80">
           <FinishPalette
             model={model}
@@ -498,7 +602,7 @@ function Viewer({ model }: { model: HouseModel }) {
         </aside>
       )}
 
-      {showRooms && (
+      {!present && showRooms && (
         <aside className="absolute right-0 top-0 h-full w-80 overflow-y-auto border-l border-neutral-300 bg-white/95 p-5 backdrop-blur">
           <RoomList model={model} />
         </aside>

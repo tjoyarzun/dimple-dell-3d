@@ -81,6 +81,12 @@ To embed, give the iframe a real height — the app fills its frame:
 **Mobile.** Orbit works by touch (drag to rotate, pinch to zoom). The walkthrough does not, and is
 hidden rather than shown broken — see Accessibility.
 
+**Casting to a TV.** `?present` opens straight into presentation mode: the model full screen with
+no controls at all. That query string is the point — a cast target opens a URL and cannot click
+anything. The `Present` button does the same thing from a laptop, and also requests browser
+fullscreen (requested, never assumed: it needs a gesture and can be refused). `Esc`, the browser's
+own chrome, or the small fading corner button all leave it.
+
 **Analytics.** Vercel Web Analytics, via `<Analytics />` in `App.tsx`. Cookieless, no persistent
 identifier — worth stating given the page is a floor plan of an occupied home on a public site.
 

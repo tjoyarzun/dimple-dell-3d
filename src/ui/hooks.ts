@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 /**
  * Respects the viewer's reduced-motion setting.
@@ -98,4 +98,60 @@ export function useEmbedded(): boolean {
     }
   }, []);
   return embedded;
+}
+
+
+/**
+ * Presentation mode: the model, full screen, nothing else.
+ *
+ * For casting to a television, where every control is both unreadable and
+ * unusable — nobody is going to drag a sun slider from the sofa. It also
+ * removes the letterboxing, since the canvas already fills its container and
+ * the chrome was the only thing taking space off it.
+ *
+ * Two things happen together, and they are separate mechanisms:
+ *   - the UI hides, which is just React state;
+ *   - the browser goes fullscreen, which needs a user gesture and can be
+ *     refused, so it is requested but never assumed.
+ *
+ * `?present` enters it on load, which is what makes it castable: a TV's browser
+ * or a cast target opens a URL and cannot click anything.
+ */
+export function usePresentMode(): {
+  present: boolean;
+  toggle: () => void;
+  exit: () => void;
+} {
+  const [present, setPresent] = useState(
+    () =>
+      typeof window !== "undefined" && new URLSearchParams(window.location.search).has("present"),
+  );
+
+  // Leaving fullscreen by any route — Esc, the browser's own UI, the OS —
+  // must bring the controls back, or the app looks broken with no way out.
+  useEffect(() => {
+    const onChange = (): void => {
+      if (!document.fullscreenElement) setPresent(false);
+    };
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, []);
+
+  const toggle = useCallback(() => {
+    setPresent((was) => {
+      const next = !was;
+      // Requested, not assumed: fullscreen needs a gesture and can be denied,
+      // and presentation mode is still worth having without it.
+      if (next) void document.documentElement.requestFullscreen?.().catch(() => {});
+      else if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => {});
+      return next;
+    });
+  }, []);
+
+  const exit = useCallback(() => {
+    setPresent(false);
+    if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => {});
+  }, []);
+
+  return { present, toggle, exit };
 }
