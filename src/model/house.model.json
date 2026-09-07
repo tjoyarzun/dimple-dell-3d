@@ -7076,6 +7076,7 @@
       "sill": 0,
       "type": "Single_Door_Full Glass - 32_ x 84_",
       "exterior": false,
+      "glazed": false,
       "a501Mark": "D101B"
     },
     "W-18x34": {
@@ -7085,6 +7086,7 @@
       "sill": null,
       "type": "Window-Louvers - 18_ x 34_",
       "exterior": false,
+      "glazed": false,
       "a501Mark": null
     },
     "D-28x84": {
@@ -7094,6 +7096,7 @@
       "sill": 0,
       "type": "Door-Interior-Single-2_Panel-Wood - 28_ x 84_",
       "exterior": false,
+      "glazed": false,
       "a501Mark": "D107"
     },
     "W-30x60": {
@@ -7103,6 +7106,7 @@
       "sill": 3,
       "type": "Fixed - 30_ x 60_",
       "exterior": false,
+      "glazed": false,
       "a501Mark": "K"
     },
     "W-42x60": {
@@ -7112,6 +7116,7 @@
       "sill": 3,
       "type": "Fixed - 42_ x 60_",
       "exterior": false,
+      "glazed": false,
       "a501Mark": "T"
     },
     "W-24x60": {
@@ -7121,6 +7126,7 @@
       "sill": 3,
       "type": "Fixed - 24_ x 60_",
       "exterior": false,
+      "glazed": false,
       "a501Mark": "E"
     },
     "D-68x84": {
@@ -7130,6 +7136,7 @@
       "sill": 0,
       "type": "Door-Interior-Double-Sliding-2_Panel-Wood - 68_ x 84_",
       "exterior": false,
+      "glazed": false,
       "a501Mark": "D108"
     },
     "D-48x84": {
@@ -7139,6 +7146,7 @@
       "sill": 0,
       "type": "Door-Interior-Double-Sliding-2_Panel-Wood - 48_ x 84_",
       "exterior": false,
+      "glazed": false,
       "a501Mark": "D102"
     },
     "D-42x84": {
@@ -7148,6 +7156,7 @@
       "sill": 0,
       "type": "Door-Interior-Double-Sliding-2_Panel-Wood - 42_ x 84_",
       "exterior": false,
+      "glazed": false,
       "a501Mark": "D112"
     },
     "W-84x60": {
@@ -7157,7 +7166,18 @@
       "sill": 3,
       "type": "Fixed - 84_ x 60_",
       "exterior": false,
+      "glazed": false,
       "a501Mark": "I"
+    },
+    "D-72x96": {
+      "kind": "door",
+      "width": 6,
+      "height": 8,
+      "sill": 0,
+      "type": "Door_Sliding_Atrium-SafeHarbor_352-XO - Door_Sliding_Atrium-SafeHarbor_352-XO",
+      "exterior": true,
+      "glazed": true,
+      "a501Mark": "D110"
     },
     "W-64x60": {
       "kind": "window",
@@ -7166,6 +7186,7 @@
       "sill": 3,
       "type": "Fixed - 64_ x 60_",
       "exterior": false,
+      "glazed": false,
       "a501Mark": "O"
     },
     "W-36x60": {
@@ -7175,6 +7196,7 @@
       "sill": 3,
       "type": "Fixed - 36_ x 60_",
       "exterior": false,
+      "glazed": false,
       "a501Mark": "M"
     },
     "D-36x84": {
@@ -7184,6 +7206,7 @@
       "sill": 0,
       "type": "Single_Door_Full Glass - 36_ x 84_",
       "exterior": false,
+      "glazed": false,
       "a501Mark": "D101A"
     },
     "D-34x84": {
@@ -7193,6 +7216,7 @@
       "sill": 0,
       "type": "Door-Interior-Single-2_Panel-Wood - 34_ x 84_",
       "exterior": false,
+      "glazed": false,
       "a501Mark": "D103"
     },
     "D-30x84": {
@@ -7202,6 +7226,7 @@
       "sill": 0,
       "type": "Door-Interior-Single-2_Panel-Wood - 30_ x 84_",
       "exterior": false,
+      "glazed": false,
       "a501Mark": "D214"
     },
     "W-30x120": {
@@ -7211,6 +7236,7 @@
       "sill": 3,
       "type": "Fixed - 30_ x 120_",
       "exterior": false,
+      "glazed": false,
       "a501Mark": "J"
     },
     "W-30x84": {
@@ -7220,6 +7246,7 @@
       "sill": 3,
       "type": "Fixed - 30_ x 84_",
       "exterior": false,
+      "glazed": false,
       "a501Mark": "Q"
     },
     "W-42x72": {
@@ -7229,6 +7256,7 @@
       "sill": 3,
       "type": "Fixed - 42_ x 72_",
       "exterior": false,
+      "glazed": false,
       "a501Mark": "S"
     },
     "W-84x84": {
@@ -7238,6 +7266,7 @@
       "sill": 3,
       "type": "Fixed - 84_ x 84_",
       "exterior": false,
+      "glazed": false,
       "a501Mark": "F"
     },
     "W-54x84": {
@@ -7247,7 +7276,18 @@
       "sill": 3,
       "type": "Fixed - 54_ x 84_",
       "exterior": false,
+      "glazed": false,
       "a501Mark": "R"
+    },
+    "D-144x100": {
+      "kind": "door",
+      "width": 12,
+      "height": 8.3333,
+      "sill": 0,
+      "type": "Door-Sierra-Bi-Fold-Full_Glass-4-Panel-Outswing-Standard - LLLZ YRRR",
+      "exterior": true,
+      "glazed": true,
+      "a501Mark": "D202"
     },
     "D-216x96": {
       "kind": "door",
@@ -7255,7 +7295,8 @@
       "height": 8,
       "sill": 0,
       "type": "garage_door_8590 large - no windows",
-      "exterior": false,
+      "exterior": true,
+      "glazed": false,
       "a501Mark": "D217A"
     },
     "W-48x72": {
@@ -7265,6 +7306,7 @@
       "sill": 3,
       "type": "Fixed - 48_ x 72_",
       "exterior": false,
+      "glazed": false,
       "a501Mark": "U"
     },
     "W-24x72": {
@@ -7274,6 +7316,7 @@
       "sill": 3,
       "type": "Fixed - 24_ x 72_",
       "exterior": false,
+      "glazed": false,
       "a501Mark": "V"
     },
     "W-48x21": {
@@ -7283,6 +7326,7 @@
       "sill": null,
       "type": "Fixed - 48_ x 21_",
       "exterior": false,
+      "glazed": false,
       "a501Mark": "W"
     },
     "D-60x84": {
@@ -7292,6 +7336,7 @@
       "sill": 0,
       "type": "Door-Interior-Double-Sliding-2_Panel-Wood - 60_ x 84_",
       "exterior": false,
+      "glazed": false,
       "a501Mark": "D211"
     },
     "D-42x96": {
@@ -7300,7 +7345,8 @@
       "height": 8,
       "sill": 0,
       "type": "Door-Exterior-Single-Entry-Half Flat Adjustable Glass-Wood_Clad - 42_ x 96_",
-      "exterior": false,
+      "exterior": true,
+      "glazed": true,
       "a501Mark": "D201"
     },
     "W-129x60": {
@@ -7310,6 +7356,7 @@
       "sill": 15.8958,
       "type": "Fixed - 129_ x 60_",
       "exterior": true,
+      "glazed": true,
       "a501Mark": "B"
     }
   },
@@ -7459,11 +7506,11 @@
       "openings": [
         {
           "ref": "D-32x84",
-          "offset": 3.4688
+          "offset": 4.6782
         },
         {
           "ref": "W-18x34",
-          "offset": 4.1354
+          "offset": 5.3449
         }
       ]
     },
@@ -7486,7 +7533,7 @@
       "openings": [
         {
           "ref": "D-28x84",
-          "offset": 1.9323
+          "offset": 2.1805
         }
       ]
     },
@@ -7509,7 +7556,7 @@
       "openings": [
         {
           "ref": "D-32x84",
-          "offset": 5.0208
+          "offset": 5.1458
         }
       ]
     },
@@ -7586,7 +7633,7 @@
       "openings": [
         {
           "ref": "W-30x60",
-          "offset": 0.7135
+          "offset": 0.9414
         }
       ]
     },
@@ -7645,7 +7692,7 @@
       "openings": [
         {
           "ref": "W-30x60",
-          "offset": 4.7195
+          "offset": 4.9376
         }
       ]
     },
@@ -7830,11 +7877,11 @@
       "openings": [
         {
           "ref": "D-32x84",
-          "offset": 10.6604
+          "offset": 11.1187
         },
         {
           "ref": "D-48x84",
-          "offset": 14.7674
+          "offset": 15.2257
         }
       ]
     },
@@ -7947,7 +7994,7 @@
       "openings": [
         {
           "ref": "D-42x84",
-          "offset": 6.7373
+          "offset": 6.8701
         }
       ]
     },
@@ -7988,7 +8035,7 @@
       "openings": [
         {
           "ref": "W-84x60",
-          "offset": 7.3598
+          "offset": 7.5796
         }
       ]
     },
@@ -8002,34 +8049,21 @@
       ],
       "end": [
         105.3281,
-        627.3206
-      ],
-      "thickness": 0.5272,
-      "kind": "exterior-2x6",
-      "height": null,
-      "risesToRoof": true,
-      "openings": []
-    },
-    {
-      "id": "W-L1-036",
-      "level": "L1",
-      "frame": "main",
-      "start": [
-        105.3281,
-        633.3623
-      ],
-      "end": [
-        105.3281,
         636.0713
       ],
       "thickness": 0.5272,
       "kind": "exterior-2x6",
       "height": null,
       "risesToRoof": true,
-      "openings": []
+      "openings": [
+        {
+          "ref": "D-72x96",
+          "offset": 2.5916
+        }
+      ]
     },
     {
-      "id": "W-L1-037",
+      "id": "W-L1-036",
       "level": "L1",
       "frame": "main",
       "start": [
@@ -8047,20 +8081,20 @@
       "openings": [
         {
           "ref": "W-64x60",
-          "offset": 4.543
+          "offset": 4.7769
         },
         {
           "ref": "W-36x60",
-          "offset": 0.9597
+          "offset": 1.1936
         },
         {
           "ref": "W-36x60",
-          "offset": 10.2097
+          "offset": 10.4436
         }
       ]
     },
     {
-      "id": "W-L1-038",
+      "id": "W-L1-037",
       "level": "L1",
       "frame": "wing",
       "start": [
@@ -8078,7 +8112,7 @@
       "openings": []
     },
     {
-      "id": "W-L1-039",
+      "id": "W-L1-038",
       "level": "L1",
       "frame": "wing",
       "start": [
@@ -8096,7 +8130,7 @@
       "openings": []
     },
     {
-      "id": "W-L1-040",
+      "id": "W-L1-039",
       "level": "L1",
       "frame": "wing",
       "start": [
@@ -8114,7 +8148,7 @@
       "openings": []
     },
     {
-      "id": "W-L1-041",
+      "id": "W-L1-040",
       "level": "L1",
       "frame": "wing",
       "start": [
@@ -8132,12 +8166,12 @@
       "openings": [
         {
           "ref": "D-32x84",
-          "offset": 0
+          "offset": 0.6667
         }
       ]
     },
     {
-      "id": "W-L1-042",
+      "id": "W-L1-041",
       "level": "L1",
       "frame": "wing",
       "start": [
@@ -8155,7 +8189,7 @@
       "openings": []
     },
     {
-      "id": "W-L1-043",
+      "id": "W-L1-042",
       "level": "L1",
       "frame": "wing",
       "start": [
@@ -8173,7 +8207,7 @@
       "openings": []
     },
     {
-      "id": "W-L1-044",
+      "id": "W-L1-043",
       "level": "L1",
       "frame": "wing",
       "start": [
@@ -8191,12 +8225,12 @@
       "openings": [
         {
           "ref": "D-32x84",
-          "offset": 3.2692
+          "offset": 3.3757
         }
       ]
     },
     {
-      "id": "W-L1-045",
+      "id": "W-L1-044",
       "level": "L1",
       "frame": "wing",
       "start": [
@@ -8214,12 +8248,12 @@
       "openings": [
         {
           "ref": "D-32x84",
-          "offset": 0
+          "offset": 0.6807
         }
       ]
     },
     {
-      "id": "W-L1-046",
+      "id": "W-L1-045",
       "level": "L1",
       "frame": "wing",
       "start": [
@@ -8237,7 +8271,7 @@
       "openings": []
     },
     {
-      "id": "W-L1-047",
+      "id": "W-L1-046",
       "level": "L1",
       "frame": "wing",
       "start": [
@@ -8255,7 +8289,7 @@
       "openings": []
     },
     {
-      "id": "W-L1-048",
+      "id": "W-L1-047",
       "level": "L1",
       "frame": "wing",
       "start": [
@@ -8273,7 +8307,7 @@
       "openings": []
     },
     {
-      "id": "W-L1-049",
+      "id": "W-L1-048",
       "level": "L1",
       "frame": "wing",
       "start": [
@@ -8291,12 +8325,12 @@
       "openings": [
         {
           "ref": "W-24x60",
-          "offset": 7.5877
+          "offset": 7.6942
         }
       ]
     },
     {
-      "id": "W-L1-050",
+      "id": "W-L1-049",
       "level": "L1",
       "frame": "wing",
       "start": [
@@ -8314,12 +8348,12 @@
       "openings": [
         {
           "ref": "W-42x60",
-          "offset": 3.1614
+          "offset": 3.3385
         }
       ]
     },
     {
-      "id": "W-L1-051",
+      "id": "W-L1-050",
       "level": "L1",
       "frame": "wing",
       "start": [
@@ -8337,7 +8371,7 @@
       "openings": []
     },
     {
-      "id": "W-L1-052",
+      "id": "W-L1-051",
       "level": "L1",
       "frame": "wing",
       "start": [
@@ -8355,7 +8389,7 @@
       "openings": []
     },
     {
-      "id": "W-L1-053",
+      "id": "W-L1-052",
       "level": "L1",
       "frame": "wing",
       "start": [
@@ -8382,7 +8416,7 @@
       ]
     },
     {
-      "id": "W-L1-054",
+      "id": "W-L1-053",
       "level": "L1",
       "frame": "wing",
       "start": [
@@ -8400,7 +8434,7 @@
       "openings": []
     },
     {
-      "id": "W-L1-055",
+      "id": "W-L1-054",
       "level": "L1",
       "frame": "wing",
       "start": [
@@ -8418,7 +8452,7 @@
       "openings": []
     },
     {
-      "id": "W-L1-056",
+      "id": "W-L1-055",
       "level": "L1",
       "frame": "wing",
       "start": [
@@ -8436,7 +8470,7 @@
       "openings": []
     },
     {
-      "id": "W-L1-057",
+      "id": "W-L1-056",
       "level": "L1",
       "frame": "wing",
       "start": [
@@ -8454,7 +8488,7 @@
       "openings": []
     },
     {
-      "id": "W-L1-058",
+      "id": "W-L1-057",
       "level": "L1",
       "frame": "wing",
       "start": [
@@ -8472,7 +8506,7 @@
       "openings": []
     },
     {
-      "id": "W-L1-059",
+      "id": "W-L1-058",
       "level": "L1",
       "frame": "wing",
       "start": [
@@ -8490,7 +8524,7 @@
       "openings": []
     },
     {
-      "id": "W-L1-060",
+      "id": "W-L1-059",
       "level": "L1",
       "frame": "wing",
       "start": [
@@ -8508,7 +8542,7 @@
       "openings": []
     },
     {
-      "id": "W-L1-061",
+      "id": "W-L1-060",
       "level": "L1",
       "frame": "wing",
       "start": [
@@ -8526,7 +8560,7 @@
       "openings": []
     },
     {
-      "id": "W-L1-062",
+      "id": "W-L1-061",
       "level": "L1",
       "frame": "wing",
       "start": [
@@ -8544,12 +8578,12 @@
       "openings": [
         {
           "ref": "D-68x84",
-          "offset": 8.3177
+          "offset": 8.484
         }
       ]
     },
     {
-      "id": "W-L1-063",
+      "id": "W-L1-062",
       "level": "L1",
       "frame": "wing",
       "start": [
@@ -8567,12 +8601,12 @@
       "openings": [
         {
           "ref": "D-34x84",
-          "offset": 0
+          "offset": 0.5208
         }
       ]
     },
     {
-      "id": "W-L1-064",
+      "id": "W-L1-063",
       "level": "L1",
       "frame": "wing",
       "start": [
@@ -8590,7 +8624,7 @@
       "openings": []
     },
     {
-      "id": "W-L1-065",
+      "id": "W-L1-064",
       "level": "L1",
       "frame": "wing",
       "start": [
@@ -8608,7 +8642,7 @@
       "openings": []
     },
     {
-      "id": "W-L1-066",
+      "id": "W-L1-065",
       "level": "L1",
       "frame": "wing",
       "start": [
@@ -8626,7 +8660,7 @@
       "openings": []
     },
     {
-      "id": "W-L1-067",
+      "id": "W-L1-066",
       "level": "L1",
       "frame": "wing",
       "start": [
@@ -8644,7 +8678,7 @@
       "openings": []
     },
     {
-      "id": "W-L1-068",
+      "id": "W-L1-067",
       "level": "L1",
       "frame": "wing",
       "start": [
@@ -8662,7 +8696,7 @@
       "openings": []
     },
     {
-      "id": "W-L1-069",
+      "id": "W-L1-068",
       "level": "L1",
       "frame": "wing",
       "start": [
@@ -8824,11 +8858,11 @@
       "openings": [
         {
           "ref": "D-30x84",
-          "offset": 0
+          "offset": 0.6055
         },
         {
           "ref": "D-32x84",
-          "offset": 10.4531
+          "offset": 11.0586
         }
       ]
     },
@@ -8851,11 +8885,11 @@
       "openings": [
         {
           "ref": "D-32x84",
-          "offset": 4.1745
+          "offset": 3.8909
         },
         {
           "ref": "W-18x34",
-          "offset": 4.8412
+          "offset": 4.5575
         }
       ]
     },
@@ -8932,7 +8966,7 @@
       "openings": [
         {
           "ref": "W-30x120",
-          "offset": 0.7135
+          "offset": 0.9472999999999985
         }
       ]
     },
@@ -8991,7 +9025,7 @@
       "openings": [
         {
           "ref": "W-30x84",
-          "offset": 4.7195
+          "offset": 4.9272
         }
       ]
     },
@@ -9178,7 +9212,7 @@
       "openings": [
         {
           "ref": "D-32x84",
-          "offset": 0
+          "offset": 0.7117
         }
       ]
     },
@@ -9291,11 +9325,11 @@
       "openings": [
         {
           "ref": "W-30x84",
-          "offset": 1.5911
+          "offset": 1.8009
         },
         {
           "ref": "W-84x84",
-          "offset": 7.3598
+          "offset": 7.5696
         }
       ]
     },
@@ -9305,7 +9339,7 @@
       "frame": "main",
       "start": [
         105.3937,
-        624.854
+        609.9299
       ],
       "end": [
         105.3937,
@@ -9318,7 +9352,11 @@
       "openings": [
         {
           "ref": "W-54x84",
-          "offset": 3.3833
+          "offset": 18.3074
+        },
+        {
+          "ref": "D-144x100",
+          "offset": 1.8609
         }
       ]
     },
@@ -9377,7 +9415,7 @@
       "openings": [
         {
           "ref": "D-216x96",
-          "offset": 2.0323
+          "offset": 1.7479
         }
       ]
     },
@@ -9508,11 +9546,11 @@
       "openings": [
         {
           "ref": "W-48x72",
-          "offset": 5.9141
+          "offset": 6.1191
         },
         {
           "ref": "W-24x72",
-          "offset": 3.5807
+          "offset": 3.7857
         }
       ]
     },
@@ -9535,11 +9573,11 @@
       "openings": [
         {
           "ref": "W-48x21",
-          "offset": 6.1172
+          "offset": 6.3537
         },
         {
           "ref": "W-48x21",
-          "offset": 10.4922
+          "offset": 10.7287
         }
       ]
     },
@@ -9652,11 +9690,11 @@
       "openings": [
         {
           "ref": "D-60x84",
-          "offset": 0
+          "offset": 6.3003
         },
         {
           "ref": "D-60x84",
-          "offset": 0
+          "offset": 0.7092
         }
       ]
     },
@@ -9697,11 +9735,11 @@
       "openings": [
         {
           "ref": "D-42x96",
-          "offset": 0
+          "offset": 0.8757
         },
         {
           "ref": "D-36x84",
-          "offset": 6.6123
+          "offset": 7.488
         }
       ]
     },
@@ -10264,7 +10302,7 @@
         -555.97,
         293.213,
         0.75,
-        24.25
+        24
       ],
       [
         -541.97,
@@ -10854,25 +10892,25 @@
         -546.25,
         286.25,
         2.5,
-        28.25
+        27
       ],
       [
         -547.25,
         286.5,
         1,
-        29
+        27.5
       ],
       [
         -547.5,
         286.75,
         0.25,
-        28.75
+        27.75
       ],
       [
         -548.75,
         287,
         1.25,
-        27.75
+        27.5
       ],
       [
         -552,
@@ -10890,7 +10928,7 @@
         -543.75,
         287.75,
         0.25,
-        26.75
+        25.25
       ],
       [
         -543.5,
@@ -10920,7 +10958,7 @@
         -543.5,
         290.75,
         1,
-        23.25
+        22
       ],
       [
         -552.5,
@@ -10932,13 +10970,13 @@
         -542.5,
         292,
         0.25,
-        22
+        20.5
       ],
       [
         -542.25,
         292.5,
         0.25,
-        21.25
+        20
       ],
       [
         -542,
@@ -11010,7 +11048,7 @@
         -542,
         298,
         0.25,
-        15.75
+        14.5
       ],
       [
         -558.5,
@@ -11034,25 +11072,25 @@
         -541.75,
         298.75,
         0.25,
-        14.75
+        13.5
       ],
       [
         -541.5,
         299.5,
         0.25,
-        14
+        12.75
       ],
       [
         -541.25,
         300.25,
         0.25,
-        13.25
+        12
       ],
       [
         -541,
         300.75,
         0.25,
-        12.5
+        11.25
       ],
       [
         -561.5,
@@ -11070,7 +11108,7 @@
         -540.75,
         301.5,
         0.25,
-        11.75
+        10.5
       ],
       [
         -562.5,
@@ -11082,19 +11120,19 @@
         -540.5,
         302.25,
         0.25,
-        11
+        9.75
       ],
       [
         -540.25,
         302.75,
         0.25,
-        10.25
+        9
       ],
       [
         -540,
         303.5,
         0.25,
-        9.5
+        8.25
       ],
       [
         -563.25,
@@ -11106,7 +11144,7 @@
         -539.75,
         304.25,
         1.5,
-        8.25
+        7
       ],
       [
         -564,
@@ -11118,43 +11156,19 @@
         -538.25,
         306.25,
         0.75,
-        6
+        4.5
       ],
       [
         -537.5,
         308,
         0.5,
-        4
-      ],
-      [
-        -537,
-        308.75,
-        0.25,
-        3.25
-      ],
-      [
-        -536.75,
-        309.25,
-        0.25,
-        2
-      ],
-      [
-        -546.25,
-        314.5,
-        2,
-        0.25
+        2.75
       ],
       [
         -552,
         314.75,
         2.5,
         0.25
-      ],
-      [
-        -548.5,
-        314.75,
-        1,
-        0.75
       ],
       [
         -560.5,

@@ -98,6 +98,14 @@ block name. Three name shapes appear, and a parser handling only the first drops
 | imperial | `... - 32_ x 84_-2082405-2` | 32" x 84" |
 | metric | `... - 0650 x 2134mm-...` | 650 x 2134 mm |
 | bare | `garage_door_216x96-...` | 216" x 96" |
+| none | `Door-Sierra-Bi-Fold-Full_Glass-4-Panel-Outswing-Standard` | from A501 |
+
+The fourth shape is the living room's glass. Two families state no size anywhere in the name, and
+both are large exterior openings: the 12 ft bi-fold and the 6 ft sliding atrium door. They were
+silently dropped, which is what the "large gap" in the living room wall was — not a modelling
+failure but a parse failure. Both map to exactly one A501 mark (`D202`, `D110`), so the **size is
+taken from the schedule while the position and rotation still come from the INSERT**. Nothing is
+invented: the drawing says where, the schedule says how big.
 
 The file has **no ATTRIB entities**, so the door tags do not carry their A501 mark. Opening types are
 therefore derived from the blocks and cross-checked against the transcribed schedule — a genuine
@@ -116,6 +124,29 @@ either side of a door into one wall with one hole.
 Window sills are not in plan geometry. They come from the A501 row matching the size. Where A501
 says `<varies>` (types A and W) or no row matches, the sill stays **null and the wall is left
 unpunched** — an unpunched wall is honest, an invented sill is not.
+
+**Which doors carry glass — three conditions, all required.** Openings are keyed by SIZE, and
+`D-32x84` matches **thirteen** A501 rows: one exterior full-lite door and twelve interior ones. So
+"is this size glazed" is a question the schedule cannot answer for it, and answering it anyway put
+tinted panels across a dozen interior doorways. A door is glazed only when (1) its size names
+exactly one row, (2) that row is `Exterior`, and (3) the row's type or the block name says glass.
+Four sizes qualify on (1): `D110`, `D201`, `D202` and the overhead `D217A` — which is the useful
+negative, since it passes (1) and (2) and is stopped only by "no windows" in its own block name.
+
+**Measure opening offsets LAST.** `attachOpenings` records an offset from the wall's start, and
+`joinCorners` / `closeGaps` then move that start — they extend wall ends to meet their neighbours.
+An offset measured before those passes is stale by however far the near end grew, and the error is
+invisible: the opening is still inside its wall, just in the wrong place along it. 16 of 50
+openings were affected; the worst was the living room's fixed window, sitting **14.9 ft** from where
+the plan puts it, mirrored about the wall's centre. `reoffsetOpenings` re-derives every offset from
+the INSERT's own position after the geometry is final, which is possible precisely because the
+placement — not the offset — is the primary record.
+
+A 0.28 ft consequence of that fix is worth recording on its own: the driveway flood is anchored on a
+point stepped off the garage door, and correcting the door's position moved that step onto a score
+joint on A002, losing the anchor and two thirds of the paving. The step is now a **ladder** of
+distances (4, 6, 8, 10 ft); ones that land on linework fail harmlessly and ones that reach another
+region are dropped by the area cap. A single magic offset was always going to be brittle.
 
 Two traps in the geometry:
 

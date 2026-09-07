@@ -71,18 +71,30 @@ export interface Paving {
   /** How many anchors found a region, for the build log. */
   found: number;
   anchors: number;
+  /** Per-anchor reason, for the anchors that found nothing. */
+  why: Record<string, string>;
 }
 
 /**
  * Flood the driveway from the sheet's own label and the garage door.
  *
- * `garageDoorApproach` is a point a few feet outside the garage door, in plan
- * coordinates. Pass null if no overhead door was found; the label alone still
+ * `garageDoorApproach` is a LADDER of points stepping outward from the garage
+ * door along its normal, in plan coordinates — not one point.
+ *
+ * One point is too brittle. A002 draws score joints and site lines across the
+ * apron, and the raster dilates every boundary by `closeFt`, so a single step
+ * of 6 ft can land on a line and the anchor is simply lost — which is what
+ * happened when a 0.28 ft correction to the door's position moved that step
+ * onto one, taking the paving from 1251 SF to 405. Several distances make the
+ * anchor robust: the ones that land on linework fail harmlessly, and any that
+ * reach a different region are dropped by the area cap.
+ *
+ * Pass an empty list if no overhead door was found; the label alone still
  * works, it just picks up less of the paving.
  */
 export function buildDriveway(
   dxfPath: string,
-  garageDoorApproach: [number, number] | null,
+  garageDoorApproach: [number, number][],
   /** The building's own walls and opening seals, in PLAN coordinates. */
   buildingBounds: Seg[] = [],
 ): Paving {
@@ -101,16 +113,18 @@ export function buildDriveway(
     if (at[0] >= VIEW_SPLIT_X) continue;
     anchors.push({ id: `label-${anchors.length}`, at });
   }
-  if (garageDoorApproach) anchors.push({ id: "garage-door", at: garageDoorApproach });
+  for (const [i, at] of garageDoorApproach.entries()) {
+    anchors.push({ id: `garage-door-${i}`, at });
+  }
 
   if (segs.length === 0 || anchors.length === 0) {
-    return { rects: [], areaSF: 0, found: 0, anchors: anchors.length };
+    return { rects: [], areaSF: 0, found: 0, anchors: anchors.length, why: {} };
   }
 
   // Holes filled: a driveway is a solid slab, and every void in the flood is a
   // score joint, leader or detail line stamped into the raster rather than a
   // real opening in the concrete.
-  const { rooms } = buildRooms(segs, anchors, 0.75, MAX_PAVING_SF, true);
+  const { rooms, why } = buildRooms(segs, anchors, 0.75, MAX_PAVING_SF, true);
 
   // Union the regions. Anchors often share one, so de-duplicate by rectangle.
   const seen = new Set<string>();
@@ -131,5 +145,8 @@ export function buildDriveway(
     areaSF: rects.reduce((s, r) => s + r[2] * r[3], 0),
     found,
     anchors: anchors.length,
+    // An anchor that finds nothing needs to say why: "the fill leaked past the
+    // cap" and "the label sits on top of a boundary line" want opposite fixes.
+    why,
   };
 }

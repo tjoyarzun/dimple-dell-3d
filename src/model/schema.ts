@@ -81,6 +81,17 @@ export const Opening = z.object({
   /** Verbatim from the schedule's DOOR TYPE / WINDOW TYPE column. */
   type: z.string(),
   exterior: z.boolean().default(false),
+  /**
+   * Carries glass.
+   *
+   * Windows always do. A door only when its size identifies exactly ONE A501
+   * row, that row is exterior, and the row or the block says glass — three
+   * conditions because openings are keyed by SIZE, and `D-32x84` matches
+   * thirteen schedule marks: one exterior full-lite door and twelve interior
+   * ones. Trusting the schedule for an ambiguous size is what once put glass
+   * across a dozen interior doorways.
+   */
+  glazed: z.boolean().default(false),
   /** A501 schedule row this size matches, where one does. Cross-check only. */
   a501Mark: z.string().nullable().default(null),
 });

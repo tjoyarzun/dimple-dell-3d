@@ -38,6 +38,7 @@ import {
   attachOpenings,
   openingSeals,
   fallbackSeals,
+  reoffsetOpenings,
   typeId,
   type Placement,
 } from "./lib/openings.ts";
@@ -74,7 +75,6 @@ const SLAB_LAYERS = new Set(["A-WALL", "I-WALL", "A-DOOR", "A-DOOR-FRAM", "A-GLA
 
 /** Edges that bound exterior floor: deck perimeters and their guardrails. */
 const DECK_LAYERS = new Set(["A-FLOR", "A-FLOR-HRAL", "A-FLOR-HRAL-MBND"]);
-
 
 /**
  * Top of the roof above the second-floor datum, DERIVED:
@@ -368,8 +368,57 @@ interface OpeningSpec {
   sill: number | null;
   type: string;
   exterior: boolean;
+  /** Carry glass. Windows always do; a door only under `doorIsGlazed`. */
+  glazed: boolean;
   a501Mark: string | null;
 }
+/**
+ * The A501 door row for a size, ONLY when the size is unambiguous.
+ *
+ * This is the check that was missing, and its absence caused a real defect.
+ * Openings are keyed by size, and `D-32x84` maps to THIRTEEN A501 marks — one
+ * exterior full-lite door and twelve interior ones. So "does the schedule say
+ * this size is glazed" is not a question the schedule can answer for it, and
+ * glazing on that basis put glass across a dozen interior doorways.
+ *
+ * Four door sizes do map to exactly one row: D110 (double sliding glass), D201
+ * (partial glazing), D202 (the 12 ft bi-fold) and D217A (the overhead). For
+ * those the row IS the door, and can be trusted.
+ */
+function uniqueDoorRow(widthFt: number, heightFt: number): (typeof DOORS)[number] | null {
+  const wIn = Math.round(widthFt * 12);
+  const hIn = Math.round(heightFt * 12);
+  const rows = DOORS.filter(
+    (d) =>
+      Math.round(parseFeetInches(d.width) * 12) === wIn &&
+      Math.round(parseFeetInches(d.height) * 12) === hIn,
+  );
+  return rows.length === 1 ? rows[0]! : null;
+}
+
+/**
+ * Should this door carry glass?
+ *
+ * Three conditions, all required. The size must identify ONE schedule row, that
+ * row must be an EXTERIOR door, and either the row's type or the block's own
+ * family name must say glass. The uniqueness test is what keeps this off the
+ * interior doors; the exterior test is a second guard; and the block name is
+ * allowed as evidence only once both hold — which is how the 12 ft bi-fold
+ * qualifies, since A501 calls it "BI-FOLD EXTERIOR OUTSWING 4-PANEL" without
+ * using the word glass while the block is "...Bi-Fold-Full_Glass-4-Panel...".
+ *
+ * The overhead garage door is the useful negative: unique and exterior, but
+ * "INSULATED METAL OVERHEAD" with "no windows" in the block name, so no glass.
+ */
+function doorIsGlazed(p: Placement): boolean {
+  if (p.kind !== "door") return false;
+  const row = uniqueDoorRow(p.widthFt, p.heightFt);
+  if (!row) return false;
+  if (!/exterior/i.test(row.function ?? "")) return false;
+  if (/no[_ ]?window/i.test(p.type)) return false;
+  return /GLASS|LITE|GLAZ/i.test(row.type) || /GLASS|LITE|GLAZ/i.test(p.type);
+}
+
 const openings: Record<string, OpeningSpec> = {};
 const noSill = new Set<string>();
 const noA501 = new Set<string>();
@@ -446,14 +495,21 @@ const roofRects = roofPlanes.flatMap((r) => r.rects);
 function isRetaining(mid: [number, number]): boolean {
   if (siteSegs.length === 0 || roofRects.length === 0) return false;
   const underRoof = roofRects.some(
-    (r) => mid[0] >= r[0] - 1 && mid[0] <= r[0] + r[2] + 1 && mid[1] >= r[1] - 1 && mid[1] <= r[1] + r[3] + 1,
+    (r) =>
+      mid[0] >= r[0] - 1 &&
+      mid[0] <= r[0] + r[2] + 1 &&
+      mid[1] >= r[1] - 1 &&
+      mid[1] <= r[1] + r[3] + 1,
   );
   if (underRoof) return false;
   return siteSegs.some((s) => {
     const dx = s.b[0] - s.a[0];
     const dy = s.b[1] - s.a[1];
     const l2 = dx * dx + dy * dy;
-    const t = l2 === 0 ? 0 : Math.max(0, Math.min(1, ((mid[0] - s.a[0]) * dx + (mid[1] - s.a[1]) * dy) / l2));
+    const t =
+      l2 === 0
+        ? 0
+        : Math.max(0, Math.min(1, ((mid[0] - s.a[0]) * dx + (mid[1] - s.a[1]) * dy) / l2));
     return Math.hypot(mid[0] - (s.a[0] + t * dx), mid[1] - (s.a[1] + t * dy)) < 1.2;
   });
 }
@@ -467,7 +523,11 @@ const walls = loaded.flatMap(({ segs, level, ents }) => {
   // Two passes: joinCorners handles the common perpendicular same-frame case,
   // closeGaps then reaches the collinear, long and cross-frame ones it cannot.
   const joined = joinCorners(attached.walls) as typeof attached.walls;
-  const found = closeGaps(joined, frames) as typeof attached.walls;
+  /*
+   * Offsets last: joinCorners and closeGaps both move wall ends, so an offset
+   * measured before them is stale by however far the near end grew.
+   */
+  const found = reoffsetOpenings(closeGaps(joined, frames) as typeof attached.walls, frames);
   const d = dangling(found);
 
   console.log(
@@ -514,7 +574,16 @@ const walls = loaded.flatMap(({ segs, level, ents }) => {
             height: Number(o.placement.heightFt.toFixed(4)),
             sill: sill === null ? null : Number(sill.toFixed(4)),
             type: o.placement.type,
-            exterior: false,
+            /*
+             * Only where the size names ONE schedule row. An ambiguous size
+             * has both interior and exterior rows behind it, so the honest
+             * answer is "not known from the schedule", which is what `false`
+             * means here — the field is a cross-check, nothing renders from it.
+             */
+            exterior: /exterior/i.test(
+              uniqueDoorRow(o.placement.widthFt, o.placement.heightFt)?.function ?? "",
+            ),
+            glazed: doorIsGlazed(o.placement),
             a501Mark: mark,
           };
           if (!mark) noA501.add(id);
@@ -553,11 +622,23 @@ const walls = loaded.flatMap(({ segs, level, ents }) => {
  * approach point is stepped off the wall on whichever side is NOT inside the
  * building.
  */
-const garageApproach: [number, number] | null = (() => {
+/** Distances to step off the garage door looking for clear paving, feet. */
+const APPROACH_STEPS_FT = [4, 6, 8, 10];
+
+const garageApproach: [number, number][] = (() => {
   for (const w of walls) {
     for (const o of w.openings) {
       const spec = openings[o.ref];
-      if (!spec || spec.kind !== "door" || spec.width < 10) continue;
+      /*
+       * Identify the overhead door by its TYPE, not by being wide.
+       *
+       * "wider than 10 ft" was unique until the living room's 12 ft bi-fold was
+       * placed, at which point this picked the bi-fold, anchored the driveway
+       * flood on the north side of the house, and cut it from 1251 SF to 625.
+       * A test caught it; the heuristic was always the weak part.
+       */
+      if (!spec || spec.kind !== "door") continue;
+      if (!/garage|overhead/i.test(spec.type)) continue;
       const f = frames.find((x) => x.id === w.frame);
       if (!f) continue;
       const rad = (f.rotationDeg * Math.PI) / 180;
@@ -599,10 +680,18 @@ const garageApproach: [number, number] | null = (() => {
           `   ! garage door at ${c.map((v) => v.toFixed(0)).join(",")}: cannot tell inside from out`,
         );
       }
-      return underRoof(plus) ? minus : plus;
+      /*
+       * A ladder of distances, not one step. 6 ft alone put the anchor on a
+       * score joint on A002 — see buildDriveway. The sign is decided once,
+       * then walked outward.
+       */
+      const sign = underRoof(plus) ? -1 : 1;
+      return APPROACH_STEPS_FT.map(
+        (d): [number, number] => [c[0] + nx * d * sign, c[1] + ny * d * sign],
+      );
     }
   }
-  return null;
+  return [];
 })();
 
 /**
@@ -638,7 +727,7 @@ for (const { ents } of loaded) {
 
 const drivewayRaw = existsSync(sitePath)
   ? buildDriveway(sitePath, garageApproach, buildingBounds)
-  : { rects: [], areaSF: 0, found: 0, anchors: 0 };
+  : { rects: [], areaSF: 0, found: 0, anchors: 0, why: {} };
 
 // Trimming waits until the room regions exist — see the consolidation pass
 // below, which grows the slab to include them first.
@@ -646,16 +735,30 @@ const driveway = { ...drivewayRaw, rects: drivewayRaw.rects };
 console.log(
   `   driveway: ${driveway.areaSF.toFixed(0)} SF in ${driveway.rects.length} rects ` +
     `(${driveway.found}/${driveway.anchors} anchors filled` +
-    (garageApproach ? `, garage door at ${garageApproach.map((v) => v.toFixed(0)).join(",")}` : ", no garage door found") +
+    (garageApproach.length
+      ? `, garage door approach at ${garageApproach[0]!.map((v) => v.toFixed(0)).join(",")}`
+      : ", no garage door found") +
     ")",
 );
 if (driveway.rects.length === 0) {
   console.log("   ! driveway is empty — the flood found nothing or a002 is missing");
 }
+/*
+ * Only the failures that matter. Individual steps of the garage-door ladder are
+ * EXPECTED to fail — that is what the ladder is for — so what is worth saying
+ * is whether the door found paving at all, and why the label anchor did not.
+ */
+{
+  const steps = Object.keys(driveway.why).filter((id) => id.startsWith("garage-door"));
+  if (garageApproach.length && steps.length === garageApproach.length) {
+    console.log(`   ! driveway: no step off the garage door found paving (${driveway.why[steps[0]!]})`);
+  }
+  for (const [id, reason] of Object.entries(driveway.why)) {
+    if (!id.startsWith("garage-door")) console.log(`   ! driveway anchor ${id}: ${reason}`);
+  }
+}
 
-console.log(
-  `   retaining walls set to ${RETAINING_WALL_FT} ft (A002: 36" min): ${retainingCount}`,
-);
+console.log(`   retaining walls set to ${RETAINING_WALL_FT} ft (A002: 36" min): ${retainingCount}`);
 
 if (noA501.size > 0) {
   console.log(`   ! sizes with no matching A501 row: ${[...noA501].join(", ")}`);
@@ -785,10 +888,11 @@ for (const { level, ents, slabSegs, ext } of loaded) {
   // the leak that failed 9 of 20 rooms.
   const extraSeals = fallbackSeals(ents, wallSegs, ext);
 
-  const { rooms: found, failed, why } = buildRooms(
-    [...slabSegs, ...wallSegs, ...seals, ...extraSeals],
-    anchors,
-  );
+  const {
+    rooms: found,
+    failed,
+    why,
+  } = buildRooms([...slabSegs, ...wallSegs, ...seals, ...extraSeals], anchors);
 
   // Rooms whose fill produced the same rectangles are one space.
   const byKey = new Map<string, number>();
@@ -938,7 +1042,11 @@ for (const [level, planFile, rcpFile] of [
       const at = roomLabels[r.num];
       if (level !== pl.level || !at) return false;
       return pl.rects.some(
-        (q) => at[0] >= q[0] - 2 && at[0] <= q[0] + q[2] + 2 && at[1] >= q[1] - 2 && at[1] <= q[1] + q[3] + 2,
+        (q) =>
+          at[0] >= q[0] - 2 &&
+          at[0] <= q[0] + q[2] + 2 &&
+          at[1] >= q[1] - 2 &&
+          at[1] <= q[1] + q[3] + 2,
       );
     });
     if (under.length === 0) continue;
@@ -968,7 +1076,6 @@ for (const [level, planFile, rcpFile] of [
     }
   }
 }
-
 
 /*
  * Cut in the openings the floor plans do not draw.
@@ -1020,6 +1127,7 @@ for (const c of CLERESTORY) {
     sill: Number(sill.toFixed(4)),
     type: c.type,
     exterior: true,
+    glazed: true,
     a501Mark: mark,
   };
 
@@ -1053,7 +1161,10 @@ for (const c of CLERESTORY) {
     tower
       ? tower.rects.some(
           (r) =>
-            at[0] >= r[0] - 1 && at[0] <= r[0] + r[2] + 1 && at[1] >= r[1] - 1 && at[1] <= r[1] + r[3] + 1,
+            at[0] >= r[0] - 1 &&
+            at[0] <= r[0] + r[2] + 1 &&
+            at[1] >= r[1] - 1 &&
+            at[1] <= r[1] + r[3] + 1,
         )
       : false;
 
@@ -1211,7 +1322,6 @@ for (const level of Object.keys(decks)) {
   const cut = before - driveway.areaSF;
   if (cut > 0.05) console.log(`   driveway: ${cut.toFixed(1)} SF trimmed off floor and deck`);
 }
-
 
 const model = {
   units: "feet",

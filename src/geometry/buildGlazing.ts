@@ -6,15 +6,21 @@
  * come from the same placement that cut the hole, so the glass cannot drift out
  * of its opening.
  *
- * Only WINDOWS are glazed. Doors get a frame and an open reveal.
+ * Windows are glazed, and so are the few doors that are genuinely glass walls.
  *
- * An earlier version also glazed any door whose type string matched
- * /GLASS|LITE|GLAZ/, which caught three of the schedule's families
- * ("Single_Door_Full Glass", "…Half Flat Adjustable Glass…"). Those names come
- * from Revit's stock door library rather than from a decision about this house,
- * and the result — tinted panels filling doorways — was wrong on the render.
- * Door leaves are not modelled at all, so an unglazed doorway is an empty
- * opening, which is what you want to walk through anyway.
+ * The middle ground took two attempts. Glazing every door whose type matched
+ * /GLASS|LITE|GLAZ/ was wrong, because openings are keyed by SIZE and
+ * `D-32x84` matches thirteen A501 marks — one exterior full-lite door and
+ * twelve interior ones — so it put tinted panels across a dozen doorways.
+ * Glazing no door at all was also wrong: the living room's 12 ft bi-fold and
+ * the 6 ft double slider are glass walls, and without glass they read as bare
+ * holes in the elevation.
+ *
+ * The model now decides at build time (`Opening.glazed`), where the schedule is
+ * in reach: a door is glazed only when its size identifies exactly ONE A501
+ * row, that row is exterior, and the row or the block says glass. Everything
+ * else gets a frame and an open reveal, which is right — door leaves are not
+ * modelled, so an unglazed doorway is something you can walk through.
  *
  * Geometry is grouped BY LEVEL so the level toggles can hide it. Merging the
  * whole house into one glass mesh left panes hanging in mid-air when a level
@@ -69,7 +75,7 @@ export function buildGlazing(model: HouseModel): BuiltGlazing {
         return geo;
       };
 
-      if (spec.kind === "window") {
+      if (spec.kind === "window" || spec.glazed) {
         const pane = new THREE.BoxGeometry(
           Math.max(spec.width - FRAME_WIDTH_FT * 2, 0.1),
           Math.max(spec.height - FRAME_WIDTH_FT * 2, 0.1),

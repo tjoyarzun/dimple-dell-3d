@@ -18,6 +18,7 @@
  */
 import type { DxfEntity, Seg, Extent } from "./dxf.ts";
 import { toFeet } from "./dxf.ts";
+import { DOORS, parseFeetInches } from "../data/a501-schedules.ts";
 
 export interface Placement {
   kind: "door" | "window";
@@ -37,7 +38,45 @@ const MM_TO_IN = 1 / 25.4;
  * Pull a size out of a Revit block name. Three shapes appear in this set, and a
  * parser that only handles the first silently drops the garage door.
  */
+/**
+ * Block families whose name identifies the PRODUCT but not its size.
+ *
+ * Revit names most openings with their dimensions — `32_ x 84_`, `0650 x
+ * 2134mm` — but a few carry only the manufacturer's family name. Those were
+ * dropped, and two of them are the biggest glass openings in the house:
+ *
+ *   D202  BI-FOLD EXTERIOR OUTSWING 4-PANEL, 12'-0" x 8'-4", the living room's
+ *         whole glass wall. Without it that elevation was a bare gap.
+ *   D110  DOUBLE - SLIDING GLASS, 6'-0" x 8'-0".
+ *
+ * Only the SIZE is taken from A501; the position and rotation still come from
+ * the INSERT the plan actually places. So this fills in one missing field
+ * rather than inventing a location — quite different from the clerestory
+ * windows, which have no block on the plan at all.
+ */
+const FAMILY_TO_A501: { pattern: RegExp; mark: string }[] = [
+  { pattern: /Bi-Fold.*Full_Glass.*4-Panel/i, mark: "D202" },
+  { pattern: /Door_Sliding_Atrium/i, mark: "D110" },
+];
+
+/** Size of an A501 mark, in inches, or null if the mark is unknown. */
+function sizeOfMark(mark: string): { wIn: number; hIn: number } | null {
+  const row = DOORS.find((d) => d.mark === mark) ?? null;
+  if (!row) return null;
+  return {
+    wIn: Math.round(parseFeetInches(row.width) * 12),
+    hIn: Math.round(parseFeetInches(row.height) * 12),
+  };
+}
+
 export function parseBlockSize(name: string): { wIn: number; hIn: number } | null {
+  // A named family first: its own name has no size to read.
+  for (const f of FAMILY_TO_A501) {
+    if (!f.pattern.test(name)) continue;
+    const size = sizeOfMark(f.mark);
+    if (size) return size;
+  }
+
   // `32_ x 84_`  — imperial inches, Revit's underscore stands in for a quote
   const imperial = /(\d+(?:\.\d+)?)_\s*x\s*(\d+(?:\.\d+)?)_/i.exec(name);
   if (imperial) return { wIn: Number(imperial[1]), hIn: Number(imperial[2]) };
@@ -91,8 +130,16 @@ export function readPlacements(entities: DxfEntity[]): {
     }
 
     placements.push({
-      // A door block on a glazing layer is still a door; the name wins.
-      kind: /door/i.test(e.name) ? "door" : "window",
+      /*
+       * The name wins when it says "door"; the layer decides when it is silent.
+       *
+       * Both halves are load-bearing. A door block does appear on A-GLAZ, so a
+       * name that says door must beat the layer. But a nested family can also
+       * omit the word entirely — "Bi-Fold_Panel_268" is a closet bi-fold sitting
+       * on A-DOOR — and calling that a window made a laundry closet door into a
+       * 5 ft window type that A501 has no row for.
+       */
+      kind: /door/i.test(e.name) || DOOR_LAYERS.has(e.layer) ? "door" : "window",
       at: [toFeet(e.at[0]), toFeet(e.at[1])],
       rotationDeg: (((e.rotation ?? 0) % 360) + 360) % 360,
       widthFt: size.wIn / 12,
@@ -457,4 +504,57 @@ export function fallbackSeals(
     });
   }
   return out;
+}
+
+
+/**
+ * Recompute every opening's `offsetFt` from where its INSERT actually is.
+ *
+ * `attachOpenings` measures the offset from the wall's start, and then
+ * `joinCorners` and `closeGaps` MOVE that start — they extend wall ends to meet
+ * each other. An offset measured before those passes is stale by however far
+ * the near end grew, and the error is silent: the opening still sits in the
+ * wall, just in the wrong place along it.
+ *
+ * The living room's bi-fold showed this at 1.86 ft. Its offset had been
+ * recorded as 0, which put a 12 ft glass wall flush into a corner with no jamb,
+ * while the drawing puts it 1.86 ft off the corner.
+ *
+ * The fix is to stop carrying the number. The placement knows its own plan
+ * position, so the offset is derived here, last, from the final geometry.
+ */
+export function reoffsetOpenings<
+  T extends WallRef & { lengthFt: number; openings: { placement: Placement; offsetFt: number }[] },
+>(walls: T[], frames: { id: string; rotationDeg: number }[]): T[] {
+  const frameRot = new Map(frames.map((f) => [f.id, f.rotationDeg]));
+
+  for (const w of walls) {
+    const rot = frameRot.get(w.frame);
+    if (rot === undefined) continue;
+
+    /*
+     * Projected onto start -> end, which is the direction the renderer walks.
+     *
+     * Measuring from `min(start, end)` instead — as the original attach pass
+     * did — silently MIRRORS every opening in a wall whose start is the higher
+     * coordinate, and joinCorners can leave a wall in either order. That is how
+     * a window on the living room's 26 ft wall sat 14.9 ft from where the plan
+     * puts it.
+     */
+    const dx = w.end[0] - w.start[0];
+    const dy = w.end[1] - w.start[1];
+    const len = Math.hypot(dx, dy);
+    if (len < 1e-9) continue;
+
+    for (const o of w.openings) {
+      const local = toLocal(o.placement.at, rot);
+      const along = ((local[0] - w.start[0]) * dx + (local[1] - w.start[1]) * dy) / len;
+      // Clamped: a wall can still fall marginally short of an opening that the
+      // attach pass grew it to cover and a later pass trimmed back.
+      const max = Math.max(0, len - o.placement.widthFt);
+      o.offsetFt = Math.min(Math.max(0, along - o.placement.widthFt / 2), max);
+    }
+  }
+
+  return walls;
 }

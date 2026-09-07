@@ -349,7 +349,10 @@ describe("driveway", () => {
       .flatMap((w) =>
         w.openings.map((o) => ({ w, o, spec: model.openings[o.ref] })),
       )
-      .find((x) => x.spec && x.spec.kind === "door" && x.spec.width >= 10);
+      // By TYPE, not by width: the living room's 12 ft bi-fold is also over
+      // 10 ft wide, and matching on width picked it instead — which moved the
+      // driveway anchor to the north side of the house.
+      .find((x) => x.spec && x.spec.kind === "door" && /garage|overhead/i.test(x.spec.type));
     expect(door, "expected an overhead garage door").toBeTruthy();
 
     const f = model.frames.find((x) => x.id === door!.w.frame)!;
@@ -393,6 +396,28 @@ describe("driveway", () => {
     const area = model.driveway.rects.reduce((s, r) => s + r[2] * r[3], 0);
     expect(area).toBeGreaterThan(300);
     expect(area).toBeLessThan(2500);
+  });
+
+  it("runs out to the street, not just the apron in front of the door", () => {
+    /*
+     * The failure this catches is losing an anchor, not leaking.
+     *
+     * The paving is flooded from two anchors — the sheet's DRIVEWAY label and a
+     * point stepped off the garage door — and the drawing scores it into an
+     * apron and the drive itself. When the door anchor landed on a score joint
+     * the result was 405 SF of apron: a plausible-looking area that passed
+     * every size check while the drive to the street had vanished.
+     */
+    const model = loadModel();
+    const rects = model.driveway.rects;
+    const xs = rects.flatMap((r) => [r[0], r[0] + r[2]]);
+    const ys = rects.flatMap((r) => [r[1], r[1] + r[3]]);
+    const span = Math.max(
+      Math.max(...xs) - Math.min(...xs),
+      Math.max(...ys) - Math.min(...ys),
+    );
+    // The apron alone spans about 25 ft; with the drive it is over 60.
+    expect(span, "paving reaches only as far as the apron").toBeGreaterThan(45);
   });
 });
 
