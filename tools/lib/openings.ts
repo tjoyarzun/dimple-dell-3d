@@ -17,7 +17,7 @@
  * All output in FEET.
  */
 import type { DxfEntity, Seg, Extent } from "./dxf.ts";
-import { toFeet } from "./dxf.ts";
+import { toFeet, segLen, segBear } from "./dxf.ts";
 import { DOORS, parseFeetInches } from "../data/a501-schedules.ts";
 
 export interface Placement {
@@ -557,4 +557,162 @@ export function reoffsetOpenings<
   }
 
   return walls;
+}
+
+// ── Walls that pairing cannot find ───────────────────────────────────────────
+
+export interface SynthWall {
+  frame: string;
+  start: [number, number];
+  end: [number, number];
+  thicknessFt: number;
+  lengthFt: number;
+  foundation: boolean;
+  /** The opening that led here, for the build log. */
+  because: Placement;
+}
+
+/**
+ * Walls for runs that are ENTIRELY glass.
+ *
+ * `detectWalls` finds a wall by pairing its two drawn faces. Where a run is all
+ * glass there is only one face to pair: A-WALL carries the outer line and
+ * nothing behind it, because there is nothing behind it. The living room's
+ * 12 ft bi-fold sits in exactly such a run — an 11.99 ft line at the door's own
+ * bearing, 0.29 ft off its insertion point, with only 1 ft jamb returns at
+ * either end.
+ *
+ * Undetected, the door attached to the nearest wall that WAS found: the kitchen
+ * wall 0.94 ft behind it. So the glass read as flush with the kitchen, when the
+ * plan puts it forward of it — which is what Tommy saw.
+ *
+ * Nothing here is invented. The wall's line, length and bearing come from the
+ * drawn A-WALL segment; its thickness is measured between that segment and the
+ * jamb return behind it; and the centreline is half a wall in from the face,
+ * on the side the opening block sits.
+ */
+export function wallsForGlazedRuns(
+  segs: Seg[],
+  placements: Placement[],
+  detected: { frame: string; start: [number, number]; end: [number, number]; thicknessFt: number }[],
+  frames: { id: string; rotationDeg: number }[],
+  minWidthFt = 5,
+): SynthWall[] {
+  const out: SynthWall[] = [];
+
+  for (const p of placements) {
+    if (p.widthFt < minWidthFt) continue;
+
+    const rad = (p.rotationDeg * Math.PI) / 180;
+    const ux = Math.cos(rad);
+    const uy = Math.sin(rad);
+    const perpOf = (q: readonly [number, number]): number =>
+      (q[0] - p.at[0]) * -uy + (q[1] - p.at[1]) * ux;
+    const alongOf = (q: readonly [number, number]): number =>
+      (q[0] - p.at[0]) * ux + (q[1] - p.at[1]) * uy;
+
+    // Already inside a wall that pairing DID find? Then leave it alone.
+    const held = detected.some((d) => {
+      const f = frames.find((x) => x.id === d.frame);
+      if (!f) return false;
+      const r = (f.rotationDeg * Math.PI) / 180;
+      const tp = (q: readonly [number, number]): [number, number] => [
+        q[0] * Math.cos(r) - q[1] * Math.sin(r),
+        q[0] * Math.sin(r) + q[1] * Math.cos(r),
+      ];
+      const a = tp(d.start);
+      const b = tp(d.end);
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (len < 1e-6) return false;
+      const bear = ((((Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI) % 180) + 180) % 180;
+      if (dirDelta(p.rotationDeg, bear) > 4) return false;
+      const t = ((p.at[0] - a[0]) * (b[0] - a[0]) + (p.at[1] - a[1]) * (b[1] - a[1])) / (len * len);
+      if (t < -0.2 || t > 1.2) return false;
+      const dPerp = Math.abs(
+        ((p.at[0] - a[0]) * -(b[1] - a[1]) + (p.at[1] - a[1]) * (b[0] - a[0])) / len,
+      );
+      return dPerp <= d.thicknessFt / 2 + 0.35;
+    });
+    if (held) continue;
+
+    // The face: a long drawn line at this opening's own bearing and position.
+    const parallel = segs.filter((s) => dirDelta(p.rotationDeg, segBear(s)) <= 4);
+    const face = parallel
+      .filter((s) => {
+        if (segLen(s) < p.widthFt * 0.9) return false;
+        const pa = perpOf(s.a);
+        const pb = perpOf(s.b);
+        if (Math.abs((pa + pb) / 2) > 0.9) return false;
+        const lo = Math.min(alongOf(s.a), alongOf(s.b));
+        const hi = Math.max(alongOf(s.a), alongOf(s.b));
+        return lo < 0.5 && hi > -0.5;
+      })
+      .sort((a, b) => segLen(b) - segLen(a))[0];
+    if (!face) continue;
+
+    const facePerp = (perpOf(face.a) + perpOf(face.b)) / 2;
+    // The opening block is inside the wall, so the wall runs from the face
+    // TOWARD it. A face exactly under the insert cannot say which way.
+    const side = facePerp < 0 ? 1 : -1;
+    if (Math.abs(facePerp) < 0.02) continue;
+
+    /*
+     * Thickness, measured: the nearest parallel line beyond the opening from
+     * the face. On a glazed run that is the jamb return, which is drawn for the
+     * full wall depth even though the glass between the jambs is not.
+     */
+    const faceLo = Math.min(alongOf(face.a), alongOf(face.b));
+    const faceHi = Math.max(alongOf(face.a), alongOf(face.b));
+    let thicknessFt = 0.5417; // 2x6 exterior, the fallback
+    let best = Infinity;
+    for (const s of parallel) {
+      const mid = perpOf([(s.a[0] + s.b[0]) / 2, (s.a[1] + s.b[1]) / 2]);
+      const gap = (mid - facePerp) * side;
+      if (gap < 0.25 || gap > 1.2) continue;
+      const lo = Math.min(alongOf(s.a), alongOf(s.b));
+      const hi = Math.max(alongOf(s.a), alongOf(s.b));
+      if (hi < faceLo - 0.5 || lo > faceHi + 0.5) continue;
+      if (gap < best) best = gap;
+    }
+    if (Number.isFinite(best)) thicknessFt = best;
+
+    // Centreline: half a wall in from the face, over the face's own extent.
+    const shift = (thicknessFt / 2) * side;
+    const planStart: [number, number] = [face.a[0] - uy * shift, face.a[1] + ux * shift];
+    const planEnd: [number, number] = [face.b[0] - uy * shift, face.b[1] + ux * shift];
+
+    // The frame whose axis this run lies along, so it stores like any other.
+    const bearing = ((p.rotationDeg % 180) + 180) % 180;
+    let frame = frames[0];
+    let bestGap = Infinity;
+    for (const f of frames) {
+      for (const q of [0, 90]) {
+        const axis = (((f.rotationDeg + q) % 180) + 180) % 180;
+        const gap = Math.min(Math.abs(bearing - axis), 180 - Math.abs(bearing - axis));
+        if (gap < bestGap) {
+          bestGap = gap;
+          frame = f;
+        }
+      }
+    }
+    if (!frame || bestGap > 6) continue;
+
+    const inv = (-frame.rotationDeg * Math.PI) / 180;
+    const toLocalPt = (q: [number, number]): [number, number] => [
+      q[0] * Math.cos(inv) - q[1] * Math.sin(inv),
+      q[0] * Math.sin(inv) + q[1] * Math.cos(inv),
+    ];
+
+    out.push({
+      frame: frame.id,
+      start: toLocalPt(planStart),
+      end: toLocalPt(planEnd),
+      thicknessFt: Number(thicknessFt.toFixed(4)),
+      lengthFt: Math.hypot(planEnd[0] - planStart[0], planEnd[1] - planStart[1]),
+      foundation: false,
+      because: p,
+    });
+  }
+
+  return out;
 }

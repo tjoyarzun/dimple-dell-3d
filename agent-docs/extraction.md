@@ -156,6 +156,63 @@ Two traps in the geometry:
   unrounded length and rounding afterwards leaves it thousandths past the wall end, which the
   schema's overrun check correctly rejects.
 
+### A fully glazed run has ONE drawn face, so pairing cannot find it
+
+`detectWalls` builds a wall from its two faces. Where a run is all glass there
+is only one to find: A-WALL carries the outer line and nothing behind it,
+because there is nothing behind it. The living room's 12 ft bi-fold sits in
+exactly such a run — an 11.99 ft line at the door's own bearing, 0.29 ft off its
+insertion point, with 1 ft jamb returns at either end and no inner face between
+them.
+
+Undetected, the door attached to the nearest wall that _was_ found: the kitchen
+wall 0.94 ft behind it. So the glass read as flush with the kitchen when the plan
+puts it forward — a two-storey bump-out, and L1's copy of it was right, which is
+how Tommy spotted it.
+
+`wallsForGlazedRuns` builds the wall from the drawing rather than the door:
+
+| Property                       | Source                                                             |
+| ------------------------------ | ------------------------------------------------------------------ |
+| line, length, bearing          | the drawn A-WALL segment                                           |
+| thickness                      | measured between that segment and the jamb return behind it (6.2") |
+| which side the centreline sits | the side the opening block is on                                   |
+
+Two guards matter. It only fires for openings ≥ 5 ft, and only when no detected
+wall already holds the opening within its own half-thickness — the garage door
+sits in a wall pairing _did_ find, and synthesising a second one there would put
+a duplicate across the driveway threshold. The result stacks: L1 and L2 now both
+carry the front wall at perp 0 and the wall behind it at perp −1.0.
+
+⚠️ **Known artifact.** The jog between the two planes wants a short return wall,
+and `detectWalls` does not find that either (its faces are ~0.3 ft apart with
+little overlap). 31 such corners exist across the model, including the L1 twin
+of this one, each leaving a notch of about a foot. Not yet addressed.
+
+### Site retaining walls: one run, at the height its ground demands
+
+A101 and A102 both draw the same site concrete, so each run became two 3 ft
+stubs — one at −11..−8 and one at 0..+3, with 8 ft of nothing between. A102 also
+splits runs differently from A101, so matching them end to end caught only some.
+
+How tall a run is, A002 will not say: its notes are "36" MIN. HEIGHT",
+"42" MIN. HEIGHT ... TO FOLLOW", and "RETAINING WALLS AS REQUIRED AT WALK-OUT
+BASEMENT", none attached to a wall, and "FINAL SITE GRADING — SEE ELEVATIONS"
+with no spot elevations anywhere. **The stairs settle it instead:**
+
+- a run beside a stair that spans the levels **and passes under the roof** is the
+  side of a well. That stair is inside the envelope, so the ground beside it has
+  been cut to the lower floor and something has to hold it — base at the lower
+  floor, top 3 ft above the upper grade. That is the ADU stairwell under the
+  garage, 21 of whose 42 tread ends are under a roof plane.
+- a stair entirely outside the roof is a path down a slope. The grade follows
+  it, so the wall beside it is 3 ft above the local grade the whole way. The east
+  stair spans the levels but has **0 of 34** tread ends under any roof, and
+  Tommy confirmed 3 ft there.
+
+Both halves of that test are load-bearing: spanning alone promoted the east
+walls to 14 ft, contradicting what Tommy had already said about them.
+
 ### Stairs: what the drawing cannot tell you, and what settles it
 
 Three faults, all from the same source: each sheet is cut at its own floor, so a
@@ -385,6 +442,15 @@ independent checks hold:
 - the **tower**, whose height comes from A201's stated `T.O. ROOF` and not from
   this method at all, matches the drawn silhouette to **0.02 ft**. That is the
   control, and it is what makes the rest of the measurement usable.
+
+⚠️ **The control has to be a GATE, not a report.** It was printed but not
+enforced, and when a later change to wall detection replaced the anchor's host
+wall with one drawn the other way round, the view silently mirrored, "measured"
+the tower 7.14 ft out, and the corrections were applied anyway. Two fixes: the
+view's bearing is now **stated** in the config rather than inherited from a
+wall's start-to-end direction — which is an artefact of extraction order and
+must never be load-bearing — and nothing at all is applied from a view whose
+control is off by more than 0.35 ft.
 
 Registered the same way, **A201's front elevation fails that control** — the
 tower comes out up to 11 ft wrong, so its anchor tag or its handedness is not

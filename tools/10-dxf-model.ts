@@ -39,6 +39,7 @@ import {
   openingSeals,
   fallbackSeals,
   reoffsetOpenings,
+  wallsForGlazedRuns,
   typeId,
   type Placement,
 } from "./lib/openings.ts";
@@ -525,7 +526,20 @@ let retainingCount = 0;
 const walls = loaded.flatMap(({ segs, level, ents }) => {
   const detected = detectWalls(segs, frames);
   const { placements, unparsed } = readPlacements(ents);
-  const attached = attachOpenings(detected, placements, frames);
+  /*
+   * A fully glazed run has one drawn face, so pairing cannot find it — and the
+   * opening then attaches to whatever wall WAS found nearby, which for the
+   * living room's bi-fold was the kitchen wall 0.94 ft behind it.
+   */
+  const glazedRuns = wallsForGlazedRuns(segs, placements, detected, frames);
+  for (const g of glazedRuns) {
+    console.log(
+      `   ${level}: wall for the glazed run at "${g.because.type.slice(0, 34)}" — ` +
+        `${g.lengthFt.toFixed(2)} ft, ${(g.thicknessFt * 12).toFixed(1)}" thick ` +
+        `(one drawn face, so pairing found nothing)`,
+    );
+  }
+  const attached = attachOpenings([...detected, ...glazedRuns], placements, frames);
   // Two passes: joinCorners handles the common perpendicular same-frame case,
   // closeGaps then reaches the collinear, long and cross-frame ones it cannot.
   const joined = joinCorners(attached.walls) as typeof attached.walls;
@@ -538,7 +552,7 @@ const walls = loaded.flatMap(({ segs, level, ents }) => {
 
   console.log(
     `   ${level}: ${segs.length} face segments -> ${found.length} walls ` +
-      `(>=3 ft: ${found.filter((w) => w.lengthFt >= 3).length}), ` +
+      `(>=3 ft: ${found.filter((w) => w.lengthFt >= 1.5).length}), ` +
       `dangling ${d.free}/${d.total}; ` +
       `openings ${attached.placed}/${placements.length} placed` +
       (unparsed.length ? `, ${unparsed.length} blocks without a parseable size` : ""),
@@ -620,17 +634,33 @@ const walls = loaded.flatMap(({ segs, level, ents }) => {
 });
 
 /*
- * A site retaining wall drawn on both plans is ONE wall.
+ * Site retaining walls: one wall per run, at the height its ground demands.
  *
- * The site work sits outside the building, so both A101 and A102 draw the same
- * concrete — and the extraction, which reads each sheet as its own level, made
- * two 3 ft walls out of it: one from -11 to -8 and one from 0 to +3, with 8 ft
- * of nothing between them. Five pairs, all flanking the east exterior stair.
+ * The site work stands outside the building, so A101 and A102 both draw the
+ * same concrete — and the extraction, reading each sheet as its own level, made
+ * two 3 ft stubs out of every run: one from -11 to -8 and one from 0 to +3,
+ * with 8 ft of nothing between them. A102 also splits runs differently from
+ * A101, so matching them end to end missed half the cases.
  *
- * The UPPER copy is the real one. A002's site work is drawn at the upper grade —
- * the driveway is placed on L2 for the same reason, because it meets the garage
- * floor — and these walls hold the earth back alongside a stair that descends
- * FROM that grade, so their tops are at it. The lower copy is buried.
+ * How tall a run is depends on what it retains, and A002 will not say — its
+ * notes are "36" MIN. HEIGHT", "42" MIN. HEIGHT" and "RETAINING WALLS AS
+ * REQUIRED AT WALK-OUT BASEMENT", none of them attached to a wall. But the
+ * STAIRS say it, and not as a preference:
+ *
+ *   - a run alongside a stair that spans the levels AND passes under the roof is
+ *     the side of a well. That stair is inside the building envelope, so the
+ *     ground beside it has been cut away to the lower floor and something has
+ *     to hold it: base at the lower floor, top 3 ft above the upper grade. That
+ *     is the ADU stairwell under the garage — 21 of its 42 tread ends are under
+ *     a roof plane.
+ *   - a stair entirely OUTSIDE the roof is a path down a slope. The grade
+ *     follows it, so the wall beside it is 3 ft above the local grade the whole
+ *     way — A002's own minimum, and what Tommy confirmed for the east stair,
+ *     which spans the levels but has 0 of 34 tread ends under any roof.
+ *
+ * Where the grade actually runs is not in the set at all: A002 says "FINAL SITE
+ * GRADING - SEE ELEVATIONS" and carries no spot elevations, so a wall whose top
+ * follows the grade cannot be modelled as anything but its stated minimum.
  */
 {
   const planEnds = (w: (typeof walls)[number]): [[number, number], [number, number]] => {
@@ -642,24 +672,98 @@ const walls = loaded.flatMap(({ segs, level, ents }) => {
     ];
     return [tp(w.start), tp(w.end)];
   };
+
+  const lowerId = LEVELS[0]!.id;
   const upperId = LEVELS[LEVELS.length - 1]!.id;
-  const upper = walls
-    .filter((w) => w.height === RETAINING_WALL_FT && w.level === upperId)
-    .map(planEnds);
-  const duplicated = walls.filter((w) => {
-    if (w.height !== RETAINING_WALL_FT || w.level === upperId) return false;
+  const storeyFt = (LEVELS[LEVELS.length - 1]!.elevation ?? 0) - (LEVELS[0]!.elevation ?? 0);
+
+  const underRoof = (q: readonly [number, number]): boolean =>
+    roofRects.some(
+      (r) => q[0] >= r[0] - 0.5 && q[0] <= r[0] + r[2] + 0.5 && q[1] >= r[1] - 0.5 && q[1] <= r[1] + r[3] + 0.5,
+    );
+
+  /**
+   * Tread ends of stairs that both span the levels and run under the roof.
+   *
+   * Both halves matter: spanning makes it a full-storey descent, and running
+   * under the roof makes it a well cut into the building rather than a path
+   * down the hillside.
+   */
+  const wellStairs = stairs.filter(
+    (st) =>
+      st.spansLevels &&
+      st.treads.some((t) => underRoof([t[0], t[1]]) || underRoof([t[2], t[3]])),
+  );
+  const spanningTreads = wellStairs
+    .flatMap((st) =>
+      st.treads.flatMap((t): [number, number][] => [
+        [t[0], t[1]],
+        [t[2], t[3]],
+      ]),
+    );
+  /** How close a run must be to such a stair to be its stairwell wall. */
+  const WELL_REACH_FT = 1.5;
+
+  const retaining = walls.filter((w) => w.height === RETAINING_WALL_FT);
+  const seen = new Set<(typeof walls)[number]>();
+  let merged = 0;
+  let deepened = 0;
+
+  for (const w of retaining) {
+    if (seen.has(w)) continue;
     const [a, b] = planEnds(w);
-    return upper.some(([c, d]) => {
-      const same = Math.max(Math.hypot(a[0] - c[0], a[1] - c[1]), Math.hypot(b[0] - d[0], b[1] - d[1]));
-      const flipped = Math.max(Math.hypot(a[0] - d[0], a[1] - d[1]), Math.hypot(b[0] - c[0], b[1] - c[1]));
-      return Math.min(same, flipped) < 2;
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (len < 1e-6) continue;
+    const ux = (b[0] - a[0]) / len;
+    const uy = (b[1] - a[1]) / len;
+
+    // The whole run: everything collinear with this wall, on either level.
+    const run = retaining.filter((o) => {
+      if (seen.has(o) && o !== w) return false;
+      const [c, d] = planEnds(o);
+      const l = Math.hypot(d[0] - c[0], d[1] - c[1]);
+      if (l < 1e-6) return false;
+      const dot = Math.abs(((d[0] - c[0]) * ux + (d[1] - c[1]) * uy) / l);
+      if (dot < 0.997) return false; // within ~4 degrees
+      const perp = Math.abs((c[0] - a[0]) * -uy + (c[1] - a[1]) * ux);
+      if (perp > 1) return false;
+      const lo = Math.min((c[0] - a[0]) * ux + (c[1] - a[1]) * uy, (d[0] - a[0]) * ux + (d[1] - a[1]) * uy);
+      const hi = Math.max((c[0] - a[0]) * ux + (c[1] - a[1]) * uy, (d[0] - a[0]) * ux + (d[1] - a[1]) * uy);
+      return hi > -2 && lo < len + 2;
     });
-  });
-  for (const w of duplicated) walls.splice(walls.indexOf(w), 1);
-  if (duplicated.length > 0) {
+    for (const o of run) seen.add(o);
+    if (run.length < 2) continue;
+
+    const nearWell = run.some((o) => {
+      const [c, d] = planEnds(o);
+      const l = Math.hypot(d[0] - c[0], d[1] - c[1]) || 1;
+      return spanningTreads.some((q) => {
+        const t = Math.max(0, Math.min(1, ((q[0] - c[0]) * (d[0] - c[0]) + (q[1] - c[1]) * (d[1] - c[1])) / (l * l)));
+        return Math.hypot(q[0] - (c[0] + t * (d[0] - c[0])), q[1] - (c[1] + t * (d[1] - c[1]))) <= WELL_REACH_FT;
+      });
+    });
+
+    // Keep the level whose floor the wall's base sits on, drop the other copy.
+    const keepLevel = nearWell ? lowerId : upperId;
+    const keep = run.filter((o) => o.level === keepLevel);
+    const drop = run.filter((o) => o.level !== keepLevel);
+    if (keep.length === 0) continue;
+    for (const o of drop) walls.splice(walls.indexOf(o), 1);
+    merged += drop.length;
+    if (nearWell) {
+      for (const o of keep) o.height = Number((storeyFt + RETAINING_WALL_FT).toFixed(4));
+      deepened += keep.length;
+      console.log(
+        `   stairwell wall: ${keep.map((o) => o.id).join(", ")} raised to ` +
+          `${(storeyFt + RETAINING_WALL_FT).toFixed(2)} ft — it retains the storey the ` +
+          `ADU stair descends (dropped ${drop.map((o) => o.id).join(", ") || "nothing"})`,
+      );
+    }
+  }
+  if (merged > 0) {
     console.log(
-      `   dropped ${duplicated.length} buried duplicate${duplicated.length === 1 ? "" : "s"} of ` +
-        `site retaining walls drawn on both plans: ${duplicated.map((w) => w.id).join(", ")}`,
+      `   site retaining walls: ${merged} duplicate stub${merged === 1 ? "" : "s"} removed, ` +
+        `${deepened} run${deepened === 1 ? "" : "s"} taken down to the lower floor`,
     );
   }
 }
@@ -1181,16 +1285,22 @@ for (const [level, planFile, rcpFile] of [
     const plane = roofPlanes.find((p) => p.id === m.id);
     const usable = m.topmostFt >= MIN_TOPMOST_FT;
     const off = Math.abs(m.deltaFt) > HEIGHT_TOLERANCE_FT;
-    const verdict = !usable
-      ? `topmost over only ${m.topmostFt} ft — not enough to attribute the silhouette`
-      : off
-        ? `LOWERED by ${(-m.deltaFt).toFixed(2)} ft`
-        : "agrees";
+    const verdict = m.isControl
+      ? usable && !off
+        ? "CONTROL — registration confirmed"
+        : `CONTROL FAILED — the whole view is discarded (${m.view})`
+      : !usable
+        ? `topmost over only ${m.topmostFt} ft — not enough to attribute the silhouette`
+        : off
+          ? `LOWERED by ${(-m.deltaFt).toFixed(2)} ft`
+          : "agrees";
     console.log(
       `   roof ${m.id} vs ${m.view}: model ${m.deltaFt > 0 ? "+" : ""}${m.deltaFt.toFixed(2)} ft ` +
         `over ${m.topmostFt} ft of view — ${verdict}`,
     );
-    if (plane && usable && off) plane.topFt = Number((plane.topFt - m.deltaFt).toFixed(4));
+    if (plane && usable && off && !m.isControl) {
+      plane.topFt = Number((plane.topFt - m.deltaFt).toFixed(4));
+    }
   }
 }
 
@@ -1207,9 +1317,19 @@ for (const [level, planFile, rcpFile] of [
  * mark and inherits the sheet's sill.
  */
 for (const c of CLERESTORY) {
-  const wall = walls.find((w) => w.id === c.wallId);
+  /*
+   * The wall by id, or — for a transom — the wall holding the door below it.
+   *
+   * Ids are positional and move whenever wall detection changes, so an opening
+   * that belongs to a door names the door instead. That is also the honest
+   * statement of the relationship: the transom is part of that opening.
+   */
+  const wall = c.centredOn
+    ? walls.find((w) => w.openings.some((o) => o.ref === c.centredOn!.ref))
+    : walls.find((w) => w.id === c.wallId);
   if (!wall) {
-    console.log(`   ! clerestory ${c.mark}: wall ${c.wallId} not found — skipped`);
+    const what = c.centredOn ? `no wall holds ${c.centredOn.ref}` : `wall ${c.wallId} not found`;
+    console.log(`   ! clerestory ${c.mark}: ${what} — skipped`);
     continue;
   }
   const lengthFt = Math.hypot(wall.end[0] - wall.start[0], wall.end[1] - wall.start[1]);
@@ -1272,7 +1392,7 @@ for (const c of CLERESTORY) {
   offset = Number(Math.min(Math.max(0, offset), Math.max(0, lengthFt - c.widthFt)).toFixed(4));
   wall.openings.push({ ref: id, offset });
   console.log(
-    `   clerestory ${c.mark} (${id}) cut into ${c.wallId}: sill ${sill.toFixed(2)} ft, ` +
+    `   clerestory ${c.mark} (${id}) cut into ${wall.id}: sill ${sill.toFixed(2)} ft, ` +
       `head ${(sill + c.heightFt).toFixed(2)} ft, offset ${offset.toFixed(2)} of ${lengthFt.toFixed(2)} ft`,
   );
 }

@@ -301,6 +301,70 @@ describe("wall joints and site walls", () => {
     for (const w of short) expect(w.kind).toBe("foundation");
   });
 
+  it("takes the ADU stairwell's walls down to the floor the stair reaches", () => {
+    /*
+     * Tommy: "the ADU stairwell still has retaining wall artifacts floating on
+     * L2 when it should be part of the stairwell down to L1."
+     *
+     * A101 and A102 both draw the same site concrete, so every run became two
+     * 3 ft stubs — one at -11..-8 and one at 0..+3, with 8 ft of nothing
+     * between. A102 also splits runs differently from A101, which is why
+     * matching them end to end caught only some of them.
+     *
+     * Height comes from the stair, not from a preference. A stair that spans
+     * the levels AND runs under the roof is inside the envelope, so the ground
+     * beside it has been cut to the lower floor and something must hold it. A
+     * stair entirely outside the roof is a path down a slope, where the grade
+     * follows it — the east stair spans the levels but has no tread under any
+     * roof, and Tommy already confirmed 3 ft is right there.
+     */
+    const model = loadModel();
+    const lower = model.levels.reduce((a, b) => (a.elevation <= b.elevation ? a : b));
+    const upper = model.levels.reduce((a, b) => (a.elevation >= b.elevation ? a : b));
+    const storey = upper.elevation - lower.elevation;
+
+    // The stairwell's walls: based on the lower floor, topping out 3 ft above
+    // the upper grade — the storey the stair descends, plus A002's minimum.
+    const wellWalls = model.walls.filter(
+      (w) => w.level === lower.id && w.height !== null && Math.abs(w.height - (storey + 3)) < 0.01,
+    );
+    expect(wellWalls.length, "the ADU stairwell is walled").toBeGreaterThanOrEqual(4);
+
+    // Each one runs alongside the stair it retains.
+    const adu = model.stairs.filter((st) => st.spansLevels);
+    const treadEnds = adu.flatMap((st) =>
+      st.treads.flatMap((t): [number, number][] => [
+        [t[0], t[1]],
+        [t[2], t[3]],
+      ]),
+    );
+    for (const w of wellWalls) {
+      const f = model.frames.find((q) => q.id === w.frame)!;
+      const r = (f.rotationDeg * Math.PI) / 180;
+      const tp = (q: readonly [number, number]): [number, number] => [
+        q[0] * Math.cos(r) - q[1] * Math.sin(r) + f.origin[0],
+        q[0] * Math.sin(r) + q[1] * Math.cos(r) + f.origin[1],
+      ];
+      const [a, b] = [tp(w.start), tp(w.end)];
+      const l2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 || 1;
+      const near = Math.min(
+        ...treadEnds.map((q) => {
+          const t = Math.max(
+            0,
+            Math.min(1, ((q[0] - a[0]) * (b[0] - a[0]) + (q[1] - a[1]) * (b[1] - a[1])) / l2),
+          );
+          return Math.hypot(q[0] - (a[0] + t * (b[0] - a[0])), q[1] - (a[1] + t * (b[1] - a[1])));
+        }),
+      );
+      expect(near, `${w.id} is not beside a level-spanning stair`).toBeLessThan(2);
+    }
+
+    // And the duplicate stubs are gone: no run is now counted on both levels.
+    const stubsOn = (id: string): number =>
+      model.walls.filter((w) => w.level === id && w.height !== null && w.height <= 3.01).length;
+    expect(stubsOn(lower.id) + stubsOn(upper.id)).toBeLessThan(20);
+  });
+
   it("keeps the retaining walls short while the tower stays tall", () => {
     /*
      * These used to be one assertion, back when the roof was two flat planes
@@ -729,6 +793,71 @@ describe("the tower's clerestory", () => {
     for (const plane of model.roof) {
       if (plane.tower) expect(maxSoffit(plane), plane.id).toBeGreaterThan(head);
       else expect(maxSoffit(plane), plane.id).toBeLessThan(head);
+    }
+  });
+
+  it("stands the glass wall in front of the kitchen wall, as it does on L1", () => {
+    /*
+     * Tommy: "the back sliding glass door wall should be a few inches in front
+     * of the back kitchen wall on L2, similar as on L1."
+     *
+     * The cause was that the glass wall was never DETECTED. Pairing finds a
+     * wall from its two drawn faces, and a fully glazed run has one: A-WALL
+     * carries the outer line and nothing behind it, because there is nothing
+     * behind it. The bi-fold then attached to the nearest wall that pairing did
+     * find — the kitchen wall 0.94 ft back — so the glass read as flush with
+     * the kitchen.
+     *
+     * The bump-out is two storeys, so the test is that L2 now stacks on L1.
+     */
+    const model = loadModel();
+    const planEnds = (w: (typeof model.walls)[number]): [[number, number], [number, number]] => {
+      const f = model.frames.find((x) => x.id === w.frame)!;
+      const r = (f.rotationDeg * Math.PI) / 180;
+      const tp = (q: readonly [number, number]): [number, number] => [
+        q[0] * Math.cos(r) - q[1] * Math.sin(r) + f.origin[0],
+        q[0] * Math.sin(r) + q[1] * Math.cos(r) + f.origin[1],
+      ];
+      return [tp(w.start), tp(w.end)];
+    };
+
+    const bifold = Object.entries(model.openings).find(([, o]) => o.a501Mark === "D202")![0];
+    const glass = model.walls.find((w) => w.openings.some((o) => o.ref === bifold))!;
+    const [a, b] = planEnds(glass);
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const u: [number, number] = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+    const perpOf = (w: (typeof model.walls)[number]): number => {
+      const [c] = planEnds(w);
+      return (c[0] - a[0]) * -u[1] + (c[1] - a[1]) * u[0];
+    };
+    const parallelTo = (w: (typeof model.walls)[number]): boolean => {
+      const [c, d] = planEnds(w);
+      const l = Math.hypot(d[0] - c[0], d[1] - c[1]) || 1;
+      return Math.abs(((d[0] - c[0]) * u[0] + (d[1] - c[1]) * u[1]) / l) > 0.997;
+    };
+    const alongOf = (w: (typeof model.walls)[number]): [number, number] => {
+      const [c, d] = planEnds(w);
+      const lo = (c[0] - a[0]) * u[0] + (c[1] - a[1]) * u[1];
+      const hi = (d[0] - a[0]) * u[0] + (d[1] - a[1]) * u[1];
+      return [Math.min(lo, hi), Math.max(lo, hi)];
+    };
+
+    // The L1 wall directly below the glass wall: same plane, same extent.
+    const below = model.walls.filter((w) => {
+      if (w.level !== "L1" || !parallelTo(w)) return false;
+      const [lo, hi] = alongOf(w);
+      return Math.abs(perpOf(w)) < 0.3 && hi > 1 && lo < len - 1;
+    });
+    expect(below.length, "the bump-out is two storeys, so L1 carries it too").toBe(1);
+
+    // And on BOTH levels the wall behind is set back by about a foot.
+    for (const level of ["L1", "L2"] as const) {
+      const behind = model.walls.filter((w) => {
+        if (w.level !== level || !parallelTo(w)) return false;
+        const perp = perpOf(w);
+        return perp < -0.5 && perp > -2;
+      });
+      expect(behind.length, `${level} has a wall set back behind the glass`).toBeGreaterThan(0);
     }
   });
 

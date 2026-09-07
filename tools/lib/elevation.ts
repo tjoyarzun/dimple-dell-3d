@@ -52,6 +52,16 @@ export interface ElevationView {
   anchorRef: string;
   /** View x of that tag, feet, read off the sheet. */
   anchorViewX: number;
+  /**
+   * Plan bearing of INCREASING view x, degrees.
+   *
+   * Stated, not inherited. This was originally taken from the anchor's host
+   * wall — until that wall was replaced by one drawn the other way round, which
+   * silently mirrored the whole view and "measured" the tower 7.14 ft out. A
+   * wall's start-to-end direction is an artefact of extraction order and must
+   * never be load-bearing.
+   */
+  bearingDeg: number;
   /** View x range this elevation occupies; other views on the sheet are cut. */
   band: [number, number];
 }
@@ -69,6 +79,8 @@ export const ELEVATION_VIEWS: ElevationView[] = [
     name: "A202 rear",
     anchorRef: "D-144x100",
     anchorViewX: 23.8,
+    // The rear wall's own bearing, which is also the bi-fold block's rotation.
+    bearingDeg: 159.7,
     band: [-12, 60],
   },
 ];
@@ -89,9 +101,10 @@ interface FrameLike {
 /**
  * Plan point -> view x, or null when the anchor opening is not in the model.
  *
- * The wall holding the anchor supplies the bearing; the tag supplies the
- * origin. Handedness follows the wall's own start-to-end direction, which is
- * why the anchor must be an opening IN the wall being viewed.
+ * The view's BEARING is stated in the config; the anchor opening supplies only
+ * the ORIGIN — its centre in plan, which is invariant under the host wall being
+ * drawn either way round (the offset is measured from whichever end is `start`,
+ * so the two cancel).
  */
 export function registerElevation(
   view: ElevationView,
@@ -116,11 +129,17 @@ export function registerElevation(
   const b = toPlan(host.end);
   const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
   if (len < 1e-6) return null;
-  const ux = (b[0] - a[0]) / len;
-  const uy = (b[1] - a[1]) / len;
-  const anchorAlong = ref.offset + spec.width / 2;
 
-  return (at) => view.anchorViewX + ((at[0] - a[0]) * ux + (at[1] - a[1]) * uy - anchorAlong);
+  // The anchor's centre in plan, along its own wall.
+  const along = ref.offset + spec.width / 2;
+  const cx = a[0] + ((b[0] - a[0]) / len) * along;
+  const cy = a[1] + ((b[1] - a[1]) / len) * along;
+
+  const vr = (view.bearingDeg * Math.PI) / 180;
+  const ux = Math.cos(vr);
+  const uy = Math.sin(vr);
+
+  return (at) => view.anchorViewX + ((at[0] - cx) * ux + (at[1] - cy) * uy);
 }
 
 /** Highest drawn roof line at a view x, or null where the sheet draws none. */
@@ -154,6 +173,8 @@ export function drawnRoofTop(
 
 export interface PlaneLike {
   id: string;
+  /** Height fixed independently of the elevations, so it can act as control. */
+  tower?: boolean;
   topFt: number;
   gradient: readonly [number, number];
   originAt: readonly [number, number];
@@ -162,6 +183,8 @@ export interface PlaneLike {
 
 export interface PlaneMeasurement {
   id: string;
+  /** This plane's height is independent, so it checks the registration. */
+  isControl: boolean;
   /** Feet of view x over which this plane is the model's topmost. */
   topmostFt: number;
   /** Median (model - drawn) over that band, feet. Positive means too high. */
@@ -225,15 +248,37 @@ export function measureRoofPlanes(
       deltas.set(top[0], list);
     }
 
+    const measured: PlaneMeasurement[] = [];
     for (const [id, list] of deltas) {
       const sorted = [...list].sort((a, b) => a - b);
-      out.push({
+      measured.push({
         id,
+        isControl: planes.find((p) => p.id === id)?.tower === true,
         topmostFt: list.length,
         deltaFt: sorted[Math.floor(sorted.length / 2)]!,
         view: view.name,
       });
     }
+
+    /*
+     * The control decides whether ANY of this view is usable.
+     *
+     * A gate, not a report. The tower's height comes from A201's stated
+     * T.O. ROOF rather than from here, so its delta measures the registration.
+     * When a change to wall detection silently mirrored this view, the tower
+     * read 7.14 ft out and every other number was equally worthless — and they
+     * were applied anyway, because the control was only being printed.
+     */
+    const control = measured.find((m) => m.isControl && m.topmostFt >= MIN_TOPMOST_FT);
+    if (!control) {
+      out.push(...measured.map((m) => ({ ...m, topmostFt: 0 })));
+      continue;
+    }
+    if (Math.abs(control.deltaFt) > CONTROL_TOLERANCE_FT) {
+      out.push({ ...control, topmostFt: 0 });
+      continue;
+    }
+    out.push(...measured);
   }
 
   return out;
@@ -252,3 +297,17 @@ export const MIN_TOPMOST_FT = 8;
 
 /** Delta below which a plane is left alone, feet. Roughly the roof's own depth. */
 export const HEIGHT_TOLERANCE_FT = 0.5;
+
+/**
+ * How far the CONTROL may be out before the whole view is discarded.
+ *
+ * The tower's height comes from A201's stated `T.O. ROOF`, not from any of
+ * this, so its delta measures the registration rather than the roof. When the
+ * registration was right it read 0.02 ft.
+ *
+ * This is a gate, not a report. A mirrored view once read the tower 7.14 ft out
+ * and every other number from it was equally meaningless — but the corrections
+ * were applied anyway, because the control was only being printed. Nothing is
+ * applied from a view that fails here.
+ */
+export const CONTROL_TOLERANCE_FT = 0.35;

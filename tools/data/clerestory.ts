@@ -12,8 +12,16 @@
  * mark ZA and inherits its 18'-9" sill from the sheet.
  */
 export interface ClerestoryPlacement {
-  /** Wall to cut it into. */
-  wallId: string;
+  /**
+   * Wall to cut it into, by id — or omitted, when `centredOn` names an opening
+   * and the wall holding THAT is the wall.
+   *
+   * Wall ids are positional (`W-L2-###` by detection order), so they move
+   * whenever wall detection changes. They did: adding the glass wall in front
+   * of the kitchen renumbered the L2 walls and the transoms below lost theirs.
+   * An entry tied to a door is better off naming the door.
+   */
+  wallId?: string;
   /** A501 mark, for the record. */
   mark: string;
   widthFt: number;
@@ -66,7 +74,6 @@ export const CLERESTORY: ClerestoryPlacement[] = [
    * mullion across a 12 ft opening.
    */
   {
-    wallId: "W-L2-032",
     mark: "L",
     widthFt: 3,
     heightFt: 4.5,
@@ -80,7 +87,6 @@ export const CLERESTORY: ClerestoryPlacement[] = [
       '5\'-4" middle transom plus a 2" mullion plus half its own width.',
   },
   {
-    wallId: "W-L2-032",
     mark: "N",
     widthFt: 5.3333,
     heightFt: 4.5,
@@ -106,7 +112,6 @@ export const CLERESTORY: ClerestoryPlacement[] = [
       "L's 8'-7\": at 3'-7\" it would run through the bi-fold beneath it.",
   },
   {
-    wallId: "W-L2-032",
     mark: "L",
     widthFt: 3,
     heightFt: 4.5,
