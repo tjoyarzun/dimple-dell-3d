@@ -7303,15 +7303,6 @@
       "exterior": false,
       "a501Mark": "D201"
     },
-    "W-84x24": {
-      "kind": "window",
-      "width": 7,
-      "height": 2,
-      "sill": 18.75,
-      "type": "Metal Louvered Window System - 84_ x 24_",
-      "exterior": true,
-      "a501Mark": "ZA"
-    },
     "W-129x60": {
       "kind": "window",
       "width": 10.75,
@@ -9045,8 +9036,8 @@
       "risesToRoof": true,
       "openings": [
         {
-          "ref": "W-84x24",
-          "offset": 2.7555
+          "ref": "W-129x60",
+          "offset": 0.8805
         }
       ]
     },
@@ -9124,10 +9115,6 @@
         {
           "ref": "D-32x84",
           "offset": 14.0885
-        },
-        {
-          "ref": "W-129x60",
-          "offset": 3.3255
         }
       ]
     },

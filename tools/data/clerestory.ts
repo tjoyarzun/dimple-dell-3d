@@ -27,34 +27,35 @@ export interface ClerestoryPlacement {
 export const CLERESTORY: ClerestoryPlacement[] = [
   {
     wallId: "W-L2-018",
-    mark: "ZA",
-    widthFt: 7,
-    heightFt: 2,
-    type: "Metal Louvered Window System - 84_ x 24_",
-    because:
-      "The tower's stairwell vent: A501 lists mark ZA once, 7'-0\" x 2'-0\", sill 18'-9\", " +
-      "motorised insulated blades. THE FACE IS TOMMY'S, not derived — he can see the house. " +
-      "A201 tags ZA at view x 80.8, height 20.07 ft, which matches its centre at 19.75 and " +
-      "falls inside the tower's projected range, so the tower is certain; but the elevation " +
-      "cannot say WHICH face, because the two faces it could be are at different depths and " +
-      "an elevation collapses depth. An earlier attempt put it on the 7.2 ft WNW face purely " +
-      "because the width fit, which left 1.2\" of jamb a side and was the wrong side. " +
-      "W-L2-018 looks SSW toward the street, is 12.5 ft, and its soffit is 22.6 ft, so a " +
-      "20.75 ft head clears by 1.8 ft.",
-  },
-  {
-    wallId: "W-L2-022",
     mark: "B",
     widthFt: 10.75,
     heightFt: 5,
     type: "Fixed - 129_ x 60_",
     because:
-      "Mark B, 10'-9\" x 5'-0\" at a 15'-10 3/4\" sill, so its head is 20.90 ft. That height " +
-      "is what places it: every roof plane except the tower tops out at 14.33 ft, so no other " +
-      "wall in the building has a soffit anywhere near 20.9 ft. It has to be a tower wall. " +
-      "Only two tower walls exceed 10.75 ft plus jambs — the 12.5 ft SSW face and the 17.4 ft " +
-      "NNE one — and ZA takes the first. So B is W-L2-022 by elimination, not by preference. " +
-      "Its soffit is 21.9 ft, clearing the 20.90 ft head by 1.0 ft. The existing door low on " +
-      "the same wall is no conflict at 15'-10 3/4\".",
+      "Mark B, 10'-9\" x 5'-0\" at a 15'-10 3/4\" sill, head 20.90 ft. The HEIGHT proves it is " +
+      "on the tower: every other roof plane tops out at 14.33 ft, so no other wall in the " +
+      "building has a soffit anywhere near 20.9. THE FACE IS TOMMY'S — SSW, toward the street. " +
+      "An earlier version reasoned it onto the NNE face purely by elimination once ZA had " +
+      "taken this one, which was a chain of inference resting on a guess. This wall is " +
+      "12.51 ft, giving 10.5\" jambs, and its soffit of 22.58 ft clears the head by 1.68 ft.",
   },
 ];
+
+/*
+ * NOT placed: mark ZA, the louvered stairwell vent.
+ *
+ * A501 has it as 7'-0" x 2'-0", sill 18'-9". Tommy says it is on the EAST face of the tower,
+ * and A201 agrees — its tag sits at view x 80.8, which falls inside the near (ESE) face's
+ * 77.2..81.6 range, and "near" is right because the viewer of that elevation stands on the
+ * ESE side.
+ *
+ * But the east face cannot hold it. The tower's two ESE walls are 4.46 ft and 5.17 ft, split
+ * by a real 2.4 ft jog in the facade — and that is not an extraction artifact: the raw A-WALL
+ * face lines there measure 5.00, 4.88, 4.83, 4.82 and 4.79 ft, so the wall really is about
+ * 5 ft in the drawing.
+ *
+ * Two independent sources agree on the FACE and a third contradicts the WIDTH, so one of the
+ * numbers is wrong and it is not one this file can decide. It is left unplaced rather than
+ * narrowed to fit, because inventing a width would make the model agree with itself while
+ * disagreeing with the schedule the house is built from.
+ */
