@@ -217,7 +217,10 @@ describe("stair connections", () => {
     for (const c of model.stairConnections) {
       for (const d of exterior) {
         const m0 = d.treads[0]!;
-        const dist = Math.hypot(c.bottom[0] - (m0[0] + m0[2]) / 2, c.bottom[1] - (m0[1] + m0[3]) / 2);
+        const dist = Math.hypot(
+          c.bottom[0] - (m0[0] + m0[2]) / 2,
+          c.bottom[1] - (m0[1] + m0[3]) / 2,
+        );
         expect(dist, `${c.id} starts on exterior steps`).toBeGreaterThan(2);
       }
     }
@@ -248,24 +251,111 @@ describe("stair connections", () => {
       // about a hundredth of an inch of drift.
       expect(totalRise2, `${id} total rise`).toBeCloseTo(floorToFloor, 2);
       void totalRise;
-      // The riser must be one a person can climb. The IRC maximum is 7.75",
-      // and the extraction warns when it exceeds that — the main stair does,
-      // at 8.25", because each sheet is cut at its own floor and shows only
-      // part of the flight, leaving the assembled stair a few treads short.
-      // Arriving exactly at the floor matters more to the render than the
-      // riser being code-legal, so this bound is the generous one.
-      expect(flights[0]!.riseFt * 12, `${id} riser`).toBeGreaterThanOrEqual(6);
+      /*
+       * The riser must be one a person could climb. Arriving exactly at the
+       * floor matters more to the render than being code-legal, so the bounds
+       * are generous, and both ends are pressed by a real stair:
+       *
+       *   8.25"  the main stair, over the IRC's 7.75" maximum, because each
+       *          sheet is cut at its own floor and shows only part of the
+       *          flight — the assembled stair is a few treads short.
+       *   5.74"  the ADU stair, under the garage, whose two flights carry 21
+       *          drawn treads between them for one storey. Shallow, but that
+       *          is what the drawing has; its 10" going puts the flights
+       *          themselves at 30 degrees.
+       */
+      expect(flights[0]!.riseFt * 12, `${id} riser`).toBeGreaterThanOrEqual(5.5);
       expect(flights[0]!.riseFt * 12, `${id} riser`).toBeLessThan(8.5);
     }
   });
 
-  it("spans enough run to climb rather than teleport", () => {
+  it("makes the ADU stair one stairwell with a landing and a quarter turn", () => {
+    /*
+     * Tommy: "the stairwell for the ADU under the garage should be a single
+     * stairwell with a landing and a 90 degree turn as it descends from the
+     * garage opening."
+     *
+     * The drawing has exactly that — a 7-tread flight and a 14-tread flight at
+     * right angles — but they arrived as two unrelated stairs, because their
+     * ends are 7.06 ft apart and flights were joined within 5 ft. Distance
+     * alone cannot fix this: the main stair and the stair beside it have ends
+     * 6.40 ft apart and are NOT one stair. What separates them is that a flight
+     * has at most one flight above and one below, so the shortest link wins.
+     */
     const model = loadModel();
+    const byStair = new Map<string, typeof model.stairs>();
+    for (const f of model.stairs) {
+      if (!byStair.has(f.stairId)) byStair.set(f.stairId, []);
+      byStair.get(f.stairId)!.push(f);
+    }
+
+    const bearing = (f: (typeof model.stairs)[number]): number => {
+      const a = f.treads[0]!;
+      const b = f.treads[f.treads.length - 1]!;
+      return (
+        (Math.atan2((b[1] + b[3]) / 2 - (a[1] + a[3]) / 2, (b[0] + b[2]) / 2 - (a[0] + a[2]) / 2) *
+          180) /
+        Math.PI
+      );
+    };
+
+    // The ADU stair is the one whose flights turn a corner.
+    const turning = [...byStair.entries()].filter(([, flights]) => {
+      if (flights.length !== 2) return false;
+      const d = Math.abs(bearing(flights[0]!) - bearing(flights[1]!)) % 180;
+      return Math.min(d, 180 - d) > 60;
+    });
+    expect(turning.length, "expected one quarter-turn stair").toBe(1);
+
+    const [, flights] = turning[0]!;
+    expect(flights.every((f) => f.spansLevels)).toBe(true);
+    expect(flights[0]!.treads.length + flights[1]!.treads.length).toBe(21);
+    // The landing: the lower flight stops short of the floor above, and the
+    // upper one starts there.
+    const lower = flights.reduce((a, b) => (a.baseOffsetFt <= b.baseOffsetFt ? a : b));
+    const upper = flights.find((f) => f !== lower)!;
+    expect(lower.baseOffsetFt).toBe(0);
+    expect(upper.baseOffsetFt).toBeCloseTo((lower.treads.length + 1) * lower.riseFt, 2);
+  });
+
+  it("gives every ramp a climbable slope rather than a lift", () => {
+    /*
+     * Each connection is ONE FLIGHT, so its plan run and its rise belong
+     * together and their ratio is the pitch.
+     *
+     * The failure this guards is specific: a connection spanning a whole
+     * switchback measured 4.18 ft in plan against an 11 ft rise — a ratio of
+     * 2.6, which raised the player like a lift, because a switchback returns
+     * to near where it started. Per flight the worst here is 1.10, the main
+     * stair, which is steep for the same reason its riser is 8.25".
+     */
+    const model = loadModel();
+    expect(model.stairConnections.length).toBeGreaterThan(0);
     for (const c of model.stairConnections) {
       const run = Math.hypot(c.top[0] - c.bottom[0], c.top[1] - c.bottom[1]);
-      // One flight of a switchback gave a 5 ft run for an 11 ft rise, which
-      // shot the player up the stair instead of climbing it.
-      expect(run, c.id).toBeGreaterThan(6);
+      const rise = Math.abs(c.topFt - c.bottomFt);
+      expect(run, `${c.id} plan run`).toBeGreaterThan(3);
+      expect(rise / run, `${c.id} pitch`).toBeLessThan(1.2);
+    }
+  });
+
+  it("chains each stair's flights end to end, floor to floor", () => {
+    // A flight's head is the next flight's foot, and only the ends that are
+    // actually floors may hand the player between levels.
+    const model = loadModel();
+    const levels = model.levels.map((l) => l.elevation).sort((a, b) => a - b);
+    const bottoms = model.stairConnections.filter((c) => c.arrivesAtBottom);
+    const tops = model.stairConnections.filter((c) => c.arrivesAtTop);
+    expect(bottoms.length, "one ground-level foot per stair").toBe(tops.length);
+    for (const c of bottoms) expect(c.bottomFt).toBeCloseTo(levels[0]!, 2);
+    for (const c of tops) expect(c.topFt).toBeCloseTo(levels[levels.length - 1]!, 2);
+    // Every landing elevation is shared by exactly one head and one foot.
+    for (const c of model.stairConnections) {
+      if (c.arrivesAtTop) continue;
+      const next = model.stairConnections.find(
+        (o) => o !== c && Math.abs(o.bottomFt - c.topFt) < 0.01,
+      );
+      expect(next, `${c.id} head at ${c.topFt} has no flight above it`).toBeTruthy();
     }
   });
 
@@ -293,8 +383,7 @@ describe("stair elevations", () => {
     if (!byStair.has(f.stairId)) byStair.set(f.stairId, []);
     byStair.get(f.stairId)!.push(f);
   }
-  const floorOf = (id: string): number =>
-    model.levels.find((l) => l.id === id)?.elevation ?? 0;
+  const floorOf = (id: string): number => model.levels.find((l) => l.id === id)?.elevation ?? 0;
 
   /** Absolute height of a flight's last tread. */
   const topOf = (f: (typeof model.stairs)[number]): number =>
@@ -326,8 +415,10 @@ describe("stair elevations", () => {
       const last = flights[flights.length - 1]!;
       const ends = [floorOf(first.level) + first.baseOffsetFt, topOf(last) + last.riseFt];
       const touching = ends.filter((e) => floors.some((fl) => Math.abs(e - fl) < 0.02));
-      expect(touching.length, `${id} ends at ${ends.map((e) => e.toFixed(2)).join(" and ")}`)
-        .toBeGreaterThan(0);
+      expect(
+        touching.length,
+        `${id} ends at ${ends.map((e) => e.toFixed(2)).join(" and ")}`,
+      ).toBeGreaterThan(0);
     }
   });
 

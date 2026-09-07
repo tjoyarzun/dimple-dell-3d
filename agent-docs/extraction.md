@@ -12,13 +12,13 @@ independently confirmed by the DWG — but **the PDF pipeline is retired**. Do n
 
 ### Why the DWG is better, point for point
 
-| Problem with the PDF | With the DWG |
-|---|---|
-| Scale had to be calibrated (garage area, roof frontage, wall-thickness quantum) | `$INSUNITS = 1` — **one unit is one inch**, exact by construction |
+| Problem with the PDF                                                              | With the DWG                                                                                 |
+| --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Scale had to be calibrated (garage area, roof frontage, wall-thickness quantum)   | `$INSUNITS = 1` — **one unit is one inch**, exact by construction                            |
 | Walls inferred from stroke width, then parallel-paired out of furniture and hatch | Geometry is **layer-classified**: `A-WALL`, `I-WALL`, `S-FNDN`, `A-DOOR`, `A-GLAZ`, `S-STRS` |
-| Doors and windows unplaceable | `INSERT` entities carry position, rotation, and size **in the block name** |
-| Sheet border and title block had to be filtered out | Not present in model space |
-| Levels needed registering against each other | Both levels are in the **same model space** — X -583.4…-509.4 ft, Y 256…320 ft |
+| Doors and windows unplaceable                                                     | `INSERT` entities carry position, rotation, and size **in the block name**                   |
+| Sheet border and title block had to be filtered out                               | Not present in model space                                                                   |
+| Levels needed registering against each other                                      | Both levels are in the **same model space** — X -583.4…-509.4 ft, Y 256…320 ft               |
 
 Block names carry real sizes that match A501 exactly: `garage_door_216x96` is D217A (18'-0" x 8'-0"),
 `Door-Exterior-Single-Entry-...-Wood_Clad - 42_ x 96_` is D201 (3'-6" x 8'-0").
@@ -40,11 +40,11 @@ File Converter instead — it handles 2018 properly.
 
 The PDF analysis found two. Pooling both levels' DWG wall layers finds three:
 
-| Frame | Rotation | Aligned wall length |
-|---|---|---|
-| `main` | 69.701 deg | 2,305 ft |
-| `wing` | 80.000 deg | 1,696 ft |
-| `third` | 10.162 deg | 83 ft |
+| Frame   | Rotation   | Aligned wall length |
+| ------- | ---------- | ------------------- |
+| `main`  | 69.701 deg | 2,305 ft            |
+| `wing`  | 80.000 deg | 1,696 ft            |
+| `third` | 10.162 deg | 83 ft               |
 
 `main` and `wing` are **10.3 deg apart**, matching the PDF finding. The third is small but real.
 Frames are detected **once, pooled across both levels** — per-sheet detection lets the levels
@@ -61,11 +61,11 @@ drawing has them south, and the deck south when it should be north.
 
 Confirmed against `A-AREA-IDEN`, which carries room-name MTEXT at real coordinates:
 
-| Room | Plan position (ft) | |
-|---|---|---|
-| 2-CAR GARAGE | (-567.4, 276.2) | lowest Y = south, lowest X = west |
-| ENTRY | (-550.1, 289.2) | |
-| KITCHEN | (-553.6, 312.9) | highest Y = north, where the deck is |
+| Room         | Plan position (ft) |                                      |
+| ------------ | ------------------ | ------------------------------------ |
+| 2-CAR GARAGE | (-567.4, 276.2)    | lowest Y = south, lowest X = west    |
+| ENTRY        | (-550.1, 289.2)    |                                      |
+| KITCHEN      | (-553.6, 312.9)    | highest Y = north, where the deck is |
 
 ### Floor slabs: rectangles, not a polygon
 
@@ -80,10 +80,10 @@ Greedy rectangle meshing replaced it: grow right, then grow down while the full 
 It cannot split, needs no tie-breaking rule, and collapses ~24,000 cells into ~150 rectangles.
 **A floor is a mesh; a polygon was never the thing we needed.**
 
-| Level | Slab | Stated |
-|---|---|---|
-| L1 | 1,518 SF in 154 rects | 1,755 SF conditioned (-13%) |
-| L2 | 1,637 SF in 143 rects | 1,735 SF = 1,245 conditioned + 490 garage (-6%) |
+| Level | Slab                  | Stated                                          |
+| ----- | --------------------- | ----------------------------------------------- |
+| L1    | 1,518 SF in 154 rects | 1,755 SF conditioned (-13%)                     |
+| L2    | 1,637 SF in 143 rects | 1,735 SF = 1,245 conditioned + 490 garage (-6%) |
 
 The L1 shortfall is real and unexplained — likely walk-out areas whose enclosing walls sit on layers
 not in `SLAB_LAYERS`. Recorded rather than tuned away: the slab is a visual floor, not area truth.
@@ -93,12 +93,12 @@ not in `SLAB_LAYERS`. Recorded rather than tuned away: the slab is a visual floo
 `A-DOOR` / `A-GLAZ` INSERT entities carry an insertion point, a rotation, and their size inside the
 block name. Three name shapes appear, and a parser handling only the first drops the garage door:
 
-| Shape | Example | Size |
-|---|---|---|
-| imperial | `... - 32_ x 84_-2082405-2` | 32" x 84" |
-| metric | `... - 0650 x 2134mm-...` | 650 x 2134 mm |
-| bare | `garage_door_216x96-...` | 216" x 96" |
-| none | `Door-Sierra-Bi-Fold-Full_Glass-4-Panel-Outswing-Standard` | from A501 |
+| Shape    | Example                                                    | Size          |
+| -------- | ---------------------------------------------------------- | ------------- |
+| imperial | `... - 32_ x 84_-2082405-2`                                | 32" x 84"     |
+| metric   | `... - 0650 x 2134mm-...`                                  | 650 x 2134 mm |
+| bare     | `garage_door_216x96-...`                                   | 216" x 96"    |
+| none     | `Door-Sierra-Bi-Fold-Full_Glass-4-Panel-Outswing-Standard` | from A501     |
 
 The fourth shape is the living room's glass. Two families state no size anywhere in the name, and
 both are large exterior openings: the 12 ft bi-fold and the 6 ft sliding atrium door. They were
@@ -156,17 +156,58 @@ Two traps in the geometry:
   unrounded length and rounding afterwards leaves it thousandths past the wall end, which the
   schema's overrun check correctly rejects.
 
+### Stairs: what the drawing cannot tell you, and what settles it
+
+Three faults, all from the same source: each sheet is cut at its own floor, so a
+flight appears twice at two different lengths, is labelled `UP`/`DN` on at most
+one of them, and shares a stairwell with flights of a different stair.
+
+1. **A label belongs to ONE flight.** The main stair is a switchback labelled
+   once, at the foot of its lower flight. That label sat 2.90 ft from one
+   flight's end and 3.40 ft from the other's, and both read it — so both flights
+   climbed the same way, which is not a stair. Each label now goes to the single
+   flight it is nearest; a flight owning no label keeps the order it was drawn
+   in, which for the upper flight of that switchback is already right.
+2. **The fuller geometry must not overwrite a known direction.** A101 labels
+   that stair `UP` but shows only 5 of its 7 treads. Adopting A102's 7 treads
+   wholesale discarded the only statement of which way the stair runs.
+3. **Distance cannot decide where a landing is.** Measured here:
+
+   | Gap     | What it is                                                      |
+   | ------- | --------------------------------------------------------------- |
+   | 7.06 ft | the ADU stair's own two flights, either side of its landing     |
+   | 6.40 ft | the main stair's upper flight and the top of an unrelated stair |
+
+   The real landing is _wider_ than the false one, so no threshold separates
+   them. What does is that **a flight has at most one flight above it and one
+   below**: candidate links are taken shortest-first, and the loser is left with
+   nowhere to go. The ADU stair — one stairwell, a landing, a quarter turn from
+   the garage down to the ADU, which is how Tommy described it — comes out of
+   that and nothing else.
+
+Its riser lands at 5.74": 21 drawn treads for one storey, shallow but what the
+sheet has. The main stair's is 8.25", over the IRC maximum, because of fault 2's
+missing treads — recorded rather than fixed, since arriving exactly at the floor
+matters more to the render.
+
+**Walk mode needs one ramp per FLIGHT, not per stair.** A stair's two ends are
+the ends of a path, and a switchback returns to within 4.18 ft of where it
+started while climbing a full storey — interpolating height along that line is a
+lift. Each connection is now a single flight with its own absolute end
+elevations, and only the ends that are really floors hand the player between
+levels.
+
 ### Decks, guardrails, stairs and roof
 
 All four come from layers the drawing states directly, so there is far less inference than the walls
 needed.
 
-| Feature | Layer | How |
-|---|---|---|
-| Deck | `A-FLOR`, `A-FLOR-HRAL` | Bounded by floor edges and rails rather than walls, so it is *what encloses floor* **minus** the building, subtracted on one shared raster grid. 1,054 SF (L1), 559 SF (L2). |
-| Guardrails | `A-FLOR-HRAL` | Drawn as two lines a few inches apart; merged to one centreline and extruded 3'-0" per the sheet note *"36" MIN. … GUARDRAIL"*. 75 rails. |
-| Stairs | `S-STRS` | A ladder of tread lines, grouped by parallel bearing and proximity. 13 runs. |
-| Roof | `A-ROOF-OTLN`, `A-ROOF` (A103) | Outline rasterised like a slab. 2,725 SF including overhangs. |
+| Feature    | Layer                          | How                                                                                                                                                                          |
+| ---------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Deck       | `A-FLOR`, `A-FLOR-HRAL`        | Bounded by floor edges and rails rather than walls, so it is _what encloses floor_ **minus** the building, subtracted on one shared raster grid. 1,054 SF (L1), 559 SF (L2). |
+| Guardrails | `A-FLOR-HRAL`                  | Drawn as two lines a few inches apart; merged to one centreline and extruded 3'-0" per the sheet note _"36" MIN. … GUARDRAIL"_. 75 rails.                                    |
+| Stairs     | `S-STRS`                       | A ladder of tread lines, grouped by parallel bearing and proximity. 13 runs.                                                                                                 |
+| Roof       | `A-ROOF-OTLN`, `A-ROOF` (A103) | Outline rasterised like a slab. 2,725 SF including overhangs.                                                                                                                |
 
 **S-STRS draws TWO lines per tread** — the tread and its nosing, a couple of inches apart. Counting
 both doubles the tread count and halves the going, which showed up as a "20-tread" stair only 8 ft
@@ -213,8 +254,8 @@ than approximated.
 radius and both layer sets, and L2 slab (1,592) + deck (559) + ~2 ft overhangs comes to ~2,550. The
 roof covers the decks, which the A902 renders confirm are covered outdoor space.
 
-**Roof pitch is not modelled.** A103 carries no slope callouts. It does cite the code's *"low slope
-roof provisions … from 2 units vertical in 12"*, so these are shallow sheds and a flat plane is a
+**Roof pitch is not modelled.** A103 carries no slope callouts. It does cite the code's _"low slope
+roof provisions … from 2 units vertical in 12"_, so these are shallow sheds and a flat plane is a
 close approximation rather than a crude one. What it misses is the stepping between roof areas that
 gives the house its character; that needs eave and ridge heights read off elevations A201/A202.
 
@@ -240,15 +281,15 @@ nearest-label behaviour, and the HUD says which regime it is in.
 
 ### Materials: what is derivable and what is not
 
-| Material | Source | Status |
-|---|---|---|
-| Floor finishes | A501 room finish schedule + room regions | **Derived.** WOOD LAMINATE, TILE, SEALED CONCRETE, applied per room |
-| Glazing | Opening placements | **Derived.** Glass in every window and in doors whose A501 type says GLASS / LITE |
-| Standing-seam roof, composite decking, cable rail | Sheet notes | **Derived** as single materials |
-| **Stone veneer vs fibre-cement siding** | — | **NOT derivable.** Left unmodelled |
+| Material                                          | Source                                   | Status                                                                            |
+| ------------------------------------------------- | ---------------------------------------- | --------------------------------------------------------------------------------- |
+| Floor finishes                                    | A501 room finish schedule + room regions | **Derived.** WOOD LAMINATE, TILE, SEALED CONCRETE, applied per room               |
+| Glazing                                           | Opening placements                       | **Derived.** Glass in every window and in doors whose A501 type says GLASS / LITE |
+| Standing-seam roof, composite decking, cable rail | Sheet notes                              | **Derived** as single materials                                                   |
+| **Stone veneer vs fibre-cement siding**           | —                                        | **NOT derivable.** Left unmodelled                                                |
 
-The elevations name the materials in leader notes — *"MANUFACTURED ADHERED STONE VENEER SIDING"*,
-*"FIBER CEMENT HORIZONTAL SIDING - GRAY"* — but never tag which wall gets which. `A-WALL-PATT` holds
+The elevations name the materials in leader notes — _"MANUFACTURED ADHERED STONE VENEER SIDING"_,
+_"FIBER CEMENT HORIZONTAL SIDING - GRAY"_ — but never tag which wall gets which. `A-WALL-PATT` holds
 HATCH entities whose pattern names are Revit's generic ids (`FP_1`, `FP_2`), not material names, and
 their boundary points do not parse. Placing stone would therefore be guesswork, and the A902 renders
 make the stone masses prominent enough that guessing wrong would be obvious.
@@ -293,10 +334,10 @@ the model origin, but it offsets **X only**: `a102` and `a402` wall extents shar
 their Y bound to 13 decimal places (`320.0068545282499`). Vote on the X delta
 over wall segments agreeing in length, bearing and Y:
 
-| Pair | dx (ft) | Matches | Spread |
-|---|---|---|---|
-| a101 → a401 | 603.482 | 42 | 0.107 ft |
-| a102 → a402 | **611.109** | 44 | 0.161 ft |
+| Pair        | dx (ft)     | Matches | Spread   |
+| ----------- | ----------- | ------- | -------- |
+| a101 → a401 | 603.482     | 42      | 0.107 ft |
+| a102 → a402 | **611.109** | 44      | 0.161 ft |
 
 Every callout then lands inside a room, the worst 8.9 ft from its room tag:
 
@@ -316,7 +357,7 @@ tempting:
 
 1. **`A-FLOR-LEVL` label Y positions are true elevations** — the datum lines read
    `-11`, `0`, `23.738`, exactly the model's own datum. No Y calibration needed,
-   on elevations *and* sections.
+   on elevations _and_ sections.
 2. **`A-GLAZ-IDEN` / `A-DOOR-IDEN` carry mark tags on the opening centre.** Mark J
    tags at y=8.18 and spans 3→13 (centre 8.0); `D217A` tags at 4.17 and spans
    0→8 (centre 4.0).
@@ -324,10 +365,58 @@ tempting:
 Fitting bearing + offset through those anchors gives **0.027 ft RMS**. It is
 worthless. **An elevation shows one face, so its windows are collinear in plan** —
 the perpendicular spread of a202 view 1's three anchors is **0.00 ft**. Any
-bearing fits. Checking anchor *spacing* against plan spacing confirms the fit is
+bearing fits. Checking anchor _spacing_ against plan spacing confirms the fit is
 loose anyway: differences of 0.25–0.92 ft where they should be zero.
 
 **Test any registration for degeneracy before believing its residual.**
+
+### The way round it: do not fit the bearing at all
+
+Solved 2026-09-07. The trap only bites a _fit_. An elevation looks square-on at
+a wall, so its bearing IS that wall's bearing, which the plan already gives —
+which leaves exactly one unknown, the position along the view, and a single door
+tag fixes that. Nothing is fitted, so nothing can be degenerate.
+
+For A202's rear elevation, anchored on the `D202` tag at view x 23.8, two
+independent checks hold:
+
+- `D110`, a door on the **other level**, projects to view x 36.4 against its own
+  tag at 36.9, and to 0.1 ft of the rear wall's own plane;
+- the **tower**, whose height comes from A201's stated `T.O. ROOF` and not from
+  this method at all, matches the drawn silhouette to **0.02 ft**. That is the
+  control, and it is what makes the rest of the measurement usable.
+
+Registered the same way, **A201's front elevation fails that control** — the
+tower comes out up to 11 ft wrong, so its anchor tag or its handedness is not
+what it appears to be, and it is not used. One good view is worth more than four
+uncertain ones.
+
+A silhouette maximum is an **upper bound on everything at that view x**,
+whatever its depth. So it can prove a plane too high outright, and it can _fix_ a
+plane's height only where that plane is the model's topmost over a wide enough
+band to be sure the bound belongs to it. `tools/lib/elevation.ts` implements
+this, and the build log prints one line per plane. On A202:
+
+| Plane | Over                 | Topmost for | Model − drawn | Action                       |
+| ----- | -------------------- | ----------- | ------------- | ---------------------------- |
+| RP-6  | tower                | 14 ft       | −0.02         | control — agrees             |
+| RP-4  | living room, kitchen | 19 ft       | −0.14         | agrees                       |
+| RP-3  | kitchen, bedroom #2  | 16 ft       | **+3.55**     | eave lowered 3.55 ft         |
+| RP-5  | primary bedroom      | 4 ft        | −3.34         | band too narrow to attribute |
+| RP-2  | entry, laundry       | 3 ft        | −10.67        | band too narrow to attribute |
+
+RP-3 is the finding: the drawn silhouette over its band is flat at 16.58 ft
+while the plane stood at 20.13, which a bound makes impossible rather than
+merely unlikely. Tommy reported the roof over the kitchen and bedroom as looking
+too high before any of this was measured.
+
+**The inference it replaces was wrong in principle.** Each plane's eave used to
+come from the ceiling beneath it plus the rafter depth, which only holds where
+the ceiling follows the roof. Over a _stated flat_ ceiling the roof may sit
+anywhere above it, so those planes are inferred low; a plane with nothing stated
+beneath it was assumed vaulted at one fitted height, so it can be inferred high.
+The garage happened to corroborate (9.99 against A201's drawn 9.98) because a
+garage roof really does sit just above its ceiling.
 
 What the elevations do give, reliably:
 
@@ -340,7 +429,7 @@ What the elevations do give, reliably:
 ## Stepping the roof from the openings
 
 With plan↔elevation registration unsolved, the roof steps only where the drawing
-*forces* it. Window mark **J** is 2'-6" × 10'-0" on a 3'-0" sill — head at
+_forces_ it. Window mark **J** is 2'-6" × 10'-0" on a 3'-0" sill — head at
 **13'-0"**, two feet above A402's 11'-0" ceiling. The DWG block name
 (`Fixed - 30_ x 120_`) and the hand-transcribed A501 row agree exactly, so the
 window is right and a uniform ceiling is wrong. That is proof of a vault needing
@@ -364,7 +453,7 @@ wall it sits on. Test against the room footprint, not the strip.
 to vector outlines, so there is nothing to scrape. On A101 it returned 8 dimension strings for a
 sheet carrying hundreds.
 
-Don't build on it. The glyphs *are* present in the SVG as reusable `<defs>` shapes referenced by
+Don't build on it. The glyphs _are_ present in the SVG as reusable `<defs>` shapes referenced by
 `<use>`, so text is theoretically recoverable by mapping glyph ids to characters — but that is a
 much larger job than measuring the geometry directly, and the geometry is what we actually need.
 
@@ -376,12 +465,12 @@ pdftocairo -svg -f 10 -l 10 "<pdf>" a102.svg
 
 The sheets are effectively pure vector. A102 yields:
 
-| | |
-|---|---|
-| `<path>` elements | 34,703 |
-| straight segments recovered | 31,566 |
-| raster images | 2 |
-| distinct transforms | **2** (33,440 share `matrix(0, 0.12, 0.12, 0, 0, 0)`) |
+|                             |                                                       |
+| --------------------------- | ----------------------------------------------------- |
+| `<path>` elements           | 34,703                                                |
+| straight segments recovered | 31,566                                                |
+| raster images               | 2                                                     |
+| distinct transforms         | **2** (33,440 share `matrix(0, 0.12, 0.12, 0, 0, 0)`) |
 
 One coordinate space, no curves to approximate, no rasters to trace. About as good as this gets.
 
@@ -406,11 +495,11 @@ care about.
 
 ### Three independent confirmations
 
-| Check | Expected | Measured | Error |
-|---|---|---|---|
-| 2-car garage (room 217) area | 490 SF stated on A102 | 22.6 × 21.1 ft = **477 SF** | 2.7% |
+| Check                         | Expected                 | Measured                               | Error       |
+| ----------------------------- | ------------------------ | -------------------------------------- | ----------- |
+| 2-car garage (room 217) area  | 490 SF stated on A102    | 22.6 × 21.1 ft = **477 SF**            | 2.7%        |
 | A103 "roof frontage to slope" | `57'-2 1/2"` = 57.208 ft | segments at **57.43** and **56.74 ft** | brackets it |
-| Wall thickness quantum | whole inches | comb at exactly 1.5 units = **1.00"** | exact |
+| Wall thickness quantum        | whole inches             | comb at exactly 1.5 units = **1.00"**  | exact       |
 
 The garage residual is expected: the measurement is wall centerline to centerline, the stated area
 is interior.
@@ -419,11 +508,11 @@ is interior.
 
 Not arbitrary angles — this is the single most useful structural finding.
 
-| Frame | Rotation (page space) | Aligned length |
-|---|---|---|
-| `main` | **20.298°** | 82,263 |
-| `wing` | **10.001°** | 47,469 |
-| | **10.297° between them** | |
+| Frame  | Rotation (page space)    | Aligned length |
+| ------ | ------------------------ | -------------- |
+| `main` | **20.298°**              | 82,263         |
+| `wing` | **10.001°**              | 47,469         |
+|        | **10.297° between them** |                |
 
 Both blocks are internally rectilinear. Un-rotating each into its own local frame makes wall
 extraction, hand-correction, and 2D collision all tractable. The model schema carries a `frame` on
@@ -434,7 +523,7 @@ there.
 
 ## Identifying walls: pairing, not stroke width
 
-**Stroke width does not separate walls from non-walls.** It separates flattened *glyphs* from real
+**Stroke width does not separate walls from non-walls.** It separates flattened _glyphs_ from real
 linework — `w=2` has a median length of 0.97 units across 28,600 segments — but among linework the
 weights are mixed. The garage's own walls appear at `w=4`, `w=6`, and `w=13`.
 
@@ -455,13 +544,13 @@ Effect on A102: **6,857 candidate pairs → 180.**
 
 ### Resulting thickness distribution
 
-| Thickness | A101 (lower) | A102 (main) | Reading |
-|---|---|---|---|
-| 4.0" | 96 | 61 | interior 2x4 — the dominant wall |
-| 4.5" | 23 | 10 | 2x4 + gyp both faces |
-| 6.0" | 12 | 34 | exterior 2x6 |
-| 6.5" | 12 | 15 | 2x6 + gyp + sheathing |
-| 8.0"–9.5" | ~40 | ~24 | foundation / furred walls |
+| Thickness | A101 (lower) | A102 (main) | Reading                          |
+| --------- | ------------ | ----------- | -------------------------------- |
+| 4.0"      | 96           | 61          | interior 2x4 — the dominant wall |
+| 4.5"      | 23           | 10          | 2x4 + gyp both faces             |
+| 6.0"      | 12           | 34          | exterior 2x6                     |
+| 6.5"      | 12           | 15          | 2x6 + gyp + sheathing            |
+| 8.0"–9.5" | ~40          | ~24         | foundation / furred walls        |
 
 Architecturally coherent, which is the point: A101 is the walk-out level and carries far more thick
 wall, because it is partly below grade on concrete. A102 is framed. Wall counts land at **101 (L1)**
@@ -469,25 +558,25 @@ and **74 (L2)** walls ≥ 4 ft, plausible for 20 rooms per level.
 
 ## Constants (in `tools/lib/walls.ts`)
 
-| Constant | Value | Why |
-|---|---|---|
-| `UNITS_PER_FOOT` | 18 | derived above |
-| `MIN_SEGMENT_UNITS` | 12 (8") | below this is glyph strokes and hatch ticks |
-| `MIN_THICKNESS_UNITS` | 5.25 (3.5") | a bare 2x4 is the thinnest real wall |
-| `MAX_THICKNESS_UNITS` | 15 (10") | above this is cabinetry or dimension lines |
-| `MIN_OVERLAP_UNITS` | 36 (2 ft) | shorter co-runs are jamb details |
-| `SAME_LINE_UNITS` | 0.75 (0.5") | closer than this is one line drawn twice |
+| Constant              | Value       | Why                                         |
+| --------------------- | ----------- | ------------------------------------------- |
+| `UNITS_PER_FOOT`      | 18          | derived above                               |
+| `MIN_SEGMENT_UNITS`   | 12 (8")     | below this is glyph strokes and hatch ticks |
+| `MIN_THICKNESS_UNITS` | 5.25 (3.5") | a bare 2x4 is the thinnest real wall        |
+| `MAX_THICKNESS_UNITS` | 15 (10")    | above this is cabinetry or dimension lines  |
+| `MIN_OVERLAP_UNITS`   | 36 (2 ft)   | shorter co-runs are jamb details            |
+| `SAME_LINE_UNITS`     | 0.75 (0.5") | closer than this is one line drawn twice    |
 
 ## Heights, read off A301 (page 14)
 
 Nothing in a floor plan carries these. The building sections do, as level datums:
 
-| Marker | Elevation | Note |
-|---|---|---|
-| T.O. ROOF | `23' - 8 7/8"` | |
-| **SECOND LEVEL** | **`0' - 0"`** | the architect's datum |
-| FIRST LEVEL | `-11' - 0"` | |
-| T.O. FOOTING | `-12' - 4"` | |
+| Marker           | Elevation      | Note                  |
+| ---------------- | -------------- | --------------------- |
+| T.O. ROOF        | `23' - 8 7/8"` |                       |
+| **SECOND LEVEL** | **`0' - 0"`**  | the architect's datum |
+| FIRST LEVEL      | `-11' - 0"`    |                       |
+| T.O. FOOTING     | `-12' - 4"`    |                       |
 
 **Floor-to-floor is exactly 11'-0".** The model keeps this datum — second level at 0, first level
 negative — so every value is checkable against A301 without arithmetic. The renderer applies one
@@ -497,10 +586,10 @@ global offset to lift the model above y=0.
 
 This caught out the original plan, which assumed a single plate height per level.
 
-| Source | Room | Ceiling |
-|---|---|---|
-| A301 section dimension | Primary Bedroom 212 | `8' - 11"` |
-| A402 ceiling tag | Kitchen 203 / Pantry 220 / Bedroom #2 206 | `11' - 0"` |
+| Source                 | Room                                      | Ceiling    |
+| ---------------------- | ----------------------------------------- | ---------- |
+| A301 section dimension | Primary Bedroom 212                       | `8' - 11"` |
+| A402 ceiling tag       | Kitchen 203 / Pantry 220 / Bedroom #2 206 | `11' - 0"` |
 
 Both are on the second level. The house has several shed roofs at different heights, so a room's
 ceiling depends on which roof volume it sits under — the Living Room 202 is visibly taller than the
@@ -512,16 +601,16 @@ sections cross-check them.
 
 ## Deriving the building envelope: four approaches, none sufficient
 
-Recorded in full because each failed for a *different* reason, and the pattern is the point.
+Recorded in full because each failed for a _different_ reason, and the pattern is the point.
 
-| # | Approach | Result | Why it failed |
-|---|---|---|---|
-| 1 | Snap/extend/close the detected walls | 83 -> 89 dangling ends (L1) | The dangling endpoints are **missing walls, not misaligned corners**. There is nothing on the far side to snap to. |
-| 2 | Rasterise floor-plan linework, close, flood-fill | converged ~1,330 SF vs ~1,735 expected | The garage door `D217A` is **18'-0" wide** — an 18 ft hole in the perimeter. No closing radius bridges it without rounding every corner by 9 ft. |
-| 3 | Same, but bridge gaps *along* wall lines (up to 20 ft) + open to shave spurs | garage still missing; boundary cut diagonally | Any single remaining perimeter gap lets the fill escape; the trace then follows an interior ridge line instead of the eaves. |
-| 4 | Concave hull of roof-plan linework | 4,355-5,029 SF vs ~1,735 expected | The roof sheet also carries decks, contours and property lines. A hull cannot tell them from the roof, because a hull only knows "outermost". |
+| #   | Approach                                                                     | Result                                        | Why it failed                                                                                                                                    |
+| --- | ---------------------------------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | Snap/extend/close the detected walls                                         | 83 -> 89 dangling ends (L1)                   | The dangling endpoints are **missing walls, not misaligned corners**. There is nothing on the far side to snap to.                               |
+| 2   | Rasterise floor-plan linework, close, flood-fill                             | converged ~1,330 SF vs ~1,735 expected        | The garage door `D217A` is **18'-0" wide** — an 18 ft hole in the perimeter. No closing radius bridges it without rounding every corner by 9 ft. |
+| 3   | Same, but bridge gaps _along_ wall lines (up to 20 ft) + open to shave spurs | garage still missing; boundary cut diagonally | Any single remaining perimeter gap lets the fill escape; the trace then follows an interior ridge line instead of the eaves.                     |
+| 4   | Concave hull of roof-plan linework                                           | 4,355-5,029 SF vs ~1,735 expected             | The roof sheet also carries decks, contours and property lines. A hull cannot tell them from the roof, because a hull only knows "outermost".    |
 
-**One real bug was found and fixed along the way.** `isPageAligned` tested `bearingDelta(bearing, 0) < 1.5`, which is true only for *horizontal* lines — `bearingDelta(90, 0)` returns 90, not 0. Every **vertical** sheet-border and title-block rule passed the filter. On A103 that admitted three 93.9 ft verticals at x = 3.0, 130.9 and 142.9 ft, which dominated the raster grid. Fixed in both `walls.ts` and `footprint.ts`; the filter now tests both axes.
+**One real bug was found and fixed along the way.** `isPageAligned` tested `bearingDelta(bearing, 0) < 1.5`, which is true only for _horizontal_ lines — `bearingDelta(90, 0)` returns 90, not 0. Every **vertical** sheet-border and title-block rule passed the filter. On A103 that admitted three 93.9 ft verticals at x = 3.0, 130.9 and 142.9 ft, which dominated the raster grid. Fixed in both `walls.ts` and `footprint.ts`; the filter now tests both axes.
 
 **Conclusion: the envelope must be authored by hand.** This is not a tuning problem. The drawing's exterior boundary is genuinely broken — by large openings, by walls the pairing never saw, and by site linework that is indistinguishable from building linework without human judgement. The approved plan anticipated exactly this fallback, and the JSON schema is the boundary that makes it cost time rather than architecture.
 
@@ -529,7 +618,7 @@ The hand-trace is bounded: one closed polygon per level, roughly 20 vertices, re
 
 ## What this does not solve
 
-- **Openings.** Door and window positions are *not* derived from the linework. They come from the
+- **Openings.** Door and window positions are _not_ derived from the linework. They come from the
   A501 schedules (42 doors, 24 window types, all with exact sizes) and are placed by hand against
   the plan. The schedule is authoritative and far more reliable than inferring gaps.
 - **Which wall is which.** The detector emits centerlines, not room boundaries. Assigning walls to

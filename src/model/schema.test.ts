@@ -263,7 +263,8 @@ describe("wall joints and site walls", () => {
     const dx = b[0]! - a[0]!;
     const dy = b[1]! - a[1]!;
     const l2 = dx * dx + dy * dy;
-    const t = l2 === 0 ? 0 : Math.max(0, Math.min(1, ((p[0]! - a[0]!) * dx + (p[1]! - a[1]!) * dy) / l2));
+    const t =
+      l2 === 0 ? 0 : Math.max(0, Math.min(1, ((p[0]! - a[0]!) * dx + (p[1]! - a[1]!) * dy) / l2));
     return Math.hypot(p[0]! - (a[0]! + t * dx), p[1]! - (a[1]! + t * dy));
   };
 
@@ -346,9 +347,7 @@ describe("driveway", () => {
     expect(model.driveway.rects.length).toBeGreaterThan(0);
 
     const door = model.walls
-      .flatMap((w) =>
-        w.openings.map((o) => ({ w, o, spec: model.openings[o.ref] })),
-      )
+      .flatMap((w) => w.openings.map((o) => ({ w, o, spec: model.openings[o.ref] })))
       // By TYPE, not by width: the living room's 12 ft bi-fold is also over
       // 10 ft wide, and matching on width picked it instead — which moved the
       // driveway anchor to the north side of the house.
@@ -365,10 +364,7 @@ describe("driveway", () => {
     const b = toPlan(door!.w.end);
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
     const frac = (door!.o.offset + door!.spec!.width / 2) / len;
-    const centre: [number, number] = [
-      a[0] + (b[0] - a[0]) * frac,
-      a[1] + (b[1] - a[1]) * frac,
-    ];
+    const centre: [number, number] = [a[0] + (b[0] - a[0]) * frac, a[1] + (b[1] - a[1]) * frac];
 
     let nearest = Infinity;
     for (const [x, y, w, h] of model.driveway.rects) {
@@ -412,10 +408,7 @@ describe("driveway", () => {
     const rects = model.driveway.rects;
     const xs = rects.flatMap((r) => [r[0], r[0] + r[2]]);
     const ys = rects.flatMap((r) => [r[1], r[1] + r[3]]);
-    const span = Math.max(
-      Math.max(...xs) - Math.min(...xs),
-      Math.max(...ys) - Math.min(...ys),
-    );
+    const span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
     // The apron alone spans about 25 ft; with the drive it is over 60.
     expect(span, "paving reaches only as far as the apron").toBeGreaterThan(45);
   });
@@ -575,12 +568,10 @@ describe("surfaces are solid and do not overlap", () => {
   }
 
   const surfaces: [string, readonly Rect[]][] = [
-    ...model.levels.flatMap(
-      (l): [string, readonly Rect[]][] => [
-        [`${l.id} slab`, l.slab],
-        [`${l.id} deck`, l.deck],
-      ],
-    ),
+    ...model.levels.flatMap((l): [string, readonly Rect[]][] => [
+      [`${l.id} slab`, l.slab],
+      [`${l.id} deck`, l.deck],
+    ]),
     ...model.roof.map((r, i): [string, readonly Rect[]] => [`roof ${i}`, r.rects]),
     ["driveway", model.driveway.rects],
   ];
@@ -741,6 +732,40 @@ describe("the tower's clerestory", () => {
     }
   });
 
+  it("puts three transoms above the living room's bi-fold", () => {
+    /*
+     * Tommy: "there should be windows above the rear large sliding door."
+     *
+     * A202 tags marks L, N and L at view x 19.8, 24.2 and 28.8, all at y 11.0,
+     * against the D202 door tag at 23.8 — inside the door's 17.8..29.8 span and
+     * above its 8'-4" head. The sheet also carries `Fixed - 36_ x 54_` twice
+     * and `Fixed - 64_ x 54_` once, which are marks L and N, and NEITHER block
+     * appears on A101 or A102: the plans cut at about 4 ft, so an 8'-7" sill is
+     * not on them. Same reason mark B is placed by hand.
+     */
+    const door = Object.entries(model.openings).find(([, o]) => o.a501Mark === "D202")!;
+    const wall = model.walls.find((w) => w.openings.some((o) => o.ref === door[0]))!;
+    const doorRef = wall.openings.find((o) => o.ref === door[0])!;
+    const head = door[1].height; // sill is 0 on a door
+
+    const transoms = wall.openings
+      .map((o) => ({ o, spec: model.openings[o.ref]! }))
+      .filter((x) => x.spec.kind === "window" && (x.spec.sill ?? 0) >= head);
+    expect(transoms.length, "three transoms over the bi-fold").toBe(3);
+
+    // All three heads level, and all three inside the door's own span.
+    const heads = transoms.map((x) => (x.spec.sill ?? 0) + x.spec.height);
+    expect(Math.max(...heads) - Math.min(...heads)).toBeLessThan(0.01);
+    for (const t of transoms) {
+      expect(t.o.offset).toBeGreaterThanOrEqual(doorRef.offset);
+      expect(t.o.offset + t.spec.width).toBeLessThanOrEqual(doorRef.offset + door[1].width + 0.01);
+      expect(t.spec.glazed || t.spec.kind === "window").toBe(true);
+    }
+    // 3 + 5'-4" + 3 in a 12 ft opening leaves 8" of jamb and mullion.
+    const glass = transoms.reduce((n, t) => n + t.spec.width, 0);
+    expect(door[1].width - glass).toBeCloseTo(0.667, 1);
+  });
+
   it("leaves mark ZA unplaced while its width and its wall disagree", () => {
     /*
      * ZA is the louvered stairwell vent, 7'-0" x 2'-0" per A501. Tommy says the
@@ -824,6 +849,39 @@ describe("roof heights step by what is beneath them", () => {
       if (plane.tower) continue;
       expect(range(plane)[1], plane.id).toBeLessThan(peak);
     }
+  });
+
+  it("brings the bedroom wing's roof down to the height A202 draws", () => {
+    /*
+     * Tommy: "the roof above the kitchen and bedroom two looks too high — it
+     * should be similar to the master bedroom." A202's rear elevation settles
+     * it, and the measurement is in the build log.
+     *
+     * Registering that view — bearing from the wall it faces, origin from the
+     * D202 door tag — and reading the drawn roof outline column by column, the
+     * silhouette over view x 35..48 is flat at 16.58 ft while the plane there
+     * stood at 20.13. A silhouette maximum is an upper bound on everything at
+     * that x whatever its depth, so 20.13 was impossible, not merely unlikely.
+     * The plane's eave came down 3.55 ft.
+     *
+     * The registration's control is the tower: its height comes from A201's
+     * stated T.O. ROOF and not from this method, and it agrees with the same
+     * silhouette to 0.02 ft.
+     */
+    const wing = planeOver(/BEDROOM #2/i);
+    const primary = planeOver(/PRIMARY BEDROOM/i);
+    expect(range(wing)[1]).toBeLessThan(17.5);
+    // "Similar to the master bedroom" — within about a storey's framing, not
+    // the 6.7 ft it was.
+    expect(range(wing)[1] - range(primary)[1]).toBeLessThan(3.5);
+  });
+
+  it("keeps the vaulted great room where the elevation puts it", () => {
+    // The same measurement that lowered the bedroom wing left this plane alone:
+    // it agrees with A202's silhouette to 0.05 ft over 19 ft of view. The
+    // kitchen straddles the two planes, so its ceiling steps.
+    const vault = planeOver(/LIVING ROOM/i);
+    expect(range(vault)[1]).toBeCloseTo(20.46, 0);
   });
 
   it("gives the roof the stepped range the elevations show", () => {

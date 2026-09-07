@@ -272,14 +272,30 @@ export const Stair = z.object({
  * spans the 11 ft floor-to-floor, because the main stair is a switchback and
  * the flights either side of its landing are separate runs.
  */
+/**
+ * A walkable ramp: ONE FLIGHT of a stair that spans the levels.
+ *
+ * Per flight rather than per stair, because a stair's two ends are the ends of
+ * a PATH, not of a straight line. A switchback returns to within 4.18 ft of
+ * where it started while climbing a full storey, and interpolating height along
+ * that line makes the stair behave like a lift. Each flight is straight.
+ */
 export const StairConnection = z.object({
   id: z.string(),
   fromLevel: z.string(),
   toLevel: z.string(),
-  /** Foot of the climb, in PLAN coordinates. */
+  /** Foot of this flight, in PLAN coordinates. */
   bottom: Point,
-  /** Head of the climb, in PLAN coordinates. */
+  /** Head of this flight, in PLAN coordinates. */
   top: Point,
+  /** Absolute elevation at the foot, feet — a floor or a landing. */
+  bottomFt: z.number(),
+  /** Absolute elevation at the head, feet. */
+  topFt: z.number(),
+  /** The foot of this flight IS the lower floor, so arriving there changes level. */
+  arrivesAtBottom: z.boolean().default(true),
+  /** The head of this flight IS the upper floor. False at a mid-stair landing. */
+  arrivesAtTop: z.boolean().default(true),
   widthFt: z.number().positive(),
 });
 

@@ -162,6 +162,14 @@ export function extractStairs(segs: Seg[], minTreads = 3): StairRun[] {
   return runs;
 }
 
+/**
+ * How far a UP/DN label can sit from the flight it describes.
+ *
+ * Generous, because the label sits beside the stair rather than on it. Ownership
+ * (see `ownLabels`) is what keeps that generosity from doing damage.
+ */
+const LABEL_REACH_FT = 14;
+
 /** An UP / DN label with its position, from S-STRS-IDEN. */
 export interface DirectionLabel {
   word: "up" | "down";
@@ -177,6 +185,8 @@ export interface Flight {
   onBothSheets: boolean;
   /** The sheet labelled it DN: it leaves this floor going DOWN. */
   descends: boolean;
+  /** A UP/DN label fixed this flight's direction, rather than the drawn order. */
+  labelled: boolean;
 }
 
 /** A stair: one or more flights, with heights that actually stack. */
@@ -214,12 +224,12 @@ const midOf = (t: [number, number, number, number]): [number, number] => [
 function orientToClimb(
   treads: [number, number, number, number][],
   labels: DirectionLabel[],
-): { treads: [number, number, number, number][]; descends: boolean } {
+): { treads: [number, number, number, number][]; descends: boolean; labelled: boolean } {
   const a = midOf(treads[0]!);
   const b = midOf(treads[treads.length - 1]!);
 
   let best: DirectionLabel | null = null;
-  let bestD = 14;
+  let bestD = LABEL_REACH_FT;
   let atFirst = true;
   for (const l of labels) {
     const dA = Math.hypot(l.at[0] - a[0], l.at[1] - a[1]);
@@ -231,13 +241,50 @@ function orientToClimb(
       atFirst = dA <= dB;
     }
   }
-  if (!best) return { treads, descends: false };
+  if (!best) return { treads, descends: false, labelled: false };
 
   // treads[0] must end up at the label (the start of travel); then, for a
   // descent, the whole flight is flipped so the BOTTOM comes first.
   let out = atFirst ? treads : [...treads].reverse();
   if (best.word === "down") out = [...out].reverse();
-  return { treads: out, descends: best.word === "down" };
+  return { treads: out, descends: best.word === "down", labelled: true };
+}
+
+/**
+ * Give each label to the ONE flight it is nearest, and no other.
+ *
+ * The main stair is a switchback: two parallel flights, 4 ft apart, sharing a
+ * landing at their east end — and the sheet labels it ONCE, at the foot of the
+ * lower flight. Letting every flight within 14 ft read that label made both
+ * flights climb the same way, because the label sat 2.90 ft from one flight's
+ * end and 3.40 ft from the other's. Two parallel flights climbing in the same
+ * direction is not a stair, and it left the main stair as two disconnected
+ * 5 ft descents once flights were required to meet head to foot.
+ *
+ * A flight that owns no label keeps the order it was drawn in, which for the
+ * upper flight of that switchback is already correct.
+ */
+function ownLabels(
+  runs: StairRun[],
+  labels: DirectionLabel[],
+): DirectionLabel[][] {
+  const owned: DirectionLabel[][] = runs.map(() => []);
+  for (const l of labels) {
+    let best = -1;
+    let bestD = LABEL_REACH_FT;
+    runs.forEach((run, i) => {
+      for (const t of [run.treads[0]!, run.treads[run.treads.length - 1]!]) {
+        const m = midOf(t);
+        const d = Math.hypot(l.at[0] - m[0], l.at[1] - m[1]);
+        if (d < bestD) {
+          bestD = d;
+          best = i;
+        }
+      }
+    });
+    if (best >= 0) owned[best]!.push(l);
+  }
+  return owned;
 }
 
 /**
@@ -263,16 +310,23 @@ function sameFlight(a: Flight, b: Flight, tolFt = 0.75): boolean {
 }
 
 /**
- * Landing gap: two flights of one stair meet across a landing this wide.
+ * How far apart two flights of one stair can be, measured end to end.
  *
- * Chosen from a plateau, not tuned. Sweeping 3 to 6 ft gives two stable
- * answers: below 4.5 ft the main stair loses a flight and its derived riser
- * comes out at 10.15", which the IRC's 7.75" maximum rules out outright; from
- * 4.5 to 6 ft the result does not change at all, and both level-spanning stairs
- * land on 6.60" and 7.33" risers. 5 ft is the middle of that plateau, and is
- * also about the depth a real landing has.
+ * Deliberately generous, because DISTANCE ALONE CANNOT DECIDE THIS. Measured on
+ * this drawing:
+ *
+ *   7.06 ft  the ADU stair's own two flights, either side of its landing —
+ *            genuinely one stair
+ *   6.40 ft  the main stair and the stair beside it, whose ends happen to face
+ *            each other across a corridor — genuinely two stairs
+ *
+ * No threshold separates those, and an earlier 5 ft one split the ADU stair in
+ * half while a 7.07 ft one (a landing's diagonal) welded the other two together
+ * into a 34-riser stair with a 3.77" rise. What settles it is not the gap but
+ * the matching: see `linkFlights`.
  */
-const LANDING_FT = 5;
+const LANDING_REACH_FT = 8;
+
 /** Fallback riser where the drop is not floor-to-floor (exterior steps). */
 const STANDARD_RISER_FT = 7.5 / 12;
 
@@ -304,12 +358,14 @@ export function assembleStairs(
   // 1. Orient every run to climb, and flatten.
   let flights: Flight[] = [];
   for (const sheet of perSheet) {
-    for (const run of sheet.runs) {
-      const oriented = orientToClimb(run.treads, sheet.labels);
+    const owned = ownLabels(sheet.runs, sheet.labels);
+    for (const [i, run] of sheet.runs.entries()) {
+      const oriented = orientToClimb(run.treads, owned[i]!);
       flights.push({
         level: sheet.level,
         treads: oriented.treads,
         descends: oriented.descends,
+        labelled: oriented.labelled,
         onBothSheets: false,
       });
     }
@@ -322,11 +378,33 @@ export function assembleStairs(
     const dup = kept.find((k) => sameFlight(k, f));
     if (dup) {
       if (dup.level !== f.level) dup.onBothSheets = true;
-      // Keep whichever sheet shows MORE of the flight; a sheet cut at its own
-      // floor shows only part of it.
+      /*
+       * Keep whichever sheet shows MORE of the flight — a sheet cut at its own
+       * floor shows only part of it — but NOT at the cost of a known direction.
+       *
+       * The main stair is labelled UP once, on A101, which shows 5 treads of
+       * its lower flight; A102 shows all 7 but carries no label there. Taking
+       * A102's geometry wholesale discarded the only statement of which way
+       * that stair runs, and the flight reverted to the order it happened to be
+       * drawn in, which is backwards. So the longer geometry is adopted and
+       * then turned to agree with the labelled direction.
+       */
       if (f.treads.length > dup.treads.length) {
-        dup.treads = f.treads;
-        dup.descends = f.descends;
+        const keepDirection = dup.labelled && !f.labelled;
+        let treads = f.treads;
+        if (keepDirection) {
+          const travel = (rows: typeof treads): [number, number] => {
+            const a = midOf(rows[0]!);
+            const b = midOf(rows[rows.length - 1]!);
+            return [b[0] - a[0], b[1] - a[1]];
+          };
+          const [dx, dy] = travel(dup.treads);
+          const [fx, fy] = travel(treads);
+          if (dx * fx + dy * fy < 0) treads = [...treads].reverse();
+        }
+        dup.treads = treads;
+        if (!keepDirection) dup.descends = f.descends;
+        dup.labelled = dup.labelled || f.labelled;
       }
       // Measure from the LOWER floor either way: that is the one you stand on.
       if ((levelElevation[f.level] ?? 0) < (levelElevation[dup.level] ?? 0)) dup.level = f.level;
@@ -336,22 +414,45 @@ export function assembleStairs(
   }
   flights = kept;
 
-  // 3. Cluster flights into stairs: an end within a landing of another end.
+  /*
+   * 3. Chain flights into stairs by MATCHING, not by proximity alone.
+   *
+   * A flight has at most one flight below it and at most one above it. That
+   * constraint is what separates a landing from a coincidence: the main stair's
+   * upper flight sits 4.2 ft from its own lower flight and 6.4 ft from the top
+   * of an unrelated stair, and taking the shortest link first claims the right
+   * one and leaves the wrong one with nowhere to go. Both flights are oriented
+   * bottom-first by `orientToClimb`, so head and foot are already known.
+   */
+  const foot = (f: Flight): [number, number] => midOf(f.treads[0]!);
+  const head = (f: Flight): [number, number] => midOf(f.treads[f.treads.length - 1]!);
   const parent = flights.map((_, i) => i);
   const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i]!)));
   const union = (i: number, j: number): void => {
     parent[find(i)] = find(j);
   };
+
+  const links: { i: number; j: number; d: number }[] = [];
   for (let i = 0; i < flights.length; i++) {
-    for (let j = i + 1; j < flights.length; j++) {
-      const ends = (f: Flight) => [midOf(f.treads[0]!), midOf(f.treads[f.treads.length - 1]!)];
-      const [ai, bi] = ends(flights[i]!);
-      const [aj, bj] = ends(flights[j]!);
-      const close = [ai, bi].some((p) =>
-        [aj, bj].some((q) => Math.hypot(p![0] - q![0], p![1] - q![1]) < LANDING_FT),
-      );
-      if (close) union(i, j);
+    for (let j = 0; j < flights.length; j++) {
+      if (i === j) continue;
+      const h = head(flights[i]!);
+      const t = foot(flights[j]!);
+      const d = Math.hypot(h[0] - t[0], h[1] - t[1]);
+      if (d < LANDING_REACH_FT) links.push({ i, j, d });
     }
+  }
+  links.sort((a, b) => a.d - b.d);
+
+  const hasAbove = new Set<number>();
+  const hasBelow = new Set<number>();
+  for (const l of links) {
+    if (hasAbove.has(l.i) || hasBelow.has(l.j)) continue;
+    // Would close a loop: the two are already one stair.
+    if (find(l.i) === find(l.j)) continue;
+    hasAbove.add(l.i);
+    hasBelow.add(l.j);
+    union(l.i, l.j);
   }
 
   const groups = new Map<number, number[]>();
@@ -371,19 +472,17 @@ export function assembleStairs(
 
     // Order the flights bottom to top: start from the one whose foot is not
     // near any other flight's head, then chain.
-    const head = (f: Flight): [number, number] => midOf(f.treads[f.treads.length - 1]!);
-    const foot = (f: Flight): [number, number] => midOf(f.treads[0]!);
     const remaining = [...group];
     const chain: Flight[] = [];
     let current =
       remaining.find(
-        (f) => !remaining.some((o) => o !== f && Math.hypot(...sub(foot(f), head(o))) < LANDING_FT),
+        (f) => !remaining.some((o) => o !== f && Math.hypot(...sub(foot(f), head(o))) < LANDING_REACH_FT),
       ) ?? remaining[0]!;
     while (current) {
       chain.push(current);
       remaining.splice(remaining.indexOf(current), 1);
       const h = head(current);
-      current = remaining.find((f) => Math.hypot(...sub(foot(f), h)) < LANDING_FT) ?? remaining[0]!;
+      current = remaining.find((f) => Math.hypot(...sub(foot(f), h)) < LANDING_REACH_FT) ?? remaining[0]!;
       if (remaining.length === 0) break;
     }
 

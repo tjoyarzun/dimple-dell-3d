@@ -28,8 +28,11 @@ interface StairZone {
   tx: number;
   tz: number;
   halfWidth: number;
+  /** World Y at the foot and head of THIS flight — a floor or a landing. */
   bottomY: number;
   topY: number;
+  arrivesAtBottom: boolean;
+  arrivesAtTop: boolean;
 }
 
 /**
@@ -59,8 +62,6 @@ export function WalkMode({ model, levelId, onExit, onRoomChange, onLevelChange }
   const floorY = (level?.elevation ?? 0) + off.y;
 
   const zones = useMemo<StairZone[]>(() => {
-    const elev = (id: string): number =>
-      (model.levels.find((l) => l.id === id)?.elevation ?? 0) + off.y;
     return model.stairConnections.map((c) => {
       const [bx, bz] = planToWorldXZ(c.bottom, off);
       const [tx, tz] = planToWorldXZ(c.top, off);
@@ -72,11 +73,22 @@ export function WalkMode({ model, levelId, onExit, onRoomChange, onLevelChange }
         tx,
         tz,
         halfWidth: c.widthFt / 2 + 0.5,
-        bottomY: elev(c.fromLevel),
-        topY: elev(c.toLevel),
+        /*
+         * This FLIGHT's own ends, not the two levels'.
+         *
+         * A zone is one flight, so its foot may be a landing rather than a
+         * floor. Using the level elevations here would make every flight climb
+         * the whole storey, which on a switchback meant walking 4 ft and rising
+         * 11 — and the same numbers then teleported the player upstairs from
+         * the mid-stair landing.
+         */
+        bottomY: c.bottomFt + off.y,
+        topY: c.topFt + off.y,
+        arrivesAtBottom: c.arrivesAtBottom,
+        arrivesAtTop: c.arrivesAtTop,
       };
     });
-  }, [model.stairConnections, model.levels, off]);
+  }, [model.stairConnections, off]);
 
   const rooms = useMemo(
     () =>
@@ -203,8 +215,13 @@ export function WalkMode({ model, levelId, onExit, onRoomChange, onLevelChange }
       // very last inch meant a player could climb to the top and never arrive.
       // The thresholds do not overlap, so arriving does not immediately bounce
       // the player back.
-      if (t > 0.85 && levelId === zone.fromLevel) onLevelChange(zone.toLevel);
-      else if (t < 0.15 && levelId === zone.toLevel) onLevelChange(zone.fromLevel);
+      // Only at an end that IS a floor. The head of a lower flight is a
+      // landing, and arriving on it must not hand the player upstairs.
+      if (zone.arrivesAtTop && t > 0.85 && levelId === zone.fromLevel) {
+        onLevelChange(zone.toLevel);
+      } else if (zone.arrivesAtBottom && t < 0.15 && levelId === zone.toLevel) {
+        onLevelChange(zone.fromLevel);
+      }
     } else {
       // Off the stairs the player never leaves the floor.
       camera.position.y = floorY + EYE_HEIGHT_FT;

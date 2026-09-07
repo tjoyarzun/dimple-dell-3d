@@ -55,6 +55,12 @@ import { registerRcp, ceilingCallouts, assignCeilings } from "./lib/rcp.ts";
 import { readDimensions, type PlanDimension } from "./lib/dimensions.ts";
 import { buildDriveway } from "./lib/site.ts";
 import { buildRoofPlanes, planeHeightAt } from "./lib/roof.ts";
+import {
+  ELEVATION_VIEWS,
+  measureRoofPlanes,
+  MIN_TOPMOST_FT,
+  HEIGHT_TOLERANCE_FT,
+} from "./lib/elevation.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, "out");
@@ -613,6 +619,51 @@ const walls = loaded.flatMap(({ segs, level, ents }) => {
     });
 });
 
+/*
+ * A site retaining wall drawn on both plans is ONE wall.
+ *
+ * The site work sits outside the building, so both A101 and A102 draw the same
+ * concrete — and the extraction, which reads each sheet as its own level, made
+ * two 3 ft walls out of it: one from -11 to -8 and one from 0 to +3, with 8 ft
+ * of nothing between them. Five pairs, all flanking the east exterior stair.
+ *
+ * The UPPER copy is the real one. A002's site work is drawn at the upper grade —
+ * the driveway is placed on L2 for the same reason, because it meets the garage
+ * floor — and these walls hold the earth back alongside a stair that descends
+ * FROM that grade, so their tops are at it. The lower copy is buried.
+ */
+{
+  const planEnds = (w: (typeof walls)[number]): [[number, number], [number, number]] => {
+    const f = frames.find((x) => x.id === w.frame);
+    const rad = f ? (f.rotationDeg * Math.PI) / 180 : 0;
+    const tp = (p2: readonly [number, number]): [number, number] => [
+      p2[0] * Math.cos(rad) - p2[1] * Math.sin(rad),
+      p2[0] * Math.sin(rad) + p2[1] * Math.cos(rad),
+    ];
+    return [tp(w.start), tp(w.end)];
+  };
+  const upperId = LEVELS[LEVELS.length - 1]!.id;
+  const upper = walls
+    .filter((w) => w.height === RETAINING_WALL_FT && w.level === upperId)
+    .map(planEnds);
+  const duplicated = walls.filter((w) => {
+    if (w.height !== RETAINING_WALL_FT || w.level === upperId) return false;
+    const [a, b] = planEnds(w);
+    return upper.some(([c, d]) => {
+      const same = Math.max(Math.hypot(a[0] - c[0], a[1] - c[1]), Math.hypot(b[0] - d[0], b[1] - d[1]));
+      const flipped = Math.max(Math.hypot(a[0] - d[0], a[1] - d[1]), Math.hypot(b[0] - c[0], b[1] - c[1]));
+      return Math.min(same, flipped) < 2;
+    });
+  });
+  for (const w of duplicated) walls.splice(walls.indexOf(w), 1);
+  if (duplicated.length > 0) {
+    console.log(
+      `   dropped ${duplicated.length} buried duplicate${duplicated.length === 1 ? "" : "s"} of ` +
+        `site retaining walls drawn on both plans: ${duplicated.map((w) => w.id).join(", ")}`,
+    );
+  }
+}
+
 /**
  * The driveway.
  *
@@ -814,6 +865,10 @@ const stairConnections: {
   toLevel: string;
   bottom: [number, number];
   top: [number, number];
+  bottomFt: number;
+  topFt: number;
+  arrivesAtBottom: boolean;
+  arrivesAtTop: boolean;
   widthFt: number;
 }[] = [];
 
@@ -828,22 +883,44 @@ const stairConnections: {
     if (!byStair.has(f.stairId)) byStair.set(f.stairId, []);
     byStair.get(f.stairId)!.push(f);
   }
+  /*
+   * ONE RAMP PER FLIGHT, not one per stair.
+   *
+   * A stair's bottom and top are the ends of a walkable path, not of a straight
+   * line — and on a switchback the path doubles back, so those two ends are
+   * 4.18 ft apart in plan while the climb between them is a full storey.
+   * Interpolating height along that line is a lift, not a stair. Per flight,
+   * each ramp is genuinely straight, and its own rise is already known.
+   *
+   * `arrivesAtBottom` / `arrivesAtTop` mark the ends that are actually floors,
+   * so the walkthrough hands the player between levels there and nowhere else —
+   * the top of a lower flight is a landing, and arriving on it must not
+   * teleport anyone upstairs.
+   */
   let n = 0;
   for (const flights of byStair.values()) {
     const first = flights[0]!;
-    const last = flights[flights.length - 1]!;
-    const bottom = midOf(first.treads[0]!);
-    const top = midOf(last.treads[last.treads.length - 1]!);
     const upper = LEVELS.find((l) => l.id !== first.level)?.id ?? first.level;
-    const w = first.treads[0]!;
-    stairConnections.push({
-      id: `SC-${++n}`,
-      fromLevel: first.level,
-      toLevel: upper,
-      bottom: [Number(bottom[0].toFixed(3)), Number(bottom[1].toFixed(3))],
-      top: [Number(top[0].toFixed(3)), Number(top[1].toFixed(3))],
-      widthFt: Number(Math.hypot(w[2] - w[0], w[3] - w[1]).toFixed(3)),
-    });
+    const floorFt = LEVELS.find((l) => l.id === first.level)?.elevation ?? 0;
+    for (const [i, f] of flights.entries()) {
+      const bottom = midOf(f.treads[0]!);
+      const top = midOf(f.treads[f.treads.length - 1]!);
+      const w = f.treads[0]!;
+      // One riser per tread, plus the step onto the landing or floor above.
+      const riseFt = (f.treads.length + 1) * f.riseFt;
+      stairConnections.push({
+        id: `SC-${++n}`,
+        fromLevel: first.level,
+        toLevel: upper,
+        bottom: [Number(bottom[0].toFixed(3)), Number(bottom[1].toFixed(3))],
+        top: [Number(top[0].toFixed(3)), Number(top[1].toFixed(3))],
+        bottomFt: Number((floorFt + f.baseOffsetFt).toFixed(3)),
+        topFt: Number((floorFt + f.baseOffsetFt + riseFt).toFixed(3)),
+        arrivesAtBottom: i === 0,
+        arrivesAtTop: i === flights.length - 1,
+        widthFt: Number(Math.hypot(w[2] - w[0], w[3] - w[1]).toFixed(3)),
+      });
+    }
   }
 }
 console.log(`   stair connections L1<->L2: ${stairConnections.length}`);
@@ -1078,6 +1155,46 @@ for (const [level, planFile, rcpFile] of [
 }
 
 /*
+ * Correct each plane against the elevation that DRAWS the roof.
+ *
+ * The eaves above are inferred from the ceilings beneath, and that inference is
+ * only sound where the ceiling follows the roof. Over a stated flat ceiling the
+ * roof may sit anywhere above it, so a plane can be inferred low; and a plane
+ * with nothing stated beneath it is assumed vaulted at one fitted height, so it
+ * can be inferred high. A202's rear elevation draws the roof itself.
+ *
+ * The tower is the control. Its height comes from A201's stated T.O. ROOF and
+ * not from this measurement, so its delta is a live check on the registration —
+ * it reads 0.02 ft, which is what makes the rest of the numbers worth acting
+ * on. See tools/lib/elevation.ts for why only one of the four views is used.
+ */
+{
+  const measured = measureRoofPlanes(
+    ELEVATION_VIEWS,
+    roofPlanes,
+    walls,
+    frames.map((f) => ({ ...f, origin: [0, 0] as [number, number] })),
+    openings,
+    OUT,
+  );
+  for (const m of measured.sort((a, b) => b.topmostFt - a.topmostFt)) {
+    const plane = roofPlanes.find((p) => p.id === m.id);
+    const usable = m.topmostFt >= MIN_TOPMOST_FT;
+    const off = Math.abs(m.deltaFt) > HEIGHT_TOLERANCE_FT;
+    const verdict = !usable
+      ? `topmost over only ${m.topmostFt} ft — not enough to attribute the silhouette`
+      : off
+        ? `LOWERED by ${(-m.deltaFt).toFixed(2)} ft`
+        : "agrees";
+    console.log(
+      `   roof ${m.id} vs ${m.view}: model ${m.deltaFt > 0 ? "+" : ""}${m.deltaFt.toFixed(2)} ft ` +
+        `over ${m.topmostFt} ft of view — ${verdict}`,
+    );
+    if (plane && usable && off) plane.topFt = Number((plane.topFt - m.deltaFt).toFixed(4));
+  }
+}
+
+/*
  * Cut in the openings the floor plans do not draw.
  *
  * A101/A102 cut at about 4 ft, so the two windows A501 lists with sills above
@@ -1109,11 +1226,13 @@ for (const c of CLERESTORY) {
     heightFt: c.heightFt,
     type: c.type,
   } as Placement);
-  const { sill, mark } = sillFor({
+  const fromSheet = sillFor({
     kind: "window",
     widthFt: c.widthFt,
     heightFt: c.heightFt,
   } as Placement);
+  const mark = fromSheet.mark;
+  const sill = c.sillFt ?? fromSheet.sill;
 
   if (sill === null) {
     console.log(`   ! clerestory ${c.mark}: no sill in the A501 schedule for ${id} — skipped`);
@@ -1131,9 +1250,26 @@ for (const c of CLERESTORY) {
     a501Mark: mark,
   };
 
-  // Centred, which for a 7 ft window in a 7.2 ft wall is nearly the full width
-  // — appropriate for what the schedule calls a louvered VENT system.
-  const offset = Number(Math.max(0, (lengthFt - c.widthFt) / 2).toFixed(4));
+  /*
+   * Centred in the wall, unless it belongs to an opening below it.
+   *
+   * Centring suits a lone high window — a 7 ft vent in a 7.2 ft wall is nearly
+   * the full width anyway. A transom is different: it is part of the door
+   * beneath it, so it is positioned from that door's centre and moves with it.
+   */
+  let offset = Math.max(0, (lengthFt - c.widthFt) / 2);
+  if (c.centredOn) {
+    const host = wall.openings.find((o) => o.ref === c.centredOn!.ref);
+    const spec = host ? openings[host.ref] : undefined;
+    if (!host || !spec) {
+      console.log(
+        `   ! clerestory ${c.mark}: ${c.centredOn.ref} is not in ${c.wallId} — cannot place it`,
+      );
+      continue;
+    }
+    offset = host.offset + spec.width / 2 + c.centredOn.shiftFt - c.widthFt / 2;
+  }
+  offset = Number(Math.min(Math.max(0, offset), Math.max(0, lengthFt - c.widthFt)).toFixed(4));
   wall.openings.push({ ref: id, offset });
   console.log(
     `   clerestory ${c.mark} (${id}) cut into ${c.wallId}: sill ${sill.toFixed(2)} ft, ` +
