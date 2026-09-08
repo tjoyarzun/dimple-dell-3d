@@ -338,11 +338,14 @@ export function wallAtPoint(
   model: HouseModel,
   point: THREE.Vector3,
   maxDistanceFt = 1.5,
+  /** Restrict the answer to these walls — see `paintableWalls`. */
+  only?: ReadonlySet<string>,
 ): string | null {
   const off = planOffset(model);
   let best: { id: string; d: number } | null = null;
 
   for (const wall of model.walls) {
+    if (only && !only.has(wall.id)) continue;
     const frame = model.frames.find((f) => f.id === wall.frame);
     const level = model.levels.find((l) => l.id === wall.level);
     if (!frame || !level) continue;
@@ -477,6 +480,231 @@ export function wallJoints(model: HouseModel, off: PlanOffset): Map<string, Join
   return out;
 }
 
+/**
+ * Which face of a wall looks into a room.
+ *
+ * A wall is one extrusion with one material, so an exterior wall's INNER face
+ * was getting whatever the outer one had: stand in the living room and the
+ * walls were clad in siding, or stone, or brick, depending on what had been
+ * painted on outside. The room side of a wall is plaster, and this is what
+ * tells the builder which side that is.
+ *
+ * Decided from the room regions rather than from any winding rule, because
+ * `Wall.start`/`end` order is an artefact of extraction and must never be
+ * load-bearing — the same lesson the elevation registration learned the hard
+ * way. Probing the actual room fills either side of the wall cannot be fooled
+ * by a wall drawn the other way round.
+ */
+export interface WallFaces {
+  /** World normal of the room-side face, or null if neither side is a room. */
+  inner: THREE.Vector3 | null;
+  /** Rooms on BOTH sides: internal however the wall is classified. */
+  internal: boolean;
+}
+
+/** Probe distances out from the wall face, feet. */
+const FACE_PROBES_FT = [0.6, 1.5];
+/**
+ * Probe distances for the FLOOR SLAB fallback, feet.
+ *
+ * Deeper than the room probes, and that is the whole trick. Fifteen of the
+ * forty rooms have no region — the flood fill leaked or failed — so walls that
+ * only bound those rooms get no answer from the rooms at all. The slab covers
+ * the whole floor plate including them, but it is drawn out past the exterior
+ * face, so at 0.6 ft it reads as floor on BOTH sides of an outside wall and
+ * says nothing. That overhang is inches; a room is feet. Probing at 2 and 4 ft
+ * steps over the overhang and still lands inside the room.
+ */
+const SLAB_PROBES_FT = [2, 4];
+/** Positions along the wall to probe at. */
+const FACE_STATIONS = 5;
+/** Hits out of `FACE_STATIONS * FACE_PROBES_FT.length` before a side counts. */
+const FACE_HITS = 3;
+
+export function wallFaces(model: HouseModel, off: PlanOffset): Map<string, WallFaces> {
+  /*
+   * Room regions per level, in world XZ.
+   *
+   * De-duplicated by region index first: an open-plan space is named by
+   * several rooms that all point at one region, and counting its rectangles
+   * three times would only slow the probe down.
+   */
+  const indices = new Map<string, Set<number>>();
+  for (const room of model.rooms) {
+    if (room.regionIndex === null) continue;
+    const set = indices.get(room.level) ?? new Set<number>();
+    set.add(room.regionIndex);
+    indices.set(room.level, set);
+  }
+  const byLevel = new Map<string, { x0: number; x1: number; z0: number; z1: number }[]>();
+  for (const [levelId, set] of indices) {
+    const rects: { x0: number; x1: number; z0: number; z1: number }[] = [];
+    for (const i of set) {
+      for (const [x, y, w, h] of model.roomRegions[i] ?? []) {
+        // Plan Y is north and world Z is south, so the z range flips.
+        rects.push({ x0: x - off.x, x1: x + w - off.x, z0: -(y + h - off.z), z1: -(y - off.z) });
+      }
+    }
+    byLevel.set(levelId, rects);
+  }
+
+  const hit = (
+    rects: { x0: number; x1: number; z0: number; z1: number }[],
+    x: number,
+    z: number,
+  ): boolean => rects.some((r) => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1);
+
+  // Floor plate per level, in world XZ — the fallback for walls the room
+  // regions cannot see.
+  const slabOf = new Map<string, { x0: number; x1: number; z0: number; z1: number }[]>();
+  for (const level of model.levels) {
+    slabOf.set(
+      level.id,
+      level.slab.map(([x, y, w, h]) => ({
+        x0: x - off.x,
+        x1: x + w - off.x,
+        z0: -(y + h - off.z),
+        z1: -(y - off.z),
+      })),
+    );
+  }
+
+  const out = new Map<string, WallFaces>();
+  for (const wall of model.walls) {
+    const frame = model.frames.find((f) => f.id === wall.frame);
+    if (!frame) {
+      out.set(wall.id, { inner: null, internal: false });
+      continue;
+    }
+    const [ax, az] = frameToWorldXZ(wall.start, frame, off);
+    const [bx, bz] = frameToWorldXZ(wall.end, frame, off);
+    const angle = Math.atan2(bz - az, bx - ax);
+    // The extrusion's local +Z cap, after `makeRotationY(-angle)` in
+    // `wallGeometry`. Taken from the same angle so the two cannot drift.
+    const n = new THREE.Vector3(-Math.sin(angle), 0, Math.cos(angle));
+    const half = wall.thickness / 2;
+
+    const count = (
+      rects: { x0: number; x1: number; z0: number; z1: number }[],
+      probes: number[],
+    ): { plus: number; minus: number } => {
+      let plus = 0;
+      let minus = 0;
+      for (let i = 1; i <= FACE_STATIONS; i++) {
+        const t = i / (FACE_STATIONS + 1);
+        const cx = ax + (bx - ax) * t;
+        const cz = az + (bz - az) * t;
+        for (const d of probes) {
+          const r = half + d;
+          if (hit(rects, cx + n.x * r, cz + n.z * r)) plus++;
+          if (hit(rects, cx - n.x * r, cz - n.z * r)) minus++;
+        }
+      }
+      return { plus, minus };
+    };
+
+    const room = count(byLevel.get(wall.level) ?? [], FACE_PROBES_FT);
+    const p = room.plus >= FACE_HITS;
+    const m = room.minus >= FACE_HITS;
+    if (p || m) {
+      out.set(wall.id, {
+        internal: p && m,
+        inner: p && m ? null : p ? n : n.clone().negate(),
+      });
+      continue;
+    }
+
+    /*
+     * Nothing from the rooms — try the slab, but only accept a ONE-SIDED
+     * answer.
+     *
+     * A slab reading on both sides means the overhang beat the probe, not that
+     * the wall is internal, and whitening an envelope wall on that evidence
+     * would strip the cladding off the outside of the house. Where the slab
+     * cannot decide, the wall is left exactly as it was.
+     */
+    const slab = count(slabOf.get(wall.level) ?? [], SLAB_PROBES_FT);
+    const sp = slab.plus >= FACE_HITS;
+    const sm = slab.minus >= FACE_HITS;
+    out.set(wall.id, {
+      internal: false,
+      inner: sp && sm ? null : sp ? n : sm ? n.clone().negate() : null,
+    });
+  }
+
+  return out;
+}
+
+/**
+ * Split an extrusion's triangles by how nearly their normal points along `dir`.
+ *
+ * Returns [matching, rest]. Used to peel a wall's room-side face off so it can
+ * take a different material from the rest of the same wall. The threshold only
+ * has to separate a flat cap from the extruded sides, which are perpendicular
+ * to it, so it is not delicate.
+ *
+ * The opening reveals stay with `rest` on purpose: a jamb and a head are
+ * perpendicular to both faces, and a window reveal finished in the wall's own
+ * cladding is what the real detail does.
+ */
+function splitByNormal(
+  geo: THREE.BufferGeometry,
+  dir: THREE.Vector3,
+  minDot = 0.9,
+): [THREE.BufferGeometry | null, THREE.BufferGeometry | null] {
+  const src = geo.index ? geo.toNonIndexed() : geo;
+  const pos = src.getAttribute("position");
+  const nrm = src.getAttribute("normal");
+  const uv = src.getAttribute("uv");
+  if (!pos || !nrm) return [null, null];
+
+  const keep: [number[], number[], number[]] = [[], [], []];
+  const rest: [number[], number[], number[]] = [[], [], []];
+  for (let t = 0; t + 2 < pos.count; t += 3) {
+    const d = nrm.getX(t) * dir.x + nrm.getY(t) * dir.y + nrm.getZ(t) * dir.z;
+    const into = d > minDot ? keep : rest;
+    for (let k = 0; k < 3; k++) {
+      const i = t + k;
+      into[0].push(pos.getX(i), pos.getY(i), pos.getZ(i));
+      into[1].push(nrm.getX(i), nrm.getY(i), nrm.getZ(i));
+      if (uv) into[2].push(uv.getX(i), uv.getY(i));
+    }
+  }
+
+  const build = (parts: [number[], number[], number[]]): THREE.BufferGeometry | null => {
+    if (parts[0].length === 0) return null;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(parts[0], 3));
+    g.setAttribute("normal", new THREE.Float32BufferAttribute(parts[1], 3));
+    if (parts[2].length > 0) g.setAttribute("uv", new THREE.Float32BufferAttribute(parts[2], 2));
+    return g;
+  };
+
+  const a = build(keep);
+  const b = build(rest);
+  if (src !== geo) src.dispose();
+  return [a, b];
+}
+
+/**
+ * Walls worth painting: the ones with a face on the outside.
+ *
+ * The finish palette is an EXTERIOR palette. An interior wall has two room
+ * faces and both are white, so offering to clad one in brick is offering
+ * something the model will not do — and a click that selects a wall nothing
+ * then happens to reads as a broken app rather than a deliberate limit.
+ */
+export function paintableWalls(model: HouseModel): Set<string> {
+  const faces = wallFaces(model, planOffset(model));
+  const out = new Set<string>();
+  for (const wall of model.walls) {
+    if (GROUP_OF[wall.kind] === "interior") continue;
+    if (faces.get(wall.id)?.internal) continue;
+    out.add(wall.id);
+  }
+  return out;
+}
+
 export function buildWalls(
   model: HouseModel,
   levelFilter?: string,
@@ -488,6 +716,22 @@ export function buildWalls(
   let wallCount = 0;
 
   const joints = wallJoints(model, off);
+  const faces = wallFaces(model, off);
+
+  /** File a geometry under a material key, once whole and once per level. */
+  const push = (
+    target: Map<string, THREE.BufferGeometry[]>,
+    base: string,
+    levelId: string,
+    g: THREE.BufferGeometry,
+  ): void => {
+    for (const key of [base, `${levelId}:${base}`]) {
+      const list = target.get(key) ?? [];
+      list.push(g.clone());
+      target.set(key, list);
+    }
+    g.dispose();
+  };
 
   for (const wall of model.walls) {
     if (levelFilter && wall.level !== levelFilter) continue;
@@ -495,15 +739,42 @@ export function buildWalls(
     if (!geo) continue;
     wallCount++;
 
+    const group = GROUP_OF[wall.kind];
+    const face = faces.get(wall.id);
+
+    /*
+     * A wall with a room on both sides is white all over.
+     *
+     * That is every interior partition, and also the handful of walls the
+     * drawing draws as 2x6 or foundation but which stand between two heated
+     * rooms — the garage/house wall, for one. Both of their faces are room
+     * surfaces, so neither takes a finish, and any finish assigned to one is
+     * ignored rather than half-applied.
+     */
+    if (group === "interior" || face?.internal === true) {
+      push(buckets, "interior", wall.level, geo);
+      continue;
+    }
+
     const finish = finishOf[wall.id];
     const target = finish ? finishBuckets : buckets;
-    const group = GROUP_OF[wall.kind];
     const base = finish ?? group;
-    for (const key of [base, `${wall.level}:${base}`]) {
-      if (!target.has(key)) target.set(key, []);
-      target.get(key)!.push(geo.clone());
+
+    // Peel the room-side face off so it stays plaster while the outside takes
+    // the cladding.
+    if (face?.inner) {
+      const [innerFace, outer] = splitByNormal(geo, face.inner);
+      if (innerFace && outer) {
+        push(buckets, "interior", wall.level, innerFace);
+        push(target, base, wall.level, outer);
+        geo.dispose();
+        continue;
+      }
+      innerFace?.dispose();
+      outer?.dispose();
     }
-    geo.dispose();
+
+    push(target, base, wall.level, geo);
   }
 
   const merge = (list: THREE.BufferGeometry[]): THREE.BufferGeometry | undefined => {

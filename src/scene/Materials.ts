@@ -29,9 +29,22 @@ export const materials = {
     roughness: 0.82,
     metalness: 0,
   }),
-  /** Painted gypsum. Slightly warmer and lighter than the outside. */
+  /**
+   * Painted gypsum — WHITE, and every interior surface uses it.
+   *
+   * This is not only the interior partitions. A wall is one extrusion with one
+   * material, so the inner face of an exterior wall used to be clad in
+   * whatever the outside was: stand in the living room and the walls were
+   * siding, or stone, or brick, according to what had been painted on outside.
+   * `buildWalls` now peels the room-side face off every wall and sends it here,
+   * so the whole inside of the house is one white.
+   *
+   * Left a shade off pure white rather than at 255: `#ffffff` under a 1.15
+   * exposure clips on the sunlit faces and takes the corner between two walls
+   * with it, which is the one thing a white room needs to keep.
+   */
   interior: new THREE.MeshStandardMaterial({
-    color: "#f6f4f0",
+    color: "#f7f7f6",
     roughness: 0.94,
     metalness: 0,
   }),

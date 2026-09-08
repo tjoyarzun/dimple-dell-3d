@@ -9,7 +9,8 @@
  * NOT happen where they do not.
  */
 import { describe, it, expect } from "vitest";
-import { buildWalls, wallJoints } from "./buildWalls";
+import * as THREE from "three";
+import { buildWalls, paintableWalls, wallFaces, wallJoints } from "./buildWalls";
 import { planOffset, frameToWorldXZ } from "./coords";
 import { loadModel, parseModel } from "../model/loadModel";
 
@@ -234,5 +235,84 @@ describe("wall joints leave a through wall alone", () => {
     expect(t1.end + t2.start).toBeLessThan(0.5);
     // The stem itself has no collinear continuation, so it still grows.
     expect(joints.get("S")!.start).toBeGreaterThan(0);
+  });
+});
+
+/**
+ * That the inside of the house is white, whatever the outside is wearing.
+ *
+ * A wall is one extrusion with one material, so before this the inner face of
+ * an exterior wall wore the cladding: standing in the living room the walls
+ * were siding, or stone, or brick, according to what had been painted outside.
+ */
+describe("interior surfaces", () => {
+  const model = loadModel();
+
+  /** Triangles in a merged geometry, or 0 if the bucket is empty. */
+  const tris = (g: THREE.BufferGeometry | undefined): number =>
+    g ? (g.index ? g.index.count : (g.getAttribute("position")?.count ?? 0)) / 3 : 0;
+
+  /** How many triangles in `g` have a normal pointing along `dir`. */
+  const facing = (g: THREE.BufferGeometry | undefined, dir: THREE.Vector3): number => {
+    const nrm = g?.getAttribute("normal");
+    if (!nrm) return 0;
+    let n = 0;
+    for (let t = 0; t + 2 < nrm.count; t += 3) {
+      if (nrm.getX(t) * dir.x + nrm.getY(t) * dir.y + nrm.getZ(t) * dir.z > 0.9) n++;
+    }
+    return n;
+  };
+
+  it("keeps the room-side face out of the finish, and in the interior group", () => {
+    const faces = wallFaces(model, planOffset(model));
+    const wall = [...paintableWalls(model)].find((id) => faces.get(id)?.inner);
+    expect(wall, "no paintable wall has a room on one side").toBeTruthy();
+    const inner = faces.get(wall!)!.inner!;
+
+    const painted = buildWalls(model, undefined, { [wall!]: "brick" });
+    const clad = painted.finishes["brick"];
+
+    // The outside really did take the brick...
+    expect(tris(clad), "nothing was clad in brick").toBeGreaterThan(0);
+    // ...and it faces OUT: not one triangle in the brick looks into the room.
+    expect(facing(clad, inner), "brick is facing into a room").toBe(0);
+    // The face that does look into the room is white instead.
+    expect(facing(painted.groups.interior, inner)).toBeGreaterThan(0);
+  });
+
+  it("never lets a finish reach an interior wall", () => {
+    const interior = model.walls.find((w) => w.kind === "interior-2x4");
+    expect(interior).toBeTruthy();
+    const built = buildWalls(model, undefined, { [interior!.id]: "brick" });
+    // Asking for brick on a partition changes nothing: both its faces are
+    // room surfaces, so it stays white.
+    expect(tris(built.finishes["brick"]), "a partition was clad").toBe(0);
+  });
+
+  it("offers only walls with an outside face for painting", () => {
+    const paintable = paintableWalls(model);
+    for (const w of model.walls) {
+      if (w.kind === "interior-2x4" || w.kind === "plumbing-2x6") {
+        expect(paintable.has(w.id), `${w.id} is a partition and should not be paintable`).toBe(
+          false,
+        );
+      }
+    }
+    // But most of the envelope is paintable, or the palette would be useless.
+    expect(paintable.size).toBeGreaterThan(40);
+  });
+
+  it("finds a room side for the great majority of walls", () => {
+    const faces = wallFaces(model, planOffset(model));
+    const decided = model.walls.filter((w) => {
+      const f = faces.get(w.id);
+      return f?.inner !== null || f?.internal === true;
+    }).length;
+    /*
+     * Not all of them, and that is honest: fifteen of the forty rooms have no
+     * region, and the site retaining walls have no interior at all. This is a
+     * floor, so a regression that stops the probe working is caught.
+     */
+    expect(decided, `only ${decided} of ${model.walls.length} walls placed`).toBeGreaterThan(90);
   });
 });

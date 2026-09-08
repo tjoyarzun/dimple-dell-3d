@@ -82,16 +82,19 @@ export function normalFromHeight(
   strength: number,
 ): Uint8ClampedArray<ArrayBuffer> {
   const out = new Uint8ClampedArray(new ArrayBuffer(w * h * 4));
-  const at = (x: number, y: number): number =>
-    height[((y + h) % h) * w + ((x + w) % w)] ?? 0;
+  const at = (x: number, y: number): number => height[((y + h) % h) * w + ((x + w) % w)] ?? 0;
 
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const dx =
-        at(x - 1, y - 1) + 2 * at(x - 1, y) + at(x - 1, y + 1) -
+        at(x - 1, y - 1) +
+        2 * at(x - 1, y) +
+        at(x - 1, y + 1) -
         (at(x + 1, y - 1) + 2 * at(x + 1, y) + at(x + 1, y + 1));
       const dy =
-        at(x - 1, y - 1) + 2 * at(x, y - 1) + at(x + 1, y - 1) -
+        at(x - 1, y - 1) +
+        2 * at(x, y - 1) +
+        at(x + 1, y - 1) -
         (at(x - 1, y + 1) + 2 * at(x, y + 1) + at(x + 1, y + 1));
       // Y is flipped: image y grows downward, tangent space grows up.
       const nx = dx * strength;
@@ -210,9 +213,9 @@ function paintedShiplap(id: string, label: string, colour: string, seed: number)
       ctx.fillRect(0, 0, w, h);
       // A narrow shadow at the board joint, not a deep lap.
       ctx.fillStyle = "rgba(0,0,0,0.20)";
-      ctx.fillRect(0, 0, w, Math.max(1, h * 0.10));
+      ctx.fillRect(0, 0, w, Math.max(1, h * 0.1));
       ctx.fillStyle = "rgba(255,255,255,0.05)";
-      ctx.fillRect(0, h * 0.10, w, Math.max(1, h * 0.08));
+      ctx.fillRect(0, h * 0.1, w, Math.max(1, h * 0.08));
       grain(ctx, w, h, 6, seed);
     },
   };
@@ -270,6 +273,283 @@ function verticalBoards(
       grain(ctx, w, h, 8, seed + 1);
     },
   };
+}
+
+/**
+ * Coursed stone, parameterised.
+ *
+ * One layout walker feeds both the colour pass and the height field, and it
+ * hands each stone its own random value rather than letting the two passes
+ * draw from the generator themselves. That is the whole point: if the two
+ * disagree by even one call the bump lands on the wrong stones, and the wall
+ * gets dents that have nothing to do with its joints.
+ */
+interface StoneSpec {
+  mortar: string;
+  /** Stone face lightness: [darkest, span]. */
+  tone: [number, number];
+  /** Per-channel multipliers on that lightness, so stone has a hue. */
+  tint: [number, number, number];
+  courses: number;
+  /** Stone width as a fraction of the tile: [least, span]. */
+  width: [number, number];
+  tileFt: [number, number];
+  /** Joint width in pixels. Wider reads as a deeper bed. */
+  joint: number;
+  swatch: string;
+  seed: number;
+}
+
+function stoneLayout(
+  w: number,
+  h: number,
+  s: StoneSpec,
+  cell: (x: number, y: number, cw: number, ch: number, t: number) => void,
+): void {
+  const rnd = mulberry32(s.seed);
+  const ch = h / s.courses;
+  for (let c = 0; c < s.courses; c++) {
+    let x = -rnd() * w * 0.35;
+    while (x < w) {
+      const cw = w * (s.width[0] + rnd() * s.width[1]);
+      cell(x, c * ch, cw, ch, rnd());
+      x += cw;
+    }
+  }
+}
+
+function coursedStone(id: string, label: string, s: StoneSpec): Finish {
+  const clamp = (v: number): number => Math.max(0, Math.min(255, Math.round(v)));
+  return {
+    id,
+    family: "Stone",
+    label,
+    tileFt: s.tileFt,
+    roughness: 0.92,
+    metalness: 0,
+    swatch: s.swatch,
+    draw: (ctx, w, h) => {
+      ctx.fillStyle = s.mortar;
+      ctx.fillRect(0, 0, w, h);
+      stoneLayout(w, h, s, (x, y, cw, ch, t) => {
+        const v = s.tone[0] + t * s.tone[1];
+        ctx.fillStyle = `rgb(${clamp(v * s.tint[0])},${clamp(v * s.tint[1])},${clamp(v * s.tint[2])})`;
+        ctx.fillRect(x + s.joint, y + s.joint, cw - s.joint * 2, ch - s.joint * 2);
+      });
+      grain(ctx, w, h, 20, s.seed + 1);
+    },
+    /*
+     * The stones sit in ONE plane; only the joints are recessed.
+     *
+     * This is the case luminance gets wrong. Coursed stone varies in tone
+     * stone to stone by design, and reading that as depth dents every dark
+     * stone and bulges every pale one — a wall of pillows.
+     */
+    bump: (ctx, w, h) => {
+      ctx.fillStyle = "#000000";
+      ctx.fillRect(0, 0, w, h);
+      stoneLayout(w, h, s, (x, y, cw, ch, t) => {
+        // Every face at nearly one height; a little variation for bedding.
+        const face = 214 + Math.round(t * 26);
+        ctx.fillStyle = `rgb(${face},${face},${face})`;
+        ctx.fillRect(x + s.joint, y + s.joint, cw - s.joint * 2, ch - s.joint * 2);
+      });
+    },
+  };
+}
+
+/** Running-bond brick, parameterised the same way and for the same reason. */
+function brickBond(
+  id: string,
+  label: string,
+  mortar: string,
+  tone: [number, number],
+  tint: [number, number, number],
+  swatch: string,
+  seed: number,
+): Finish {
+  const clamp = (v: number): number => Math.max(0, Math.min(255, Math.round(v)));
+  const layout = (
+    w: number,
+    h: number,
+    cell: (x: number, y: number, bw: number, bh: number, t: number) => void,
+  ): void => {
+    const rnd = mulberry32(seed);
+    const rows = 2;
+    const rh = h / rows;
+    for (let r = 0; r < rows; r++) {
+      const offset = r % 2 === 0 ? 0 : -w / 8;
+      for (let i = -1; i < 5; i++) cell(offset + (i * w) / 4, r * rh, w / 4, rh, rnd());
+    }
+  };
+  return {
+    id,
+    family: "Masonry",
+    label,
+    // A brick course is 8" including its bed joint; two courses per tile.
+    tileFt: [2, 8 / 12],
+    roughness: 0.9,
+    metalness: 0,
+    swatch,
+    draw: (ctx, w, h) => {
+      ctx.fillStyle = mortar;
+      ctx.fillRect(0, 0, w, h);
+      layout(w, h, (x, y, bw, bh, t) => {
+        const v = tone[0] + t * tone[1];
+        ctx.fillStyle = `rgb(${clamp(v * tint[0])},${clamp(v * tint[1])},${clamp(v * tint[2])})`;
+        ctx.fillRect(x + 1.5, y + 1.5, bw - 3, bh - 3);
+      });
+      grain(ctx, w, h, 14, seed + 1);
+    },
+    // Mortar recessed, brick faces level. Same reasoning as the stone.
+    bump: (ctx, w, h) => {
+      ctx.fillStyle = "#101010";
+      ctx.fillRect(0, 0, w, h);
+      layout(w, h, (x, y, bw, bh, t) => {
+        const face = 220 + Math.round(t * 20);
+        ctx.fillStyle = `rgb(${face},${face},${face})`;
+        ctx.fillRect(x + 1.5, y + 1.5, bw - 3, bh - 3);
+      });
+    },
+  };
+}
+
+/**
+ * Flat render or stucco: one colour and a tooth.
+ *
+ * `grainAmount` is the whole character. Lime render is almost smooth; a
+ * sand-float stucco is coarse enough to read across a room.
+ */
+function flatRender(
+  id: string,
+  label: string,
+  colour: string,
+  grainAmount: number,
+  seed: number,
+): Finish {
+  return {
+    id,
+    family: "Render",
+    label,
+    tileFt: [3, 3],
+    roughness: 0.95,
+    metalness: 0,
+    swatch: colour,
+    relief: 0.3,
+    draw: (ctx, w, h) => {
+      ctx.fillStyle = colour;
+      ctx.fillRect(0, 0, w, h);
+      grain(ctx, w, h, grainAmount, seed);
+    },
+  };
+}
+
+/**
+ * Large-format panel with an open reveal joint on two edges.
+ *
+ * Two edges only, so joints do not double up where tiles meet: each panel
+ * draws its own left and top shadow and inherits its neighbours' for the
+ * other two.
+ */
+function flushPanel(
+  id: string,
+  label: string,
+  colour: string,
+  tileFt: [number, number],
+  seed: number,
+): Finish {
+  return {
+    id,
+    family: "Panel",
+    label,
+    tileFt,
+    roughness: 0.88,
+    metalness: 0,
+    swatch: colour,
+    draw: (ctx, w, h) => {
+      ctx.fillStyle = colour;
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = "rgba(0,0,0,0.30)";
+      ctx.fillRect(0, 0, Math.max(1, w * 0.012), h);
+      ctx.fillRect(0, 0, w, Math.max(1, h * 0.008));
+      grain(ctx, w, h, 7, seed);
+    },
+  };
+}
+
+/**
+ * Vertical ribbed metal panel.
+ *
+ * The rib pitch is the thing to get right — a 7/8" corrugation and a 2"
+ * box rib are different buildings — so it is stated in feet and the tile is
+ * one rib wide. Shading across the rib rather than a drawn line, because a rib
+ * is a curved surface and its highlight moves with the sun.
+ */
+function ribbedMetal(
+  id: string,
+  label: string,
+  colour: string,
+  ribFt: number,
+  swatch: string,
+  seed: number,
+): Finish {
+  return {
+    id,
+    family: "Metal",
+    label,
+    tileFt: [ribFt, 4],
+    roughness: 0.42,
+    metalness: 0.55,
+    swatch,
+    relief: 0.9,
+    draw: (ctx, w, h) => {
+      const g = ctx.createLinearGradient(0, 0, w, 0);
+      g.addColorStop(0, "rgba(0,0,0,0.34)");
+      g.addColorStop(0.22, "rgba(255,255,255,0.10)");
+      g.addColorStop(0.5, "rgba(255,255,255,0.20)");
+      g.addColorStop(0.78, "rgba(255,255,255,0.06)");
+      g.addColorStop(1, "rgba(0,0,0,0.30)");
+      ctx.fillStyle = colour;
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+      grain(ctx, w, h, 5, seed);
+    },
+  };
+}
+
+/**
+ * Soft mottling, for surfaces whose colour is patchy rather than patterned.
+ *
+ * Weathering steel and board-formed concrete both need this: the pattern is
+ * real but it has no edges, so overlapping soft blooms read better than any
+ * drawn shape. Same idea as the backdrop's washes.
+ */
+function mottle(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  colours: string[],
+  count: number,
+  radius: [number, number],
+  alpha: number,
+  seed: number,
+): void {
+  const rnd = mulberry32(seed);
+  for (let i = 0; i < count; i++) {
+    const x = rnd() * w;
+    const y = rnd() * h;
+    const r = (radius[0] + rnd() * (radius[1] - radius[0])) * Math.min(w, h);
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, colours[Math.floor(rnd() * colours.length)]!);
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.globalAlpha = alpha * (0.4 + rnd() * 0.6);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
 }
 
 export const FINISHES: Finish[] = [
@@ -513,8 +793,8 @@ export const FINISHES: Finish[] = [
   // render, large-format fibre cement, pale coursed stone and light zinc.
   verticalBoards("timber-charred", "Charred timber", "#26262a", "#000000", 0.55, 0.5, 21),
   verticalBoards("timber-whitewashed", "Whitewashed pine", "#e6e2da", "#b9b0a2", 0.35, 0.55, 23),
-  verticalBoards("timber-larch", "Natural larch", "#c9a878", "#8a6a44", 0.30, 0.5, 25),
-  verticalBoards("timber-ash", "Thermo ash, dark", "#6b5646", "#3a2c22", 0.40, 0.5, 27),
+  verticalBoards("timber-larch", "Natural larch", "#c9a878", "#8a6a44", 0.3, 0.5, 25),
+  verticalBoards("timber-ash", "Thermo ash, dark", "#6b5646", "#3a2c22", 0.4, 0.5, 27),
   {
     id: "batten-screen",
     family: "Timber",
@@ -649,6 +929,200 @@ export const FINISHES: Finish[] = [
   paintedShiplap("paint-black", "Soft black", "#24262a", 63),
   paintedShiplap("paint-falu", "Falu red", "#8a4438", 65),
   paintedShiplap("paint-clay", "Clay", "#b98a76", 67),
+
+  // ── Mountain modern ────────────────────────────────────────────────────
+  // The palette this house is actually likely to be built from: dark stone
+  // and charcoal render against warm sandstone and timber, weathering steel,
+  // ribbed metal, and board-formed concrete at the retaining walls.
+  coursedStone("stone-basalt", "Basalt, charcoal", {
+    mortar: "#2c2e30",
+    tone: [58, 46],
+    tint: [1, 1.02, 1.06],
+    courses: 7,
+    width: [0.12, 0.16],
+    tileFt: [4, 2.5],
+    joint: 1.5,
+    swatch: "#4a4d51",
+    seed: 71,
+  }),
+  coursedStone("stone-sandstone", "Utah sandstone", {
+    mortar: "#b8a68c",
+    tone: [150, 52],
+    tint: [1.12, 0.98, 0.8],
+    courses: 6,
+    width: [0.16, 0.2],
+    tileFt: [4, 2.5],
+    joint: 2,
+    swatch: "#c39a6b",
+    seed: 73,
+  }),
+  coursedStone("stone-ledge", "Split-face ledgestone", {
+    mortar: "#8e8b84",
+    tone: [140, 60],
+    tint: [1, 1, 0.97],
+    // Thin courses: the stacked, almost linear look rather than rubble.
+    courses: 12,
+    width: [0.22, 0.3],
+    tileFt: [4, 3],
+    joint: 1.2,
+    swatch: "#9a978f",
+    seed: 79,
+  }),
+
+  ribbedMetal("metal-ribbed-dark", "Ribbed metal, dark", "#3e4347", 0.5, "#43484c", 83),
+  ribbedMetal("metal-ribbed-silver", "Ribbed metal, silver", "#a9b0b4", 0.5, "#aeb5b9", 85),
+  {
+    id: "metal-corten",
+    family: "Metal",
+    label: "Weathering steel",
+    // Delivered in sheets, and the plate joints stay visible for good.
+    tileFt: [4, 8],
+    roughness: 0.72,
+    metalness: 0.25,
+    swatch: "#8a4f2f",
+    relief: 0.35,
+    draw: (ctx, w, h) => {
+      ctx.fillStyle = "#7d4527";
+      ctx.fillRect(0, 0, w, h);
+      /*
+       * Corten's colour is patchy, not patterned.
+       *
+       * The rust runs in soft overlapping fields with no edges anywhere, so
+       * blooms read far better than any drawn shape. A regular pattern is the
+       * one thing weathering steel never has.
+       */
+      mottle(
+        ctx,
+        w,
+        h,
+        ["#9c5a30", "#6a3a22", "#a86b3c", "#5c3520", "#b07a45"],
+        // Many, weak, and over a wide range of sizes. Fewer and stronger read
+        // as spots, and corten has no spots — it has fields running into one
+        // another with no edge anywhere.
+        160,
+        [0.03, 0.55],
+        0.3,
+        87,
+      );
+      ctx.fillStyle = "rgba(0,0,0,0.34)";
+      ctx.fillRect(0, 0, Math.max(1, w * 0.01), h);
+      ctx.fillRect(0, 0, w, Math.max(1, h * 0.006));
+      grain(ctx, w, h, 16, 89);
+    },
+  },
+
+  {
+    id: "concrete-board-formed",
+    family: "Concrete",
+    label: "Board-formed concrete",
+    /*
+     * SIX 6" boards to a tile, not one.
+     *
+     * A one-board tile is 6" tall, so everything drawn in it repeats every 6"
+     * up the wall — the pour's cloudiness came out as a regular grid of
+     * identical smudges, which is the one thing board-formed concrete never
+     * has. Six boards to a tile puts the repeat at 3 ft and lets each board
+     * take its own tone, which is what the real thing does: form lumber is
+     * not uniform and the concrete records that.
+     */
+    tileFt: [8, 3],
+    roughness: 0.93,
+    metalness: 0,
+    swatch: "#b9b6ae",
+    relief: 0.7,
+    draw: (ctx, w, h) => {
+      ctx.fillStyle = "#bcb9b1";
+      ctx.fillRect(0, 0, w, h);
+      mottle(ctx, w, h, ["#c7c4bc", "#aeaba3"], 26, [0.05, 0.3], 0.22, 91);
+
+      const rnd = mulberry32(93);
+      const boards = 6;
+      const bh = h / boards;
+      for (let i = 0; i < boards; i++) {
+        const y = i * bh;
+        // This board's own tone.
+        ctx.globalAlpha = 0.10 + rnd() * 0.12;
+        ctx.fillStyle = rnd() > 0.5 ? "#cdcac2" : "#adaaa2";
+        ctx.fillRect(0, y, w, bh);
+        ctx.globalAlpha = 1;
+        // The joint: a shadow at the top of each board and a light lip below.
+        ctx.fillStyle = "rgba(0,0,0,0.26)";
+        ctx.fillRect(0, y, w, Math.max(1, bh * 0.07));
+        ctx.fillStyle = "rgba(255,255,255,0.10)";
+        ctx.fillRect(0, y + bh * 0.07, w, Math.max(1, bh * 0.05));
+      }
+
+      // Grain telegraphed out of the formwork — the reason to board-form at all.
+      ctx.globalAlpha = 0.12;
+      for (let i = 0; i < 90; i++) {
+        ctx.fillStyle = rnd() > 0.5 ? "#8f8c85" : "#d2cfc7";
+        ctx.fillRect(rnd() * w, rnd() * h, w * (0.04 + rnd() * 0.22), 1);
+      }
+      ctx.globalAlpha = 1;
+      grain(ctx, w, h, 10, 95);
+    },
+  },
+  {
+    id: "concrete-smooth",
+    family: "Concrete",
+    label: "Off-form concrete",
+    // 4 x 8 form panels, with the tie holes they leave behind.
+    tileFt: [4, 8],
+    roughness: 0.88,
+    metalness: 0,
+    swatch: "#c4c1ba",
+    relief: 0.4,
+    draw: (ctx, w, h) => {
+      ctx.fillStyle = "#c4c1ba";
+      ctx.fillRect(0, 0, w, h);
+      // Barely there: off-form concrete is even, with only a faint cloudiness
+      // from the pour. At 0.3 over a half-tile radius it looked stained.
+      mottle(ctx, w, h, ["#cecbc4", "#b6b3ac"], 46, [0.04, 0.2], 0.13, 97);
+      // Panel joints on two edges, as with any large-format sheet.
+      ctx.fillStyle = "rgba(0,0,0,0.22)";
+      ctx.fillRect(0, 0, Math.max(1, w * 0.008), h);
+      ctx.fillRect(0, 0, w, Math.max(1, h * 0.004));
+      // Four tie holes per panel, plugged and slightly darker.
+      ctx.fillStyle = "rgba(0,0,0,0.30)";
+      for (const [fx, fy] of [
+        [0.25, 0.25],
+        [0.75, 0.25],
+        [0.25, 0.75],
+        [0.75, 0.75],
+      ] as const) {
+        ctx.beginPath();
+        ctx.arc(fx * w, fy * h, Math.max(1.5, w * 0.012), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      grain(ctx, w, h, 12, 99);
+    },
+  },
+
+  brickBond(
+    "brick-whitewashed",
+    "Whitewashed brick",
+    "#e8e5dd",
+    [196, 40],
+    [1.02, 1, 0.98],
+    "#ddd9d0",
+    101,
+  ),
+  brickBond("brick-charcoal", "Charcoal brick", "#4a4b4d", [70, 40], [1, 1, 1.04], "#4f5052", 103),
+
+  flatRender("render-charcoal", "Render, charcoal", "#4c4e50", 16, 105),
+  flatRender("render-sand", "Render, warm sand", "#d8c8ad", 20, 107),
+  flatRender("render-taupe", "Render, taupe", "#a89c8d", 18, 109),
+
+  flushPanel("panel-graphite", "Graphite panel", "#4b4f52", [4, 8], 111),
+  flushPanel("panel-warm-grey", "Warm grey panel", "#b7b2a8", [4, 8], 113),
+  flushPanel("panel-sage", "Sage panel", "#9fa896", [4, 8], 115),
+
+  paintedShiplap("paint-forest", "Forest green", "#4a5a4c", 121),
+  paintedShiplap("paint-denim", "Denim blue", "#5f7285", 123),
+  paintedShiplap("paint-terracotta", "Terracotta", "#b06a4c", 125),
+  paintedShiplap("paint-cream", "Cream", "#f0e7d4", 127),
+  paintedShiplap("paint-fog", "Fog grey", "#b4b3ad", 129),
+  paintedShiplap("paint-bronze", "Bronze brown", "#6b5a48", 131),
 ];
 
 export const FINISH_BY_ID = new Map(FINISHES.map((f) => [f.id, f]));

@@ -8,7 +8,14 @@
  * tested without a canvas, which is also why they are separate functions.
  */
 import { describe, it, expect } from "vitest";
-import { heightFromLuminance, normalFromHeight, roughnessFromHeight, FINISHES } from "./textures";
+import {
+  heightFromLuminance,
+  normalFromHeight,
+  roughnessFromHeight,
+  FINISHES,
+  FINISH_BY_ID,
+  FINISH_FAMILIES,
+} from "./textures";
 
 /** RGBA bytes for a w x h image, from a per-pixel grey value. */
 function grey(w: number, h: number, value: (x: number, y: number) => number): Uint8ClampedArray {
@@ -151,5 +158,42 @@ describe("the finish library", () => {
     expect(withBump).toContain("stone-veneer");
     expect(withBump).toContain("brick");
     expect(withBump).toContain("metal-standing-seam");
+  });
+});
+
+describe("the finish library", () => {
+  it("has no duplicate ids", () => {
+    // 48 entries built by six factories: a copy-pasted seed is harmless, a
+    // copy-pasted id silently shadows another finish in FINISH_BY_ID.
+    const seen = new Map<string, number>();
+    for (const f of FINISHES) seen.set(f.id, (seen.get(f.id) ?? 0) + 1);
+    expect([...seen].filter(([, n]) => n > 1).map(([id]) => id)).toEqual([]);
+    expect(FINISH_BY_ID.size).toBe(FINISHES.length);
+  });
+
+  it("gives every finish a swatch that is a real colour", () => {
+    for (const f of FINISHES) {
+      expect(f.swatch, f.id).toMatch(/^#[0-9a-f]{6}$/i);
+    }
+  });
+
+  it("keeps roughness and metalness physical", () => {
+    for (const f of FINISHES) {
+      expect(f.roughness, f.id).toBeGreaterThanOrEqual(0);
+      expect(f.roughness, f.id).toBeLessThanOrEqual(1);
+      expect(f.metalness, f.id).toBeGreaterThanOrEqual(0);
+      expect(f.metalness, f.id).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it("offers a usable spread of families", () => {
+    // The palette groups by family; one family with everything in it is a
+    // grid of 48 swatches, which is what the grouping exists to avoid.
+    for (const family of FINISH_FAMILIES) {
+      const n = FINISHES.filter((f) => f.family === family).length;
+      expect(n, `${family} is empty`).toBeGreaterThan(0);
+      expect(n, `${family} has ${n} finishes, too many to scan`).toBeLessThanOrEqual(16);
+    }
+    expect(FINISH_FAMILIES.length).toBeGreaterThanOrEqual(8);
   });
 });

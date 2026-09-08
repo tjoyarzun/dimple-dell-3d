@@ -6,7 +6,7 @@ import { buildFeatures } from "../geometry/buildFeatures";
 import { buildGlazing } from "../geometry/buildGlazing";
 import { materials } from "./Materials";
 import { finishMaterialFor } from "./textures";
-import { wallAtPoint } from "../geometry/buildWalls";
+import { paintableWalls, wallAtPoint } from "../geometry/buildWalls";
 import type { ThreeEvent } from "@react-three/fiber";
 
 const MATERIAL_OF: Record<WallGroup, keyof typeof materials> = {
@@ -42,14 +42,23 @@ export function House({
   const features = useMemo(() => buildFeatures(model), [model]);
   const glazing = useMemo(() => buildGlazing(model), [model]);
 
+  /*
+   * Only walls with an outside face can be painted.
+   *
+   * The palette is an exterior palette, and every interior surface is white.
+   * Without this a click on a partition selected a wall that then refused to
+   * change colour, which reads as a bug rather than as a deliberate limit.
+   */
+  const paintable = useMemo(() => paintableWalls(model), [model]);
+
   const handlePick = useMemo(() => {
     if (!onPickWall) return undefined;
     return (e: ThreeEvent<MouseEvent>): void => {
       // Only the nearest hit matters; without this every wall behind it fires.
       e.stopPropagation();
-      onPickWall(wallAtPoint(model, e.point));
+      onPickWall(wallAtPoint(model, e.point, 1.5, paintable));
     };
-  }, [model, onPickWall]);
+  }, [model, onPickWall, paintable]);
 
   const shown = useMemo(() => {
     const levels = visibleLevels ?? model.levels.map((l) => l.id);
