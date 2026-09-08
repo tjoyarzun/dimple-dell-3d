@@ -631,6 +631,55 @@ exterior doors on L2 are the garage door, the entry `D201`, and the bi-fold
 `D202`; `D201`'s wall faces roughly south, with the driveway approaching from
 the south-east.
 
+## Footings, and the datum A301 gives for free
+
+A301's SECTION carries level tags, and the difference between two tags is free
+of the constant offset a tag's text sits at above its own line. Two checks say
+the datum is read right:
+
+| Pair | Reads | Should be |
+|---|---|---|
+| `SECOND LEVEL` − `FIRST LEVEL` | 11.00 ft | 11 ft, the model's storey |
+| `T.O. ROOF` − `SECOND LEVEL` | 23.74 ft | A201's 23'-8 7/8" |
+| `FIRST LEVEL` − `T.O. FOOTING` | **2.29 ft** | — |
+
+So the top of footing is 2.29 ft below the first floor, stated. The pad itself
+is measured off the same section's `S-FNDN` line work: seven horizontal runs at
+the footing level have a median length of **2.51 ft**, and the pair bounding
+the deeper pads sit **0.83 ft** apart — a 2'-6" x 10" footing. Sizes are
+formally "PER STRUCTURAL" and those sheets are not in the set, so the section
+is the best evidence there is.
+
+⚠️ **The ground pad is set at the BOTTOM of footing**, not at a reveal above it.
+A002 defers grading to civil and carries no spot elevations, so any reveal
+would be invented; and a pad at the *top* of footing puts the pad and every
+footing's upper face in one plane, which is the coplanar-face flicker the wall
+corners already taught.
+
+⚠️ **Walls are built from their own floor upward.** A pad on its own therefore
+left 1.8 ft of daylight between the underside of the slab and the top of the
+footing, and the house stood on stilts. `footings()` emits a stem as well as a
+pad. If anything else is ever hung below a floor, expect the same gap.
+
+## Paving arrives split by its own score joints
+
+The driveway is a flood fill bounded by every line A002 draws — joints
+included — so each score joint came through as an unfilled seam and the paving
+rendered as pieces with the embankment showing between them. A score joint is a
+groove in one slab, not a gap between two.
+
+`closeSeams` in `buildFeatures.ts` bridges them with a morphological close, and
+the radius is measured rather than picked: at 0.25 ft it adds 2.6 SF and leaves
+the seams, at 0.5 ft it adds 18.6 SF which *is* the seams, at 0.75 ft only 5 SF
+more, and at 1 ft it jumps to 51 SF — the outline starting to grow. The elbow
+is at 0.5 ft.
+
+Done in the renderer rather than the extraction because **the model must not be
+regenerated**: `tools/10-dxf-model.ts` refuses to overwrite `house.model.json`
+without `--force` precisely because it is hand-corrected, and a rebuild would
+also risk renumbering walls, which are the keys saved schemes are stored
+against.
+
 ## Rendering pitfalls that cost real time
 
 Recorded because none of them announced itself, and all three looked like

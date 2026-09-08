@@ -157,6 +157,7 @@ export function House({
         featureMeshes.length +
         glazingMeshes.length +
         paintedMeshes.length +
+        (features.footings ? 1 : 0) +
         (features.driveway ? 1 : 0) +
         (features.grade ? 1 : 0) +
         (showRoof && features.roof ? 1 : 0),
@@ -172,6 +173,8 @@ export function House({
     features.roof,
     features.driveway,
     features.grade,
+    features.footings,
+    features.footingLevel,
     onStats,
   ]);
 
@@ -180,6 +183,7 @@ export function House({
       for (const group of [features.decks, features.railings, features.stairs]) {
         for (const g of Object.values(group)) g.dispose();
       }
+      features.footings?.dispose();
       features.roof?.dispose();
       features.driveway?.dispose();
       features.grade?.dispose();
@@ -220,7 +224,23 @@ export function House({
   return (
     <group>
       {floorMeshes.map(({ id, geometry }) => (
-        <mesh key={`floor-${id}`} geometry={geometry} material={materials.floor} receiveShadow />
+        /*
+         * The structural slab is CONCRETE; the room finishes sit on top of it.
+         *
+         * It used to carry the wood-laminate material, which was invisible
+         * while the slab edge was buried in the ground pad. Lifting the house
+         * onto its footings exposed that edge all the way round the building,
+         * and a 6" band of wood laminate at the base of a concrete foundation
+         * is the wrong read. Rooms whose finish region traced successfully get
+         * their own plate over this; the rest now show the slab, which is an
+         * honest answer for a room whose finish was never established.
+         */
+        <mesh
+          key={`floor-${id}`}
+          geometry={geometry}
+          material={materials.floorConcrete}
+          receiveShadow
+        />
       ))}
       {visible.flatMap((id) =>
         Object.entries(floors.finishes[id] ?? {}).map(([mat, geometry]) => (
@@ -231,6 +251,11 @@ export function House({
             receiveShadow
           />
         )),
+      )}
+      {/* The building's own base: shown with the level it carries, so
+          isolating the upper floor does not leave footings hanging. */}
+      {visible.includes(features.footingLevel) && features.footings && (
+        <mesh geometry={features.footings} material={materials.foundation} receiveShadow />
       )}
       {showRoof && features.roof && (
         <mesh geometry={features.roof} material={materials.roof} castShadow receiveShadow />

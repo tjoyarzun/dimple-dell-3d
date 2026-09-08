@@ -8,7 +8,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { HouseModel } from "../model/schema";
-import { planOffset, planToWorldXZ, type PlanOffset } from "./coords";
+import { frameToWorldXZ, planOffset, planToWorldXZ, type PlanOffset } from "./coords";
 import { rakeProfile, stairAlong, stairProfile } from "./stairHeight";
 
 const DECK_THICKNESS_FT = 0.5;
@@ -32,6 +32,51 @@ const TREAD_DEPTH_FT = 0.9;
  * nosing. Two per cent of a 11" going is about an eighth of an inch.
  */
 const STEP_OVERLAP = 1.02;
+/**
+ * Top of footing, feet below the floor of the level it carries.
+ *
+ * STATED, not chosen: A301 carries a `T.O. FOOTING` level tag, and the
+ * difference between level tags is free of the constant offset a tag's text
+ * sits at above its own line. Two independent checks say the datum is read
+ * right — `SECOND LEVEL` minus `FIRST LEVEL` comes out at exactly 11.00 ft,
+ * which is the model's own storey height, and `T.O. ROOF` minus `SECOND LEVEL`
+ * at 23.74 ft, which is A201's 23'-8 7/8" to the inch.
+ *
+ * This doubles as the answer to how far the house stands above the ground: the
+ * pad is set at the top of footing, so the building sits ON its foundation
+ * rather than on the grass, and the footing edge reads as a step at grade.
+ * That is a deliberate choice in a model with no terrain — A002 defers grading
+ * to civil and carries no spot elevations, so "finish grade" is a fiction here
+ * whichever number is picked. Picking the one the drawing states is better
+ * than inventing a reveal.
+ */
+export const FOOTING_BELOW_FLOOR_FT = 2.29;
+/**
+ * The pad itself, measured off A301's section rather than assumed.
+ *
+ * Seven horizontal runs at the footing level have a median length of 2.51 ft,
+ * and the pair of lines bounding the deeper pads sit 0.83 ft apart — a 2'-6"
+ * by 10" footing. Sizes are formally "PER STRUCTURAL" and those drawings are
+ * not in the set, so the section is the best evidence available.
+ */
+const FOOTING_WIDTH_FT = 2.5;
+const FOOTING_THICKNESS_FT = 0.83;
+
+/**
+ * How far the ground pad sits below the lowest floor: the BOTTOM of footing.
+ *
+ * So the house stands on its footings with them fully visible, the way the
+ * foundation reads once poured and before backfill. Two reasons for the bottom
+ * rather than the top. It is made only of numbers the drawing gives — the
+ * stated T.O. FOOTING plus the measured pad — where any reveal above that
+ * would be invented, since A002 defers grading to civil and carries no spot
+ * elevations. And a pad at the TOP of footing puts the pad and every footing's
+ * upper face in the same plane, which is the coplanar-face flicker the wall
+ * corners already taught: two surfaces at one depth, and the winner changes as
+ * the camera moves.
+ */
+export const PAD_BELOW_FLOOR_FT = FOOTING_BELOW_FLOOR_FT + FOOTING_THICKNESS_FT;
+
 /** Two flights further apart than this do not share a landing. */
 const LANDING_REACH_FT = 10;
 /** Least thickness for a landing slab, feet. */
@@ -58,6 +103,124 @@ function merge(parts: THREE.BufferGeometry[]): THREE.BufferGeometry | null {
   for (const p of parts) p.dispose();
   if (mixed) for (const p of ready) p.dispose();
   return m ?? null;
+}
+
+/**
+ * The raster the extraction fills paving and slabs on, feet.
+ *
+ * Not a guess: every rect in the model is a multiple of this, and it is the
+ * grid `tools/10-dxf-model.ts` floods on.
+ */
+const PAVING_GRID_FT = 0.25;
+/**
+ * Close seams up to twice this many cells wide. Two cells is 6 inches.
+ *
+ * A score joint is a groove in one slab, not a gap between two — but the flood
+ * fill that traces the paving is bounded by every line A002 draws, joints
+ * included, so each joint came through as an unfilled seam and the driveway
+ * arrived split into pieces with the embankment showing between them.
+ *
+ * Two cells is measured rather than picked. Closing at 0.25 ft adds 2.6 SF and
+ * leaves the seams; at 0.5 ft it adds 18.6 SF, which is the seams; at 0.75 ft
+ * only 5 SF more, so the seams are done; at 1 ft it jumps to 51 SF, which is
+ * the outline starting to grow. The elbow is at 0.5 ft.
+ */
+const SEAM_CELLS = 2;
+
+/**
+ * Bridge thin seams in a set of grid-aligned rects.
+ *
+ * A morphological close — dilate, then erode by the same radius — which fills
+ * anything narrower than the radius and leaves the outline where it was. Done
+ * here rather than in the extraction because the model records what the
+ * drawing draws; that a score joint is not a hole is a fact about paving, and
+ * belongs with the thing that builds paving.
+ */
+export function closeSeams(
+  rects: readonly (readonly [number, number, number, number])[],
+  radius = SEAM_CELLS,
+): [number, number, number, number][] {
+  if (rects.length === 0) return [];
+  const G = PAVING_GRID_FT;
+  const pad = radius + 1;
+  const xs = rects.flatMap((r) => [r[0], r[0] + r[2]]);
+  const ys = rects.flatMap((r) => [r[1], r[1] + r[3]]);
+  const x0 = Math.min(...xs) - pad * G;
+  const y0 = Math.min(...ys) - pad * G;
+  const w = Math.ceil((Math.max(...xs) + pad * G - x0) / G);
+  const h = Math.ceil((Math.max(...ys) + pad * G - y0) / G);
+  if (w <= 0 || h <= 0 || w * h > 4_000_000) return rects.map((r) => [...r] as [number, number, number, number]);
+
+  let cell: Uint8Array<ArrayBuffer> = new Uint8Array(new ArrayBuffer(w * h));
+  for (const [rx, ry, rw, rh] of rects) {
+    const i0 = Math.round((rx - x0) / G);
+    const j0 = Math.round((ry - y0) / G);
+    const i1 = Math.round((rx + rw - x0) / G);
+    const j1 = Math.round((ry + rh - y0) / G);
+    for (let j = j0; j < j1; j++) {
+      for (let i = i0; i < i1; i++) if (i >= 0 && i < w && j >= 0 && j < h) cell[j * w + i] = 1;
+    }
+  }
+
+  // Circular structuring element, so a close does not square off the corners.
+  const offsets: [number, number][] = [];
+  for (let dj = -radius; dj <= radius; dj++) {
+    for (let di = -radius; di <= radius; di++) {
+      if (di * di + dj * dj <= radius * radius) offsets.push([di, dj]);
+    }
+  }
+  const pass = (src: Uint8Array, grow: boolean): Uint8Array<ArrayBuffer> => {
+    const out = new Uint8Array(new ArrayBuffer(w * h));
+    for (let j = 0; j < h; j++) {
+      for (let i = 0; i < w; i++) {
+        let any = false;
+        let all = true;
+        for (const [di, dj] of offsets) {
+          const y = j + dj;
+          const x = i + di;
+          const v = y >= 0 && y < h && x >= 0 && x < w ? src[y * w + x]! : 0;
+          if (v) any = true;
+          else all = false;
+        }
+        out[j * w + i] = grow ? (any ? 1 : 0) : all ? 1 : 0;
+      }
+    }
+    return out;
+  };
+  cell = pass(pass(cell, true), false);
+
+  // Back to rects: greedy runs along x, then merge identical runs up y, so the
+  // mesh does not become one box per quarter-foot cell.
+  const out: [number, number, number, number][] = [];
+  const open = new Map<string, { x: number; w: number; y: number; h: number }>();
+  for (let j = 0; j < h; j++) {
+    const runs: [number, number][] = [];
+    let i = 0;
+    while (i < w) {
+      if (!cell[j * w + i]) {
+        i++;
+        continue;
+      }
+      const start = i;
+      while (i < w && cell[j * w + i]) i++;
+      runs.push([start, i - start]);
+    }
+    const keys = new Set<string>();
+    for (const [ri, rw] of runs) {
+      const key = `${ri}:${rw}`;
+      keys.add(key);
+      const prev = open.get(key);
+      if (prev) prev.h += G;
+      else open.set(key, { x: x0 + ri * G, w: rw * G, y: y0 + j * G, h: G });
+    }
+    for (const [key, r] of [...open]) {
+      if (keys.has(key)) continue;
+      out.push([r.x, r.y, r.w, r.h]);
+      open.delete(key);
+    }
+  }
+  for (const r of open.values()) out.push([r.x, r.y, r.w, r.h]);
+  return out;
 }
 
 function rectsGeometry(
@@ -306,11 +469,79 @@ function landings(
   return out;
 }
 
+/**
+ * A pad and a stem under every wall of the lowest level that stands on one.
+ *
+ * Restricted to that level on purpose. The site retaining walls have footings
+ * too — A002 calls for them — but they follow a grade this model does not
+ * have, so placing them at a depth below a floor they do not touch would be
+ * inventing geometry rather than reading it.
+ */
+function footings(model: HouseModel, off: PlanOffset): THREE.BufferGeometry | null {
+  const lowest = model.levels.reduce((a, b) => (a.elevation <= b.elevation ? a : b));
+  const top = lowest.elevation + off.y - FOOTING_BELOW_FLOOR_FT;
+  const parts: THREE.BufferGeometry[] = [];
+
+  for (const wall of model.walls) {
+    if (wall.level !== lowest.id) continue;
+    if (wall.kind !== "foundation" && wall.kind !== "exterior-2x6") continue;
+    const frame = model.frames.find((f) => f.id === wall.frame);
+    if (!frame) continue;
+    const a = frameToWorldXZ(wall.start, frame, off);
+    const b = frameToWorldXZ(wall.end, frame, off);
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (length < 0.2) continue;
+
+    const angle = Math.atan2(b[1] - a[1], b[0] - a[0]);
+    const mid: [number, number] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+
+    /*
+     * Run the pad past each end by half its own width.
+     *
+     * Footings are poured continuous and turn the corners; stopping each one
+     * at its wall's centreline would leave a 2'-6" square notch missing at
+     * every corner of the building — the same notch the walls themselves
+     * needed growing to close.
+     */
+    const pad = new THREE.BoxGeometry(
+      length + FOOTING_WIDTH_FT,
+      FOOTING_THICKNESS_FT,
+      FOOTING_WIDTH_FT,
+    );
+    pad.rotateY(-angle);
+    pad.translate(mid[0], top - FOOTING_THICKNESS_FT / 2, mid[1]);
+    parts.push(pad);
+
+    /*
+     * And the stem, from the pad up to the floor.
+     *
+     * The walls themselves are built from their own floor UPWARD, so with the
+     * pad added there was 1.8 ft of daylight between the underside of the slab
+     * and the top of the footing, and the house stood on stilts. A foundation
+     * wall carries on down to its footing; this is that piece. The wall's own
+     * thickness, so it lines up with what sits on it, and grown at the ends by
+     * half a pad for the same corner reason.
+     */
+    const stem = new THREE.BoxGeometry(
+      length + wall.thickness,
+      FOOTING_BELOW_FLOOR_FT,
+      wall.thickness,
+    );
+    stem.rotateY(-angle);
+    stem.translate(mid[0], top + FOOTING_BELOW_FLOOR_FT / 2, mid[1]);
+    parts.push(stem);
+  }
+  return merge(parts);
+}
+
 export interface BuiltFeatures {
   decks: Record<string, THREE.BufferGeometry>;
   railings: Record<string, THREE.BufferGeometry>;
   stairs: Record<string, THREE.BufferGeometry>;
   roof: THREE.BufferGeometry | null;
+  /** Concrete footings under the lowest level, and the level they belong to. */
+  footings: THREE.BufferGeometry | null;
+  footingLevel: string;
   /** Driveway paving, and the graded fill holding it up. */
   driveway: THREE.BufferGeometry | null;
   grade: THREE.BufferGeometry | null;
@@ -327,7 +558,7 @@ export function buildFeatures(model: HouseModel): BuiltFeatures {
   for (const level of model.levels) {
     const floorY = level.elevation + off.y;
 
-    const deck = rectsGeometry(level.deck, floorY, DECK_THICKNESS_FT, off);
+    const deck = rectsGeometry(closeSeams(level.deck), floorY, DECK_THICKNESS_FT, off);
     if (deck) decks[level.id] = deck;
 
     const railParts: THREE.BufferGeometry[] = [];
@@ -483,20 +714,27 @@ export function buildFeatures(model: HouseModel): BuiltFeatures {
   let grade: THREE.BufferGeometry | null = null;
   if (dLevel && model.driveway.rects.length > 0) {
     const topY = dLevel.elevation + off.y;
-    driveway = rectsGeometry(model.driveway.rects, topY, DECK_THICKNESS_FT, off);
+    // Seams closed before either mesh is built, so the paving and the fill
+    // holding it up keep the same outline.
+    const paving = closeSeams(model.driveway.rects);
+    driveway = rectsGeometry(paving, topY, DECK_THICKNESS_FT, off);
 
-    // Ground level is the lowest floor, which planOffset puts at y = 0.
-    const groundY = 0;
+    // The fill has to reach the pad, which is at the bottom of footing.
+    const groundY = -PAD_BELOW_FLOOR_FT;
     const fill = topY - DECK_THICKNESS_FT - groundY;
     if (fill > 0.1) {
-      grade = rectsGeometry(model.driveway.rects, topY - DECK_THICKNESS_FT, fill, off);
+      grade = rectsGeometry(paving, topY - DECK_THICKNESS_FT, fill, off);
     }
   }
+
+  const lowest = model.levels.reduce((a, b) => (a.elevation <= b.elevation ? a : b));
 
   return {
     decks,
     railings,
     stairs,
+    footings: footings(model, off),
+    footingLevel: lowest.id,
     roof,
     driveway,
     grade,

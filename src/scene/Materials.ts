@@ -148,7 +148,7 @@ export const materials = {
    * step. See backdrop.ts.
    */
   ground: new THREE.MeshStandardMaterial({
-    color: "#b3a483",
+    color: "#bdaf8b",
     roughness: 1,
     metalness: 0,
   }),

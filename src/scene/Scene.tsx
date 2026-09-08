@@ -8,6 +8,7 @@ import { planExtent } from "../geometry/coords";
 import { House } from "./House";
 import { Lighting } from "./Lighting";
 import { materials } from "./Materials";
+import { PAD_BELOW_FLOOR_FT } from "../geometry/buildFeatures";
 import { presetById, presetPosition } from "./cameraPresets";
 import { makeBackdrop } from "./backdrop";
 import { Probe } from "./Probe";
@@ -145,7 +146,20 @@ function Backdrop({ extent }: { extent: number }) {
   return (
     <mesh renderOrder={-1} raycast={() => null}>
       <sphereGeometry args={[extent * BACKDROP_RADIUS, 64, 32]} />
-      <meshBasicMaterial map={texture} side={THREE.BackSide} depthWrite={false} />
+      {/*
+        `toneMapped: false` — the painting arrives as painted.
+        
+        The ACES curve exists to roll off highlights on LIT surfaces, and it
+        does that well. Applied to a backdrop it only greys a picture whose
+        values were already chosen, which is what made the sky read as haze.
+        Nothing else in the scene changes: the building is still tone-mapped.
+      */}
+      <meshBasicMaterial
+        map={texture}
+        side={THREE.BackSide}
+        depthWrite={false}
+        toneMapped={false}
+      />
     </mesh>
   );
 }
@@ -231,9 +245,21 @@ export function Scene({
         onSelect={onSelectFurniture}
       />
 
-      {/* A simple pad, not terrain. The site sits on a slope; modelling it is
-          out of scope, but a ground plane is needed to catch shadows. */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.05, 0]} receiveShadow>
+      {/*
+        A simple pad, not terrain. The site sits on a slope; modelling it is
+        out of scope, but a ground plane is needed to catch shadows.
+
+        Set at the BOTTOM OF FOOTING, so the house stands on its footings with
+        them visible rather than sitting on the grass. See PAD_BELOW_FLOOR_FT:
+        A301's stated `T.O. FOOTING` plus the pad measured off the same
+        section, and nothing invented — this model has no graded terrain to
+        measure a reveal against.
+      */}
+      <mesh
+        rotation={[-Math.PI / 2, 0, 0]}
+        position={[0, -PAD_BELOW_FLOOR_FT, 0]}
+        receiveShadow
+      >
         <planeGeometry args={[extent * 4, extent * 4]} />
         <primitive object={materials.ground} attach="material" />
       </mesh>

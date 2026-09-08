@@ -31,7 +31,10 @@ export interface SceneProbe {
    * most of an afternoon on a diagonal that turned out to belong to a
    * different wall from the one being blamed.
    */
-  pick: (x: number, y: number) => { name: string; point: number[]; distance: number }[];
+  pick: (
+    x: number,
+    y: number,
+  ) => { name: string; material: string; point: number[]; distance: number }[];
 }
 
 declare global {
@@ -83,11 +86,20 @@ export function Probe() {
         return ray
           .intersectObjects(scene.children, true)
           .slice(0, 6)
-          .map((h) => ({
-            name: h.object.name || `(unnamed ${h.object.type})`,
-            point: h.point.toArray().map((v) => Math.round(v * 100) / 100),
-            distance: Math.round(h.distance * 100) / 100,
-          }));
+          .map((h) => {
+            const mat = (h.object as THREE.Mesh).material;
+            const one = Array.isArray(mat) ? mat[0] : mat;
+            // The colour identifies the material, which is what tells paving
+            // from decking from ground when all three are shades of tan.
+            const colour =
+              one && "color" in one ? `#${(one.color as THREE.Color).getHexString()}` : "?";
+            return {
+              name: h.object.name || `(unnamed ${h.object.type})`,
+              material: `${one?.type ?? "?"} ${colour}`,
+              point: h.point.toArray().map((v) => Math.round(v * 100) / 100),
+              distance: Math.round(h.distance * 100) / 100,
+            };
+          });
       },
     };
     window.__dd = probe;

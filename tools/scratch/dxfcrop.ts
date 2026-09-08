@@ -70,6 +70,16 @@ for (const w of m.walls) {
     s += `<text x="${X(p0[0]!)}" y="${Y(p0[1]!) + 12}" fill="#a35a00">${sp.a501Mark ?? o.ref}</text>`;
   }
 }
+// Driveway paving and the level slabs/decks, so a hole in the paving is
+// visible against the line work that bounds it.
+for (const [rx, ry, rw, rh] of m.driveway.rects as [number, number, number, number][]) {
+  s += `<rect x="${X(rx)}" y="${Y(ry + rh)}" width="${rw * S}" height="${rh * S}" fill="#2a7fd0" opacity="0.35"/>`;
+}
+for (const lv of m.levels) {
+  for (const [rx, ry, rw, rh] of (lv.deck ?? []) as [number, number, number, number][]) {
+    s += `<rect x="${X(rx)}" y="${Y(ry + rh)}" width="${rw * S}" height="${rh * S}" fill="#2fa36b" opacity="0.22"/>`;
+  }
+}
 for (const [i, run] of m.stairs.entries()) {
   for (const t of run.treads) {
     s += `<line x1="${X(t[0])}" y1="${Y(t[1])}" x2="${X(t[2])}" y2="${Y(t[3])}" stroke="#7b3fbf" stroke-width="2" opacity="0.7"/>`;

@@ -33,6 +33,21 @@
  * deliberately bright, and a watercolour is luminous by nature — its lights are
  * the paper showing through, not pigment.
  *
+ * Lifted AGAIN, and by more than the samples suggest, because the first pass
+ * came out dull on screen for two compounding reasons. The values were mid-tone
+ * to begin with, and the dome was being tone-mapped: an ACES curve at 1.15
+ * exposure pulls a pale image toward grey and takes most of the blue out of the
+ * sky with it. The curve is right for the building, which is lit; it is wrong
+ * for a painting, whose values are already final. So the dome now renders
+ * untone-mapped (`toneMapped: false` in Scene.tsx).
+ *
+ * The palette that goes with that is MORE SATURATED, not brighter — which was
+ * the second thing to get wrong. Lifting the values further with the curve gone
+ * took the warm western sky to near-white cream and made the whole thing paler
+ * than before. "Dull" is a want of colour, not of light: the sky is a proper
+ * blue now, the middle ground carries some green-gold rather than one beige,
+ * and the values sit where the photograph put them.
+ *
  * ## Why an equirectangular panorama
  *
  * Because then the mountains are in the right PLACE. An equirectangular image
@@ -93,22 +108,22 @@ const deg = (d: number): number => d * V_PER_DEG;
  * neutral (#a9aeb2) at almost the same value, and hue alone does the work.
  */
 const PALETTE = {
-  zenith: "#8ea7c9",
-  skyMid: "#a1c2e1",
-  skyPale: "#c3d8dc",
-  skyLow: "#d5e2e0",
-  skyWarm: "#eaddb8",
-  massif: "#a3a9a7",
-  massifLit: "#c9c5b4",
-  ridgeFar: "#bcbdb0",
-  ridgeFarthest: "#c6cbc6",
-  grass: "#a89877",
-  grassLit: "#c4b28a",
-  scrub: "#9c9068",
-  oak: "#7d7551",
-  conifer: "#3c4636",
-  earth: "#b9a487",
-  earthDeep: "#9d8b70",
+  zenith: "#6fa8e0",
+  skyMid: "#93c4ec",
+  skyPale: "#c4dfef",
+  skyLow: "#dcebf2",
+  skyWarm: "#f0dcaa",
+  massif: "#9fadb6",
+  massifLit: "#cfd0c6",
+  ridgeFar: "#bcc4c0",
+  ridgeFarthest: "#ccd5d5",
+  grass: "#b0a273",
+  grassLit: "#cdbf8e",
+  scrub: "#9c9a68",
+  oak: "#7c7c52",
+  conifer: "#46543c",
+  earth: "#c0ad8c",
+  earthDeep: "#a4926f",
 } as const;
 
 /** Deterministic noise, so the backdrop is the same every reload. */
