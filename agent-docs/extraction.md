@@ -688,19 +688,36 @@ paving. Enclosed is the safety argument: a hole ringed by hard surface cannot be
 somewhere paving should not go, so it can never push the outline into mid air
 the way growing it would.
 
-### A deck laid over its own stair
+### Surfaces laid over their own stairs
 
-Decks come from `A-FLOR` and stairs from `S-STRS`, and neither trace knows about
-the other, so the rear deck was laid straight over the north stair — treads
-emerging from underneath a surface you could apparently walk across, handrails
-hanging in space below it.
+Decks come from `A-FLOR`, floor slabs from the room fills, and stairs from
+`S-STRS` — no trace knows about any other. So the rear deck was laid straight
+over the north stair and the upper floor straight across the main stairwell,
+treads emerging from underneath a surface you could apparently walk across.
 
-`withoutStairs` cuts the opening, gated on **treads BELOW the deck's own
-level**. That gate is the whole subtlety: four stairs touch the lower level and
-three of them go UP from it, so cutting every footprint removed 153 SF — a
-quarter of that deck — because their landings and bottom steps ARE deck. With
-the gate it is 38 SF, and only the two stairs that genuinely descend (the north
-deck stair and the east site stair) open anything.
+`withoutStairs(rects, model, elevationFt)` cuts the opening in any horizontal
+surface. Two things about it are load-bearing:
+
+**It is gated on treads BELOW the surface, and that is the whole subtlety.**
+Four stairs touch the lower level and three of them go UP from it, so cutting
+every footprint regardless removed 153 SF — a quarter of that deck — because
+their landings and bottom steps ARE deck. With the gate it is 38 SF, and only
+the two stairs that genuinely descend open anything.
+
+**It selects by elevation, not by `run.level`.** The main stair is recorded on
+L1 because it climbs from there, but the floor needing a hole is L2's — so a
+same-level filter, which is what the first deck-only version used, would never
+have found it. Only "does a tread pass beneath this surface" matters.
+
+Landings are cut as well as treads, from the same `landingQuads` the landing
+geometry is built from. The main stair turns on a landing, and cutting only
+treads left a tongue of floor across the middle of the opening, right where you
+step off one flight onto the next.
+
+Openings come out: L2 slab 49.8 SF (the main stairwell), L1 deck 38 SF (the
+north stair), L2 deck 25 SF (the east site stair), L1 slab nothing. The room
+finish plates are cut to match the slab — miss that and the finish covers the
+hole the slab just opened.
 
 ⚠️ **S4 still runs below the ground pad.** It descends to −16.63 against a pad
 at −14.12, so 2.5 ft of it is buried. The real grade falls away at the rear and

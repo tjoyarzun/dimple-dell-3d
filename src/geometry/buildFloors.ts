@@ -13,6 +13,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { HouseModel } from "../model/schema";
 import { planOffset, type PlanOffset } from "./coords";
+import { withoutStairs } from "./buildFeatures";
 
 /** Slab thickness. Thin enough to read as a floor, thick enough to catch light. */
 const SLAB_FT = 0.5;
@@ -65,10 +66,19 @@ export function buildFloors(model: HouseModel): BuiltFloors {
 
   for (const level of model.levels) {
     if (level.slab.length > 0) {
-      const geo = slabGeometry(level.slab, level.elevation, off);
+      /*
+       * The slab, with the stairwells cut out.
+       *
+       * A floor over a stair is as wrong as a deck over one, and for the same
+       * reason: slabs come from the room fills and stairs from `S-STRS`, and
+       * neither trace knows about the other. The upper floor was laid straight
+       * across the main stairwell, so the flight arrived under it.
+       */
+      const open = withoutStairs(level.slab, model, level.elevation);
+      const geo = slabGeometry(open, level.elevation, off);
       if (geo) {
         byLevel[level.id] = geo;
-        rectCount += level.slab.length;
+        rectCount += open.length;
       }
     }
 
@@ -86,8 +96,12 @@ export function buildFloors(model: HouseModel): BuiltFloors {
     for (const [mat, indices] of seen) {
       const rects = [...indices].flatMap((i) => model.roomRegions[i] ?? []);
       if (rects.length === 0) continue;
+      // Cut to match the slab, or the finish plate covers the hole the slab
+      // just opened and nothing has changed.
+      const open = withoutStairs(rects, model, level.elevation);
+      if (open.length === 0) continue;
       // A hair above the slab so the finish wins the depth test.
-      const geo = slabGeometry(rects, level.elevation + 0.02, off);
+      const geo = slabGeometry(open, level.elevation + 0.02, off);
       if (!geo) continue;
       finishes[level.id] ??= {};
       finishes[level.id]![mat] = geo;

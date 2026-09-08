@@ -147,7 +147,7 @@ describe("withoutStairs", () => {
      */
     for (const level of model.levels) {
       const deck = closeSeams(level.deck);
-      const cut = withoutStairs(deck, model, level.id);
+      const cut = withoutStairs(deck, model, level.elevation);
       const descends = model.stairs.some(
         (r) =>
           r.level === level.id &&
@@ -168,8 +168,64 @@ describe("withoutStairs", () => {
      * deck over a stair for a stair with no deck to arrive at.
      */
     const l1 = model.levels.find((l) => l.id === "L1")!;
-    const opening = area(closeSeams(l1.deck)) - area(withoutStairs(closeSeams(l1.deck), model, "L1"));
+    const opening = area(closeSeams(l1.deck)) - area(withoutStairs(closeSeams(l1.deck), model, l1.elevation));
     expect(opening).toBeGreaterThan(5);
     expect(opening, "more than one stair is being cut out").toBeLessThan(80);
+  });
+});
+
+describe("floors are opened for the stairs beneath them", () => {
+  const model = loadModel();
+
+  it("cuts a floor for a stair recorded on a DIFFERENT level", () => {
+    /*
+     * The generalisation that makes floors work at all.
+     *
+     * The main stair is recorded on L1 — it climbs from there — but the floor
+     * it needs a hole in is L2's. Selecting stairs by `run.level === levelId`,
+     * which is what the deck version did, would never find it. What matters is
+     * only whether a tread passes BELOW the surface in question.
+     */
+    const l2 = model.levels.find((l) => l.id === "L2")!;
+    const open = withoutStairs(l2.slab, model, l2.elevation);
+    const opening = area(l2.slab) - area(open);
+    expect(opening, "the upper floor was not opened for the stairwell").toBeGreaterThan(20);
+    // And not so much that it has eaten the floor.
+    expect(opening).toBeLessThan(150);
+
+    const onL1 = model.stairs.filter((r) => r.level === "L1");
+    expect(onL1.length, "the main stair is not recorded on L1 any more").toBeGreaterThan(0);
+  });
+
+  it("includes the landing, not just the treads", () => {
+    /*
+     * The main stair turns on a landing. Cutting only tread footprints left a
+     * tongue of floor across the middle of the opening, right where you step
+     * off one flight onto the next.
+     */
+    const l2 = model.levels.find((l) => l.id === "L2")!;
+    const open = withoutStairs(l2.slab, model, l2.elevation);
+
+    // The landing between the main stair's two flights, from the model's own
+    // tread lines: the midpoint between the lower flight's last tread and the
+    // upper flight's first.
+    const flights = model.stairs
+      .filter((r) => r.stairId === "S1" && r.level === "L1")
+      .sort((a, b) => a.baseOffsetFt - b.baseOffsetFt);
+    expect(flights.length).toBe(2);
+    const last = flights[0]!.treads[flights[0]!.treads.length - 1]!;
+    const first = flights[1]!.treads[0]!;
+    const cx = (last[0] + last[2] + first[0] + first[2]) / 4;
+    const cy = (last[1] + last[3] + first[1] + first[3]) / 4;
+
+    expect(covers(l2.slab, cx, cy), "the landing was not under the floor to begin with").toBe(true);
+    expect(covers(open, cx, cy), "floor still covers the landing").toBe(false);
+  });
+
+  it("leaves the lowest floor alone", () => {
+    // Nothing descends through the walk-out slab: the north stair is out on
+    // the deck, not over it. A change here means the gate has drifted.
+    const l1 = model.levels.find((l) => l.id === "L1")!;
+    expect(area(withoutStairs(l1.slab, model, l1.elevation))).toBeCloseTo(area(l1.slab), 1);
   });
 });
