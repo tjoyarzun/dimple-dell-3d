@@ -285,20 +285,45 @@ function Viewer({ model }: { model: HouseModel }) {
    * server. The URL is revoked immediately — the download has already been
    * handed off by then, and leaving it live pins the blob in memory.
    */
+  /** Hand a scheme to the browser as a file. Shared by both download paths. */
+  const writeFile = useCallback((name: string, from: Scheme, savedAt?: string) => {
+    const label = name.trim() || "scheme";
+    const url = URL.createObjectURL(
+      new Blob([toFile(label, from, savedAt)], { type: "application/json" }),
+    );
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `dimple-dell-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setSaveNotice({ ok: true, text: `Downloaded ${a.download}.` });
+  }, []);
+
+  /** Whatever is on screen now. */
   const doDownload = useCallback(
-    (name: string) => {
-      const label = name.trim() || "scheme";
-      const url = URL.createObjectURL(
-        new Blob([toFile(label, scheme)], { type: "application/json" }),
-      );
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `dimple-dell-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
-      setSaveNotice({ ok: true, text: `Downloaded ${a.download}.` });
+    (name: string) => writeFile(name, scheme),
+    [scheme, writeFile],
+  );
+
+  /*
+   * One named save, without loading it first.
+   *
+   * Downloading meant Load, then Download, then Load back whatever you had
+   * been looking at — three steps, and the middle one replaces what is on
+   * screen. Reads the save and writes the file; it does not touch the stored
+   * library, and it does not change the current arrangement.
+   */
+  const doDownloadSaved = useCallback(
+    (id: string) => {
+      const meta = saves.find((s) => s.id === id);
+      const stored = loadSaved(id, model);
+      if (!meta || !stored) {
+        setSaveNotice({ ok: false, text: "That save is no longer in this browser." });
+        return;
+      }
+      writeFile(meta.name, stored, meta.savedAt);
     },
-    [scheme],
+    [saves, model, writeFile],
   );
 
   const applyImported = useCallback(
@@ -692,6 +717,7 @@ function Viewer({ model }: { model: HouseModel }) {
           onLoad={doLoad}
           onDelete={doDelete}
           onDownload={doDownload}
+          onDownloadSaved={doDownloadSaved}
           onImportFile={doImportFile}
           onImportText={applyImported}
           onClose={() => setShowSaves(false)}

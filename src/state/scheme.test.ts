@@ -183,6 +183,28 @@ describe("scheme files", () => {
     expect(read?.scheme).toEqual(sample);
   });
 
+  it("keeps a named save's own timestamp when one is given", () => {
+    /*
+     * Downloading five saves in one sitting must not stamp all five with the
+     * same moment. The file records when the SCHEME was made, so the exported
+     * files stay distinguishable and match the list they came from.
+     */
+    const made = "2026-03-04T05:06:07.000Z";
+    const text = toFile("Scheme A", sample, made);
+    expect(text).toContain(`"savedAt": "${made}"`);
+    // And still round-trips.
+    expect(fromFile(text, model)?.name).toBe("Scheme A");
+  });
+
+  it("stamps now when no timestamp is given", () => {
+    // Exporting whatever is on screen has no earlier moment to claim.
+    const before = Date.now();
+    const stamp = JSON.parse(toFile("Current", sample)) as { savedAt: string };
+    const at = Date.parse(stamp.savedAt);
+    expect(at).toBeGreaterThanOrEqual(before - 1000);
+    expect(at).toBeLessThanOrEqual(Date.now() + 1000);
+  });
+
   it("writes readable JSON, not base64", () => {
     // The model is hand-verifiable on purpose; a scheme laid over it that is an
     // opaque blob gives that up for no reason.

@@ -409,13 +409,21 @@ export function deleteSaved(id: string): void {
  * the whole point of the model being hand-verifiable is lost if the scheme laid
  * over it is an opaque blob.
  */
-export function toFile(name: string, scheme: Scheme): string {
+export function toFile(name: string, scheme: Scheme, savedAt?: string): string {
   return `${JSON.stringify(
     {
       kind: FILE_KIND,
       version: 1,
       name: name.trim() || "Untitled",
-      savedAt: new Date().toISOString(),
+      /*
+       * When the SCHEME was made, not when the file was written.
+       *
+       * Downloading a named save should hand over that save, timestamp
+       * included — otherwise five files exported in one sitting all claim the
+       * same moment and the one thing distinguishing them is lost. Defaults to
+       * now, which is right for exporting whatever is currently on screen.
+       */
+      savedAt: savedAt ?? new Date().toISOString(),
       scheme: toWire(scheme),
     },
     null,

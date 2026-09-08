@@ -15,7 +15,7 @@
  */
 import { useRef, useState } from "react";
 import type { Scheme, SavedMeta } from "../state/scheme";
-import { Panel, PanelHeader, Action, IconButton, CloseIcon } from "./primitives";
+import { Panel, PanelHeader, Action, IconButton, CloseIcon, DownloadIcon } from "./primitives";
 
 export interface SchemeLibraryProps {
   /** What is on screen now, and what Save will write. */
@@ -27,6 +27,8 @@ export interface SchemeLibraryProps {
   onLoad: (id: string) => void;
   onDelete: (id: string) => void;
   onDownload: (name: string) => void;
+  /** Download one named save as a file, without loading it first. */
+  onDownloadSaved: (id: string) => void;
   onImportFile: (file: File) => void;
   onImportText: (text: string) => void;
   onClose: () => void;
@@ -54,6 +56,7 @@ export function SchemeLibrary({
   onLoad,
   onDelete,
   onDownload,
+  onDownloadSaved,
   onImportFile,
   onImportText,
   onClose,
@@ -77,7 +80,7 @@ export function SchemeLibrary({
   const clash = saves.find((s) => s.name.toLowerCase() === name.trim().toLowerCase()) ?? null;
 
   return (
-    <Panel className="left-4 top-4 max-h-[calc(100dvh-11rem)] w-[min(23rem,86vw)]">
+    <Panel className="left-4 top-4 max-h-[calc(100dvh-11rem)] w-[min(25rem,86vw)]">
       <PanelHeader
         title="Saved schemes"
         subtitle={`${pieces} piece${pieces === 1 ? "" : "s"} · ${painted} wall${
@@ -122,8 +125,8 @@ export function SchemeLibrary({
 
         {saves.length === 0 ? (
           <p className="px-4 pb-3 text-[11px] leading-relaxed text-neutral-500">
-            Nothing saved yet. Saves live in this browser only — download the file for anything you
-            want to keep, move to another machine, or send to someone.
+            Nothing saved yet. Saves live in this browser only — download one for anything you want
+            to keep, move to another machine, or send to someone.
           </p>
         ) : (
           <ul className="border-t border-black/5">
@@ -134,11 +137,20 @@ export function SchemeLibrary({
               >
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-xs font-medium text-neutral-900">{s.name}</div>
-                  <div className="text-[10px] text-neutral-500">
+                  <div className="truncate text-[10px] text-neutral-500">
                     {when(s.savedAt)} · {s.pieces} piece{s.pieces === 1 ? "" : "s"} · {s.painted}{" "}
                     painted
                   </div>
                 </div>
+                {/* An icon, so three actions still fit a 23rem row and the
+                    names stay scannable. Titled, because a bare arrow is only
+                    obvious once you already know what it does. */}
+                <IconButton
+                  onClick={() => onDownloadSaved(s.id)}
+                  title={`Download "${s.name}" as a file`}
+                >
+                  <DownloadIcon />
+                </IconButton>
                 <Action onClick={() => onLoad(s.id)} title="Replace what is on screen with this">
                   Load
                 </Action>
@@ -166,7 +178,7 @@ export function SchemeLibrary({
 
       <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-t border-black/5 px-4 py-2.5">
         <Action onClick={() => onDownload(name)} disabled={!pieces && !painted}>
-          Download file
+          Download current
         </Action>
         <Action onClick={() => fileInput.current?.click()}>Open file</Action>
         <Action active={pasting} onClick={() => setPasting((v) => !v)} title="Paste a share link">
