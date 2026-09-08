@@ -600,6 +600,64 @@ real vault reaches ~19–20 ft there, so **this is a lower bound, deliberately**
 rect-centre proximity test is meaningless — a strip's centre can be 20 ft from a
 wall it sits on. Test against the room footprint, not the strip.
 
+## The five stairs, and which sheet says which is outside
+
+Five stair ids come out of `S-STRS`, and the model's flights match the drawn
+line work to within a couple of feet in every case. Naming them took an extra
+step, because A101 and A102 draw an interior stair and a site stair identically
+— both are treads with an `UP` or `DN` tag.
+
+**A002, the site plan, is the discriminator.** It carries site work only, so a
+stair drawn on it is outside. Clustering `S-STRS` segments per sheet (4 ft
+reach, which links a flight but not two stairs — `tools/scratch/staircluster.ts`)
+gives:
+
+| Id | Flights | Runs | Where | On A002? |
+|---|---|---|---|---|
+| S1 | 2 | −11 → −0.7 | STAIR 101 / 216, switchback | **no — interior** |
+| S2 | 2 | −11 → −0.6 | east end, switchback in a 7×13 ft well | yes |
+| S3 | 2 | −11 → −0.5 | ADU, down from the garage with a quarter turn | yes |
+| S4 | 1 | −16.6 → −11.6 | north deck, down to grade | yes |
+| S5 | 1 | −5.6 → −0.6 | far east, half a storey | yes |
+
+So **S1 is the only interior stair**; the other four are site stairs. S3 and S5
+also carry a `DN` tag on `G-ANNO-TEXT`, the civil/grading layer, which is what
+A102's note means by "CONCRETE STAIRS — SEE CIVIL AND STRUCTURAL DRAWINGS".
+
+⚠️ **No exterior stair arrives at an exterior door.** The nearest opening to any
+of their tops is 6–17 ft away and interior. They land on terraces and grade, not
+thresholds — so do not try to pair a stair with a door to identify it. The three
+exterior doors on L2 are the garage door, the entry `D201`, and the bi-fold
+`D202`; `D201`'s wall faces roughly south, with the driveway approaching from
+the south-east.
+
+## Rendering pitfalls that cost real time
+
+Recorded because none of them announced itself, and all three looked like
+"the geometry was never built".
+
+1. **drei's `<Sky>` paints over anything drawn before it.** It is a `BackSide`
+   box at scale 1000 whose material sets `depthWrite: false`. Any other sky —
+   an equirectangular `scene.background`, a cube render target, or a dome with
+   `renderOrder: -1` — draws first, neither writes depth, and the Sky wins.
+   Three separate backdrop implementations failed identically for this one
+   reason. There must be exactly one thing drawing the sky.
+2. **three only skyboxes a CUBE texture.** `scene.background` with an
+   equirectangular texture falls through to a flat screen-space quad: the whole
+   360° squashed across the viewport, silently. `SphereGeometry`'s own UVs are
+   already equirectangular (u = 0.5 is +X), so a dome needs no conversion and
+   its orientation is testable in node.
+3. **`mergeGeometries` returns null when some inputs are indexed and some are
+   not.** A console error, no throw. `BoxGeometry` is indexed and
+   `ExtrudeGeometry` is not. See the `merge` wrapper in `buildFeatures.ts`.
+
+**Look at the render.** `tools/screenshot.sh` drives headless Chromium with
+software GL, and `?debug` publishes `window.__dd` — scene, camera aim, mesh
+inventory, and a raycast `pick(x, y)`. Picking matters: a black diagonal that
+looked exactly like a torn wall above the entry door turned out to be the
+garage-door wall seen edge-on, ten feet in front of the lens. Reading geometry
+off a screenshot is guesswork; asking the scene is not.
+
 ## Dead end: text extraction
 
 `pdftotext` recovers **almost no dimension strings** from the plan sheets. The CAD text is flattened

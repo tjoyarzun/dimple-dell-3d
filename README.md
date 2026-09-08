@@ -35,6 +35,21 @@ URL for the perf overlay (frame rate, draw calls, triangles).
 | `pnpm model:build` | Rebuild `house.model.json` from the DXF                        |
 | `pnpm model:audit` | Measure the model's defects — voids, edge roughness, wall gaps |
 
+### Looking at the render
+
+```bash
+tools/screenshot.sh out.png 1400 900     # headless Chromium, software GL
+pnpm dev   # then open /?debug for window.__dd
+```
+
+Unit tests check the numbers going into the geometry; they cannot tell you that
+something else is painting over the result, or that the camera is framed past
+what you just added. Both have happened here — the backdrop was invisible for
+three rounds because drei's `<Sky>` was drawing on top of it. `tools/screenshot.sh`
+needs no display, and `?debug` publishes `window.__dd` with the scene, a camera
+aim (`look(from, at)`), a mesh `inventory()`, and a raycast `pick(x, y)` for
+asking what a pixel actually is.
+
 ## Privacy
 
 **Keep this repository private.** The rendered app is public; the source material is not.
