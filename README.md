@@ -46,11 +46,17 @@ outer walls are drawn `interior-2x4`, and going by kind left them white on the
 outside of the building. True partitions stay white and out of the palette,
 because both of their faces are room surfaces.
 
-Six pre-set schemes paint the whole exterior in one click. A theme is four
-finishes against four roles — `site`, `plinth`, `base`, `accent` — and the
-roles come from the geometry rather than a list of wall ids, which would go
-stale the moment the extraction renumbers a wall. See
-[themes.ts](src/scene/themes.ts).
+Six pre-set schemes paint the whole exterior in one click. A theme is five
+finishes against five roles — `site`, `plinth`, `base`, `garage`, `accent` —
+and the roles come from the geometry (room regions, roof heights, level)
+rather than a list of wall ids, which would go stale the moment the extraction
+renumbers a wall. See [themes.ts](src/scene/themes.ts).
+
+Five is the ceiling, and the reason is measured rather than felt: there are
+about 534 ft of wall with a face outdoors, so five materials is roughly 107 ft
+each. The garage earns a role at 117 ft — 42% of the main storey, and an
+unconditioned volume. The next candidate, the ADU, is 100 ft but reads as part
+of the walk-out level rather than as its own mass.
 
 ### Looking at the render
 

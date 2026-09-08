@@ -19,7 +19,11 @@
  *            material made the terraces read as part of the house.
  *   plinth   the walk-out level, whatever the drawing calls each wall's studs.
  *            It meets the ground and it reads as the base the house sits on.
- *   base     the main storey, which is most of what you see from the street.
+ *   base     the main storey, less the garage.
+ *   garage   the garage and its store: 42% of that storey's wall by length,
+ *            an unconditioned volume, and the classic mass to express
+ *            separately. Wearing the base material it simply disappeared into
+ *            the front elevation.
  *   accent   the walls that carry on well above their own storey. On this
  *            house that is the stair tower, which is the one mass the
  *            elevations already treat as separate.
@@ -28,11 +32,11 @@
  * is what decides.
  */
 import type { HouseModel } from "../model/schema";
-import { frameToPage } from "../geometry/coords";
+import { frameToPage, planOffset } from "../geometry/coords";
 import { roofUndersideAt } from "../geometry/roofHeight";
-import { paintableWalls } from "../geometry/buildWalls";
+import { paintableWalls, wallFaces } from "../geometry/buildWalls";
 
-export type WallRole = "site" | "plinth" | "base" | "accent";
+export type WallRole = "site" | "plinth" | "base" | "garage" | "accent";
 
 /**
  * How far above its own storey a wall must reach to be an accent, feet.
@@ -59,9 +63,61 @@ const ROLE_SAMPLES = 7;
  */
 const SITE_WALL_FT = 4;
 
+/** Room numbers whose walls form the garage mass. A501: 217 garage, 218 store. */
+const GARAGE_ROOMS = new Set(["217", "218"]);
+/** Stations along a wall, and how many must land in a space to belong to it. */
+const TOUCH_STATIONS = 9;
+const TOUCH_HITS = 3;
+/** How far off a face to look for the space beyond it, feet. */
+const TOUCH_PROBE_FT = 0.8;
+
+/**
+ * Walls that bound the garage, from the room schedule rather than a list of ids.
+ *
+ * Probed off BOTH faces, because a garage wall may be reached from either side
+ * depending on which way the extraction happened to draw it — and wall
+ * direction is an artefact of extraction order, never something to rely on.
+ */
+function garageWalls(model: HouseModel): Set<string> {
+  const rects = model.rooms
+    .filter((r) => GARAGE_ROOMS.has(r.num) && r.regionIndex !== null)
+    .flatMap((r) => model.roomRegions[r.regionIndex!] ?? []);
+  const out = new Set<string>();
+  if (rects.length === 0) return out;
+
+  const inside = (px: number, py: number): boolean =>
+    rects.some(([x, y, w, h]) => px >= x && px <= x + w && py >= y && py <= y + h);
+
+  for (const wall of model.walls) {
+    const frame = model.frames.find((f) => f.id === wall.frame);
+    if (!frame) continue;
+    const a = frameToPage(wall.start, frame);
+    const b = frameToPage(wall.end, frame);
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (len < 1e-6) continue;
+    const nx = -(b[1] - a[1]) / len;
+    const ny = (b[0] - a[0]) / len;
+    const reach = wall.thickness / 2 + TOUCH_PROBE_FT;
+
+    let hits = 0;
+    for (let i = 1; i <= TOUCH_STATIONS; i++) {
+      const t = i / (TOUCH_STATIONS + 1);
+      const px = a[0] + (b[0] - a[0]) * t;
+      const py = a[1] + (b[1] - a[1]) * t;
+      if (inside(px + nx * reach, py + ny * reach)) hits++;
+      else if (inside(px - nx * reach, py - ny * reach)) hits++;
+    }
+    if (hits >= TOUCH_HITS) out.add(wall.id);
+  }
+  return out;
+}
+
 /** Each paintable wall's role. Walls that take no finish are absent. */
 export function wallRoles(model: HouseModel): Map<string, WallRole> {
   const paintable = paintableWalls(model);
+  const off = planOffset(model);
+  const faces = wallFaces(model, off);
+  const garage = garageWalls(model);
   const out = new Map<string, WallRole>();
   const lowest = model.levels.reduce((a, b) => (a.elevation <= b.elevation ? a : b));
 
@@ -106,7 +162,22 @@ export function wallRoles(model: HouseModel): Map<string, WallRole> {
       const soffit = roofUndersideAt(model, wall.level, at);
       if (soffit !== null && soffit > tallest) tallest = soffit;
     }
-    out.set(wall.id, tallest > storey + ACCENT_ABOVE_FT ? "accent" : "base");
+    if (tallest > storey + ACCENT_ABOVE_FT) {
+      out.set(wall.id, "accent");
+      continue;
+    }
+
+    /*
+     * The garage mass — but not the wall it shares with the house.
+     *
+     * A wall with rooms pressed against both faces takes its finish on BOTH,
+     * so giving the garage/house party wall the garage material would put it
+     * inside the house as well. It stays part of the base.
+     */
+    out.set(
+      wall.id,
+      garage.has(wall.id) && faces.get(wall.id)?.internal !== true ? "garage" : "base",
+    );
   }
 
   return out;
@@ -120,6 +191,7 @@ export interface Theme {
   site: string;
   plinth: string;
   base: string;
+  garage: string;
   accent: string;
 }
 
@@ -147,6 +219,7 @@ export const THEMES: Theme[] = [
     site: "concrete-smooth",
     plinth: "concrete-board-formed",
     base: "timber-larch",
+    garage: "render-greige",
     accent: "stone-basalt",
   },
   {
@@ -156,6 +229,7 @@ export const THEMES: Theme[] = [
     site: "stone-basalt",
     plinth: "concrete-board-formed",
     base: "stone-ledge",
+    garage: "render-greige",
     accent: "timber-walnut",
   },
   {
@@ -165,6 +239,7 @@ export const THEMES: Theme[] = [
     site: "concrete-smooth",
     plinth: "stone-sandstone",
     base: "render-sand",
+    garage: "panel-warm-grey",
     accent: "timber-ash",
   },
   {
@@ -174,6 +249,7 @@ export const THEMES: Theme[] = [
     site: "concrete-smooth",
     plinth: "render-white",
     base: "paint-offwhite",
+    garage: "paint-fog",
     accent: "timber-charred",
   },
   {
@@ -183,6 +259,7 @@ export const THEMES: Theme[] = [
     site: "concrete-smooth",
     plinth: "concrete-board-formed",
     base: "timber-bleached-oak",
+    garage: "render-taupe",
     accent: "metal-corten",
   },
   {
@@ -192,6 +269,7 @@ export const THEMES: Theme[] = [
     site: "concrete-board-formed",
     plinth: "stone-basalt",
     base: "render-charcoal",
+    garage: "panel-graphite",
     accent: "metal-ribbed-silver",
   },
 ];

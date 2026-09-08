@@ -21,6 +21,7 @@ describe("themes", () => {
         ["site", t.site],
         ["plinth", t.plinth],
         ["base", t.base],
+        ["garage", t.garage],
         ["accent", t.accent],
       ] as const) {
         if (!FINISH_BY_ID.has(id)) missing.push(`${t.id}.${role} = ${id}`);
@@ -29,13 +30,36 @@ describe("themes", () => {
     expect(missing, "themes referencing finishes that do not exist").toEqual([]);
   });
 
-  it("gives every theme four distinct finishes", () => {
+  it("gives every theme five distinct finishes", () => {
     // A theme that repeats a finish across roles paints a flatter building,
     // which is exactly what having roles is meant to avoid.
     for (const t of THEMES) {
-      expect(new Set([t.site, t.plinth, t.base, t.accent]).size, `${t.id} repeats a finish`).toBe(
-        4,
-      );
+      expect(
+        new Set([t.site, t.plinth, t.base, t.garage, t.accent]).size,
+        `${t.id} repeats a finish`,
+      ).toBe(5);
+    }
+  });
+
+  it("keeps the garage quieter than the accent", () => {
+    /*
+     * Five materials is the most this house can carry, and it only works if
+     * the garage is a relative of the base rather than a fifth loud choice.
+     * The accent is the one mass allowed to shout; if the garage competes with
+     * it the elevation has two focal points and reads as patchwork.
+     */
+    const lum = (hex: string): number => {
+      const n = parseInt(hex.slice(1), 16);
+      return (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
+    };
+    for (const t of THEMES) {
+      const base = lum(FINISH_BY_ID.get(t.base)!.swatch);
+      const garage = lum(FINISH_BY_ID.get(t.garage)!.swatch);
+      const accent = lum(FINISH_BY_ID.get(t.accent)!.swatch);
+      expect(
+        Math.abs(base - garage),
+        `${t.id}: the garage is as loud against the base as the accent is`,
+      ).toBeLessThan(Math.abs(base - accent));
     }
   });
 
@@ -93,5 +117,8 @@ describe("themes", () => {
     // The site walls are few but they are the terraces, and they must not be
     // folded back into the building's own base.
     expect(roles.filter((r) => r === "site").length).toBeGreaterThan(5);
+    // The garage is a real mass — 42% of the main storey by wall length — and
+    // must not collapse back into the base.
+    expect(roles.filter((r) => r === "garage").length).toBeGreaterThan(4);
   });
 });
