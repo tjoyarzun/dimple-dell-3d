@@ -16,7 +16,7 @@ import {
   SLAB_THICKNESS_FT,
 } from "./buildFeatures";
 import * as THREE from "three";
-import { buildFloors } from "./buildFloors";
+import { buildFloors, finishMaterial, type FloorFinish } from "./buildFloors";
 import { planOffset } from "./coords";
 import { loadModel } from "../model/loadModel";
 
@@ -291,6 +291,19 @@ describe("horizontal surfaces never fight for the depth buffer", () => {
         [`slab ${l.id}`, floors.byLevel[l.id]],
         [`deck ${l.id}`, built.decks[l.id]],
         [`steps ${l.id}`, built.stairs[l.id]],
+        /*
+         * The FLOOR FINISHES, which this list was missing.
+         *
+         * That omission is why the living-room floor went on flickering after
+         * the footings were fixed: all three finish plates sit at one height,
+         * and two of them were drawing the same 473 SF because the rooms
+         * sharing that region disagreed about the finish. A test that checks
+         * every horizontal group except the ones stacked at the same height
+         * checks the easy half of the problem.
+         */
+        ...Object.entries(floors.finishes[l.id] ?? {}).map(
+          ([mat, g]): [string, THREE.BufferGeometry | undefined] => [`finish ${l.id} ${mat}`, g],
+        ),
       ],
     ),
   ];
@@ -314,5 +327,47 @@ describe("horizontal surfaces never fight for the depth buffer", () => {
       }
     }
     expect(clashes, clashes.join("  |  ")).toEqual([]);
+  });
+});
+
+describe("every floor region has exactly one finish", () => {
+  const model = loadModel();
+
+  it("never draws one region as two materials", () => {
+    /*
+     * Two rooms can share a region — the fill leaks, or a space is open-plan —
+     * and if they disagree about the finish the region was drawn once per
+     * material: identical geometry, identical height, guaranteed to fight.
+     * 473 SF of it under the living room.
+     */
+    const byRegion = new Map<number, Set<FloorFinish>>();
+    for (const room of model.rooms) {
+      if (room.regionIndex === null) continue;
+      const set = byRegion.get(room.regionIndex) ?? new Set<FloorFinish>();
+      set.add(finishMaterial(room.floorFinish));
+      byRegion.set(room.regionIndex, set);
+    }
+
+    // The model DOES contain disagreements — two of them, both from leaked
+    // fills — so this is a statement about what gets built, not about the
+    // model being clean.
+    const disputed = [...byRegion].filter(([, mats]) => mats.size > 1);
+    expect(disputed.length, "no disputed regions left to prove anything with").toBeGreaterThan(0);
+
+    const floors = buildFloors(model);
+    for (const level of model.levels) {
+      const groups = Object.entries(floors.finishes[level.id] ?? {});
+      const seen = new Map<string, string>();
+      for (const [mat, g] of groups) {
+        const pos = g!.getAttribute("position");
+        for (let t = 0; t + 2 < pos.count; t += 3) {
+          if ((g!.getAttribute("normal")?.getY(t) ?? 0) < 0.9) continue;
+          const key = `${Math.round(pos.getX(t) * 4)},${Math.round(pos.getZ(t) * 4)}`;
+          const prev = seen.get(key);
+          expect(prev ?? mat, `${level.id}: ${prev} and ${mat} both cover the same floor`).toBe(mat);
+          seen.set(key, mat);
+        }
+      }
+    }
   });
 });

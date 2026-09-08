@@ -669,6 +669,29 @@ as the camera moved. `SLAB_THICKNESS_FT` is shared between `buildFeatures` and
 `buildFloors` for this reason: two constants that must agree are one constant
 waiting to disagree.
 
+⚠️ **One region, one finish.** Several rooms can share a region — the fill
+leaks, or a space is open-plan — and de-duplicating per FINISH only stops an
+open-plan space being drawn once per room. It does nothing when the rooms
+sharing a region disagree, and then the same 473 SF was drawn twice, as wood
+for LIVING ROOM 109 and as tile for BATH 114, both at `elevation + 0.02`. Two
+identical up-facing surfaces at one depth: the living-room floor flickered
+underfoot in walk mode, where the camera is close enough that depth precision
+is not the explanation.
+
+The tie is broken by the nearest room LABEL. A label sits inside its own room,
+so for a leaked region the label of the room that dominates it by area lands
+nearest the blob's centre of area — living room 4.9 ft against the bath's 10.6;
+on the other leak, garage 2.2 ft against a bath's 8.6. Both match what you would
+pick by eye, from the model rather than from a hand-written exception.
+
+**A consequence worth knowing: nothing renders as TILE any more, and that is
+right.** All five tile rooms either have no region at all (their fill failed —
+106, 117, 213) or share a leaked one with a much larger room (114 with the
+living room, 208 with the garage). No bath has a traced floor of its own, so
+every tile plate that used to draw was another room's floor painted tile. Those
+rooms now show the structural slab, which is the honest answer for a room whose
+fill never succeeded.
+
 Coincident faces pointing OPPOSITE ways are fine — backface culling draws only
 one of them from any viewpoint, which is what makes a slab bearing on a stem
 legal. Two faces pointing the SAME way never are. The deck and the slab are

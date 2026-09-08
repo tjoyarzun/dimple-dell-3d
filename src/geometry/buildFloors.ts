@@ -51,6 +51,23 @@ export function finishMaterial(finish: string): FloorFinish {
   return "floor";
 }
 
+/** Area-weighted centre of a region's rectangles, or null if it has none. */
+function regionCentroid(
+  rects: readonly (readonly [number, number, number, number])[] | undefined,
+): [number, number] | null {
+  if (!rects || rects.length === 0) return null;
+  let sx = 0;
+  let sy = 0;
+  let area = 0;
+  for (const [x, y, w, h] of rects) {
+    const a = w * h;
+    sx += (x + w / 2) * a;
+    sy += (y + h / 2) * a;
+    area += a;
+  }
+  return area > 0 ? [sx / area, sy / area] : null;
+}
+
 export interface BuiltFloors {
   byLevel: Record<string, THREE.BufferGeometry>;
   /** Room floors by level and finish, laid a hair above the slab. */
@@ -82,15 +99,50 @@ export function buildFloors(model: HouseModel): BuiltFloors {
       }
     }
 
-    // Room floors, grouped by finish. Several rooms can share one region, so
-    // regions are collected per finish and de-duplicated by index — otherwise
-    // an open-plan space is drawn three times.
-    const seen = new Map<FloorFinish, Set<number>>();
+    /*
+     * Room floors, ONE material per region.
+     *
+     * Several rooms can share a region, and de-duplicating per finish — which
+     * is what this did — only stops an open-plan space being drawn once per
+     * ROOM. It does nothing when the rooms sharing a region disagree about the
+     * finish, and then the same 473 SF was drawn twice, as wood for the living
+     * room and as tile for the bath beside it, both at the same height. Two
+     * identical up-facing surfaces at one depth: the living-room floor
+     * flickered underfoot in walk mode, where the camera is close enough that
+     * depth precision is not the explanation.
+     *
+     * They disagree because the fill LEAKED — BATH 114 and LIVING ROOM 109 are
+     * separate rooms with a wall between them, and one fill ran into the
+     * other. So the finish for such a region is genuinely ambiguous and
+     * something has to break the tie.
+     *
+     * The nearest room LABEL wins. A label sits inside its own room, so for a
+     * leaked region the label of the room that dominates it by area lands
+     * closest to the blob's centre: living room 4.9 ft against the bath's
+     * 10.6, and on the other leak the garage 2.2 ft against a bath's 8.6.
+     * Both give the answer you would pick by eye, from the model rather than
+     * from a hand-written exception.
+     */
+    const claim = new Map<number, { mat: FloorFinish; distance: number }>();
     for (const room of model.rooms) {
       if (room.level !== level.id || room.regionIndex === null) continue;
+      const centre = regionCentroid(model.roomRegions[room.regionIndex]);
+      const distance =
+        room.labelAt && centre
+          ? Math.hypot(room.labelAt[0] - centre[0], room.labelAt[1] - centre[1])
+          : Infinity;
+      const prev = claim.get(room.regionIndex);
+      // Ties broken by material name so the result never depends on room order.
       const mat = finishMaterial(room.floorFinish);
-      if (!seen.has(mat)) seen.set(mat, new Set());
-      seen.get(mat)!.add(room.regionIndex);
+      if (!prev || distance < prev.distance || (distance === prev.distance && mat < prev.mat)) {
+        claim.set(room.regionIndex, { mat, distance });
+      }
+    }
+
+    const seen = new Map<FloorFinish, Set<number>>();
+    for (const [index, c] of claim) {
+      if (!seen.has(c.mat)) seen.set(c.mat, new Set());
+      seen.get(c.mat)!.add(index);
     }
 
     for (const [mat, indices] of seen) {
