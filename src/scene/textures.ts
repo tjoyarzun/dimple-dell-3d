@@ -795,6 +795,27 @@ export const FINISHES: Finish[] = [
   verticalBoards("timber-whitewashed", "Whitewashed pine", "#e6e2da", "#b9b0a2", 0.35, 0.55, 23),
   verticalBoards("timber-larch", "Natural larch", "#c9a878", "#8a6a44", 0.3, 0.5, 25),
   verticalBoards("timber-ash", "Thermo ash, dark", "#6b5646", "#3a2c22", 0.4, 0.5, 27),
+  /*
+   * Six more timber tones, chosen to fill the gaps rather than to crowd.
+   *
+   * The four above run near-black, near-white, warm tan and dark brown, with
+   * an orange cedar elsewhere in the family — so the ramp had a hole in the
+   * middle and nothing grey at all. Silvered cedar is the biggest omission:
+   * untreated cedar and larch go that colour within a couple of seasons on a
+   * west-facing Utah wall, so it is what this house would actually look like
+   * in five years if the timber is left alone.
+   *
+   * Wider boards on the pale ones, narrower on the dark: an 8" board reads
+   * generous in a light finish and heavy in a dark one.
+   */
+  verticalBoards("timber-silvered", "Silvered cedar", "#9a9691", "#78746f", 0.28, 0.5, 141),
+  verticalBoards("timber-bleached-oak", "Bleached oak", "#d9cdb6", "#b2a58c", 0.3, 0.667, 143),
+  verticalBoards("timber-teak", "Oiled teak", "#a97a41", "#734d22", 0.32, 0.5, 145),
+  verticalBoards("timber-redwood", "Redwood, deep red", "#8a4a33", "#5a2b1c", 0.32, 0.583, 147),
+  verticalBoards("timber-walnut", "Walnut, dark", "#55402e", "#32241a", 0.35, 0.5, 149),
+  // Charred BROWN rather than black — the same treatment burnt less deeply,
+  // and a different building from the near-black above.
+  verticalBoards("timber-sugiban", "Shou sugi ban, brown", "#43362c", "#241b14", 0.45, 0.5, 151),
   {
     id: "batten-screen",
     family: "Timber",
@@ -1041,7 +1062,7 @@ export const FINISHES: Finish[] = [
       for (let i = 0; i < boards; i++) {
         const y = i * bh;
         // This board's own tone.
-        ctx.globalAlpha = 0.10 + rnd() * 0.12;
+        ctx.globalAlpha = 0.1 + rnd() * 0.12;
         ctx.fillStyle = rnd() > 0.5 ? "#cdcac2" : "#adaaa2";
         ctx.fillRect(0, y, w, bh);
         ctx.globalAlpha = 1;
