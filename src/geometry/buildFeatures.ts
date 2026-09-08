@@ -136,22 +136,32 @@ const SEAM_CELLS = 2;
  * drawing draws; that a score joint is not a hole is a fact about paving, and
  * belongs with the thing that builds paving.
  */
-export function closeSeams(
+/** A grid-aligned mask over a set of rects, plus how to read it back. */
+interface Raster {
+  cell: Uint8Array<ArrayBuffer>;
+  w: number;
+  h: number;
+  x0: number;
+  y0: number;
+}
+
+/** Rasterise rects onto the paving grid, with `pad` cells of margin. */
+function rasterOf(
   rects: readonly (readonly [number, number, number, number])[],
-  radius = SEAM_CELLS,
-): [number, number, number, number][] {
-  if (rects.length === 0) return [];
+  pad: number,
+): Raster | null {
   const G = PAVING_GRID_FT;
-  const pad = radius + 1;
   const xs = rects.flatMap((r) => [r[0], r[0] + r[2]]);
   const ys = rects.flatMap((r) => [r[1], r[1] + r[3]]);
   const x0 = Math.min(...xs) - pad * G;
   const y0 = Math.min(...ys) - pad * G;
   const w = Math.ceil((Math.max(...xs) + pad * G - x0) / G);
   const h = Math.ceil((Math.max(...ys) + pad * G - y0) / G);
-  if (w <= 0 || h <= 0 || w * h > 4_000_000) return rects.map((r) => [...r] as [number, number, number, number]);
+  // A cap, because these come from extraction and a stray rect could make the
+  // raster enormous. Callers fall back to the rects they already had.
+  if (w <= 0 || h <= 0 || w * h > 4_000_000) return null;
 
-  let cell: Uint8Array<ArrayBuffer> = new Uint8Array(new ArrayBuffer(w * h));
+  const cell = new Uint8Array(new ArrayBuffer(w * h));
   for (const [rx, ry, rw, rh] of rects) {
     const i0 = Math.round((rx - x0) / G);
     const j0 = Math.round((ry - y0) / G);
@@ -161,6 +171,64 @@ export function closeSeams(
       for (let i = i0; i < i1; i++) if (i >= 0 && i < w && j >= 0 && j < h) cell[j * w + i] = 1;
     }
   }
+  return { cell, w, h, x0, y0 };
+}
+
+/**
+ * Mask back to rects: greedy runs along x, merged up y.
+ *
+ * Without the merge a 1,250 SF driveway becomes twenty thousand boxes.
+ */
+function rectsOf(r: Raster): [number, number, number, number][] {
+  const G = PAVING_GRID_FT;
+  const out: [number, number, number, number][] = [];
+  const open = new Map<string, { x: number; w: number; y: number; h: number }>();
+  for (let j = 0; j < r.h; j++) {
+    const runs: [number, number][] = [];
+    let i = 0;
+    while (i < r.w) {
+      if (!r.cell[j * r.w + i]) {
+        i++;
+        continue;
+      }
+      const startI = i;
+      while (i < r.w && r.cell[j * r.w + i]) i++;
+      runs.push([startI, i - startI]);
+    }
+    const keys = new Set<string>();
+    for (const [ri, rw] of runs) {
+      const key = `${ri}:${rw}`;
+      keys.add(key);
+      const prev = open.get(key);
+      if (prev) prev.h += G;
+      else open.set(key, { x: r.x0 + ri * G, w: rw * G, y: r.y0 + j * G, h: G });
+    }
+    for (const [key, q] of [...open]) {
+      if (keys.has(key)) continue;
+      out.push([q.x, q.y, q.w, q.h]);
+      open.delete(key);
+    }
+  }
+  for (const q of open.values()) out.push([q.x, q.y, q.w, q.h]);
+  return out;
+}
+
+/**
+ * Bridge thin seams in a set of grid-aligned rects.
+ *
+ * A morphological close — dilate, then erode by the same radius — which fills
+ * anything narrower than the radius and leaves the outline where it was. Done
+ * here rather than in the extraction because the model records what the
+ * drawing draws; that a score joint is not a hole is a fact about paving, and
+ * belongs with the thing that builds paving.
+ */
+export function closeSeams(
+  rects: readonly (readonly [number, number, number, number])[],
+  radius = SEAM_CELLS,
+): [number, number, number, number][] {
+  if (rects.length === 0) return [];
+  const r = rasterOf(rects, radius + 1);
+  if (!r) return rects.map((q) => [...q] as [number, number, number, number]);
 
   // Circular structuring element, so a close does not square off the corners.
   const offsets: [number, number][] = [];
@@ -170,58 +238,138 @@ export function closeSeams(
     }
   }
   const pass = (src: Uint8Array, grow: boolean): Uint8Array<ArrayBuffer> => {
-    const out = new Uint8Array(new ArrayBuffer(w * h));
-    for (let j = 0; j < h; j++) {
-      for (let i = 0; i < w; i++) {
+    const out = new Uint8Array(new ArrayBuffer(r.w * r.h));
+    for (let j = 0; j < r.h; j++) {
+      for (let i = 0; i < r.w; i++) {
         let any = false;
         let all = true;
         for (const [di, dj] of offsets) {
           const y = j + dj;
           const x = i + di;
-          const v = y >= 0 && y < h && x >= 0 && x < w ? src[y * w + x]! : 0;
+          const v = y >= 0 && y < r.h && x >= 0 && x < r.w ? src[y * r.w + x]! : 0;
           if (v) any = true;
           else all = false;
         }
-        out[j * w + i] = grow ? (any ? 1 : 0) : all ? 1 : 0;
+        out[j * r.w + i] = grow ? (any ? 1 : 0) : all ? 1 : 0;
       }
     }
     return out;
   };
-  cell = pass(pass(cell, true), false);
-
-  // Back to rects: greedy runs along x, then merge identical runs up y, so the
-  // mesh does not become one box per quarter-foot cell.
-  const out: [number, number, number, number][] = [];
-  const open = new Map<string, { x: number; w: number; y: number; h: number }>();
-  for (let j = 0; j < h; j++) {
-    const runs: [number, number][] = [];
-    let i = 0;
-    while (i < w) {
-      if (!cell[j * w + i]) {
-        i++;
-        continue;
-      }
-      const start = i;
-      while (i < w && cell[j * w + i]) i++;
-      runs.push([start, i - start]);
-    }
-    const keys = new Set<string>();
-    for (const [ri, rw] of runs) {
-      const key = `${ri}:${rw}`;
-      keys.add(key);
-      const prev = open.get(key);
-      if (prev) prev.h += G;
-      else open.set(key, { x: x0 + ri * G, w: rw * G, y: y0 + j * G, h: G });
-    }
-    for (const [key, r] of [...open]) {
-      if (keys.has(key)) continue;
-      out.push([r.x, r.y, r.w, r.h]);
-      open.delete(key);
-    }
-  }
-  for (const r of open.values()) out.push([r.x, r.y, r.w, r.h]);
-  return out;
+  return rectsOf({ ...r, cell: pass(pass(r.cell, true), false) });
 }
+
+/**
+ * The holes a set of surfaces encloses but does not cover.
+ *
+ * Returned as rects to hand to whichever surface should own them. The driveway
+ * and the terrace decking in front of the house sit at the SAME level and the
+ * extraction traces them separately, so wherever their rasterised edges failed
+ * to meet there was a bite of embankment showing between two hard surfaces —
+ * 26 of them, 38 SF in all, the largest 15 SF.
+ *
+ * Enclosed is the whole safety argument. A hole with hard surface all the way
+ * round it cannot be somewhere paving should not go, so filling it can never
+ * put paving out in mid air the way growing an outline could.
+ */
+export function enclosedHoles(
+  rects: readonly (readonly [number, number, number, number])[],
+): [number, number, number, number][] {
+  if (rects.length === 0) return [];
+  const r = rasterOf(rects, 1);
+  if (!r) return [];
+  const { cell, w, h } = r;
+
+  // Flood the empty cells inward from the border. What it cannot reach is
+  // enclosed.
+  const outside = new Uint8Array(new ArrayBuffer(w * h));
+  const stack: number[] = [];
+  for (let i = 0; i < w; i++) stack.push(i, (h - 1) * w + i);
+  for (let j = 0; j < h; j++) stack.push(j * w, j * w + w - 1);
+  while (stack.length) {
+    const k = stack.pop()!;
+    if (k < 0 || k >= w * h || cell[k] || outside[k]) continue;
+    outside[k] = 1;
+    const i = k % w;
+    const j = (k - i) / w;
+    if (i > 0) stack.push(k - 1);
+    if (i < w - 1) stack.push(k + 1);
+    if (j > 0) stack.push(k - w);
+    if (j < h - 1) stack.push(k + w);
+  }
+
+  const holes = new Uint8Array(new ArrayBuffer(w * h));
+  for (let k = 0; k < w * h; k++) if (!cell[k] && !outside[k]) holes[k] = 1;
+  return rectsOf({ ...r, cell: holes });
+}
+
+/**
+ * A deck with the stairs cut out of it.
+ *
+ * A stair descending from a deck needs an opening in that deck, and the
+ * extraction traces the two from different layers without either knowing about
+ * the other — so the rear deck was laid straight over the top of the north
+ * stair and the treads came out from underneath it, handrails hanging in space
+ * below a surface you could apparently walk across.
+ *
+ * The tread lines are the drawing's own, so the opening is exactly the stair's
+ * footprint: each tread swept half a going either way along the direction of
+ * travel, which is the perpendicular to the tread itself.
+ */
+export function withoutStairs(
+  rects: readonly (readonly [number, number, number, number])[],
+  model: HouseModel,
+  levelId: string,
+): [number, number, number, number][] {
+  const level = model.levels.find((l) => l.id === levelId);
+  if (!level) return rects.map((q) => [...q] as [number, number, number, number]);
+  const runs = model.stairs.filter((s) => s.level === levelId);
+  if (rects.length === 0 || runs.length === 0) {
+    return rects.map((q) => [...q] as [number, number, number, number]);
+  }
+  const r = rasterOf(rects, 1);
+  if (!r) return rects.map((q) => [...q] as [number, number, number, number]);
+
+  const G = PAVING_GRID_FT;
+  for (const run of runs) {
+    const reach = (flightGoing(run.treads) / 2) * STEP_OVERLAP;
+    run.treads.forEach((t, idx) => {
+      /*
+       * Only treads BELOW the deck punch through it.
+       *
+       * Four stairs touch the lower level and three of them go UP from it —
+       * the interior stair, the east site stair, the ADU stair. Cutting every
+       * footprint took 153 SF out of that deck, which is a quarter of it:
+       * their landings and bottom steps ARE deck, and holing them would have
+       * traded a deck over a stair for a stair with no deck to arrive at.
+       * Only the north stair descends from this deck, and only its footprint
+       * is an opening.
+       */
+      const top = level.elevation + run.baseOffsetFt + (idx + 1) * run.riseFt;
+      if (top > level.elevation - 0.1) return;
+      const ax = t[0];
+      const ay = t[1];
+      const dx = t[2] - ax;
+      const dy = t[3] - ay;
+      const len = Math.hypot(dx, dy);
+      if (len < 1e-6) return;
+      const ux = dx / len;
+      const uy = dy / len;
+      for (let j = 0; j < r.h; j++) {
+        for (let i = 0; i < r.w; i++) {
+          const k = j * r.w + i;
+          if (!r.cell[k]) continue;
+          const px = r.x0 + (i + 0.5) * G - ax;
+          const py = r.y0 + (j + 0.5) * G - ay;
+          const along = px * ux + py * uy;
+          const across = px * -uy + py * ux;
+          if (along >= -G && along <= len + G && Math.abs(across) <= reach) r.cell[k] = 0;
+        }
+      }
+    });
+  }
+  return rectsOf(r);
+}
+
 
 function rectsGeometry(
   rects: readonly (readonly [number, number, number, number])[],
@@ -558,7 +706,14 @@ export function buildFeatures(model: HouseModel): BuiltFeatures {
   for (const level of model.levels) {
     const floorY = level.elevation + off.y;
 
-    const deck = rectsGeometry(closeSeams(level.deck), floorY, DECK_THICKNESS_FT, off);
+    // Seams closed, then the stairs cut out — in that order, or the close
+    // would bridge the opening the stairs need straight back over.
+    const deck = rectsGeometry(
+      withoutStairs(closeSeams(level.deck), model, level.id),
+      floorY,
+      DECK_THICKNESS_FT,
+      off,
+    );
     if (deck) decks[level.id] = deck;
 
     const railParts: THREE.BufferGeometry[] = [];
@@ -714,9 +869,26 @@ export function buildFeatures(model: HouseModel): BuiltFeatures {
   let grade: THREE.BufferGeometry | null = null;
   if (dLevel && model.driveway.rects.length > 0) {
     const topY = dLevel.elevation + off.y;
-    // Seams closed before either mesh is built, so the paving and the fill
-    // holding it up keep the same outline.
-    const paving = closeSeams(model.driveway.rects);
+    /*
+     * Seams closed, and the holes between the paving and the terrace decking
+     * beside it given to the paving.
+     *
+     * Both surfaces sit at this level and the extraction traces them from
+     * different layers, so where their rasterised edges failed to meet there
+     * was a bite of embankment showing between two hard surfaces. The holes
+     * are found in the UNION of the two and are enclosed by it, so filling
+     * them cannot put paving anywhere paving should not be — and they are
+     * added to the driveway rather than the deck because concrete is what runs
+     * up to a house, and because the deck keeps its own outline that way.
+     *
+     * Closed before either mesh is built, so the paving and the fill holding
+     * it up keep the same outline.
+     */
+    const sameLevelDeck = dLevel.deck;
+    const paving = closeSeams([
+      ...model.driveway.rects,
+      ...enclosedHoles([...model.driveway.rects, ...sameLevelDeck]),
+    ]);
     driveway = rectsGeometry(paving, topY, DECK_THICKNESS_FT, off);
 
     // The fill has to reach the pad, which is at the bottom of footing.

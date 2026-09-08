@@ -7,7 +7,13 @@
  * floor.
  */
 import { describe, it, expect } from "vitest";
-import { buildFeatures, closeSeams, PAD_BELOW_FLOOR_FT } from "./buildFeatures";
+import {
+  buildFeatures,
+  closeSeams,
+  enclosedHoles,
+  withoutStairs,
+  PAD_BELOW_FLOOR_FT,
+} from "./buildFeatures";
 import { planOffset } from "./coords";
 import { loadModel } from "../model/loadModel";
 
@@ -88,5 +94,82 @@ describe("the foundation", () => {
     // is measured off the same section. Neither is invented, which is the
     // whole reason this number is allowed to set the ground level.
     expect(PAD_BELOW_FLOOR_FT).toBeCloseTo(2.29 + 0.83, 3);
+  });
+});
+
+describe("enclosedHoles", () => {
+  it("finds a hole ringed by hard surface", () => {
+    // A 9x9 court with a 3x3 bite missing out of the middle, which is what the
+    // driveway and the terrace decking beside it left between them.
+    const ring: [number, number, number, number][] = [
+      [0, 0, 9, 3],
+      [0, 6, 9, 3],
+      [0, 3, 3, 3],
+      [6, 3, 3, 3],
+    ];
+    const holes = enclosedHoles(ring);
+    expect(area(holes)).toBeCloseTo(9, 1);
+    expect(covers(holes, 4.5, 4.5), "the middle was not filled").toBe(true);
+  });
+
+  it("returns nothing for a solid surface", () => {
+    expect(enclosedHoles([[0, 0, 10, 10]])).toEqual([]);
+  });
+
+  it("leaves a notch open to the edge alone", () => {
+    /*
+     * The safety property. A hole with hard surface all the way round cannot
+     * be somewhere paving should not go — a notch open to the outside can, and
+     * filling one would push the outline out into mid air.
+     */
+    const notched: [number, number, number, number][] = [
+      [0, 0, 9, 3],
+      [0, 3, 3, 6],
+      [6, 3, 3, 6],
+    ];
+    const holes = enclosedHoles(notched);
+    expect(covers(holes, 4.5, 7), "a notch open to the edge was filled").toBe(false);
+  });
+
+  it("is safe on nothing", () => {
+    expect(enclosedHoles([])).toEqual([]);
+  });
+});
+
+describe("withoutStairs", () => {
+  const model = loadModel();
+
+  it("opens the deck where a stair descends through it", () => {
+    /*
+     * The rear deck was laid straight over the north stair, so its treads came
+     * out from underneath a surface you could apparently walk across, with the
+     * handrails hanging in space below.
+     */
+    for (const level of model.levels) {
+      const deck = closeSeams(level.deck);
+      const cut = withoutStairs(deck, model, level.id);
+      const descends = model.stairs.some(
+        (r) =>
+          r.level === level.id &&
+          r.treads.some(
+            (_, i) => level.elevation + r.baseOffsetFt + (i + 1) * r.riseFt <= level.elevation - 0.1,
+          ),
+      );
+      if (descends) expect(area(cut), `${level.id} deck was not opened`).toBeLessThan(area(deck));
+      else expect(area(cut)).toBeCloseTo(area(deck), 1);
+    }
+  });
+
+  it("leaves the landings of stairs that go UP alone", () => {
+    /*
+     * Four stairs touch the lower level and three of them go up from it. An
+     * earlier cut took every footprint and removed 153 SF — a quarter of that
+     * deck — because their landings and bottom steps ARE deck. That traded a
+     * deck over a stair for a stair with no deck to arrive at.
+     */
+    const l1 = model.levels.find((l) => l.id === "L1")!;
+    const opening = area(closeSeams(l1.deck)) - area(withoutStairs(closeSeams(l1.deck), model, "L1"));
+    expect(opening).toBeGreaterThan(5);
+    expect(opening, "more than one stair is being cut out").toBeLessThan(80);
   });
 });

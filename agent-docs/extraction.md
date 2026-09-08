@@ -674,6 +674,39 @@ the seams, at 0.5 ft it adds 18.6 SF which *is* the seams, at 0.75 ft only 5 SF
 more, and at 1 ft it jumps to 51 SF — the outline starting to grow. The elbow
 is at 0.5 ft.
 
+### Two surfaces at one level, traced separately
+
+Closing seams was not enough. The driveway and the terrace decking in front of
+the house sit at the SAME level and come off different layers, neither knowing
+about the other, so wherever their rasterised edges failed to meet there was a
+bite of embankment showing between two hard surfaces — **26 of them, 37.9 SF in
+all, the largest 15.4 SF**. The driveway alone has zero enclosed holes, which is
+why looking at it on its own found nothing.
+
+`enclosedHoles` finds the holes in the UNION of the two and gives them to the
+paving. Enclosed is the safety argument: a hole ringed by hard surface cannot be
+somewhere paving should not go, so it can never push the outline into mid air
+the way growing it would.
+
+### A deck laid over its own stair
+
+Decks come from `A-FLOR` and stairs from `S-STRS`, and neither trace knows about
+the other, so the rear deck was laid straight over the north stair — treads
+emerging from underneath a surface you could apparently walk across, handrails
+hanging in space below it.
+
+`withoutStairs` cuts the opening, gated on **treads BELOW the deck's own
+level**. That gate is the whole subtlety: four stairs touch the lower level and
+three of them go UP from it, so cutting every footprint removed 153 SF — a
+quarter of that deck — because their landings and bottom steps ARE deck. With
+the gate it is 38 SF, and only the two stairs that genuinely descend (the north
+deck stair and the east site stair) open anything.
+
+⚠️ **S4 still runs below the ground pad.** It descends to −16.63 against a pad
+at −14.12, so 2.5 ft of it is buried. The real grade falls away at the rear and
+A002 defers grading to civil, so there is no terrain to cut it into — recorded,
+not fixed.
+
 Done in the renderer rather than the extraction because **the model must not be
 regenerated**: `tools/10-dxf-model.ts` refuses to overwrite `house.model.json`
 without `--force` precisely because it is hand-corrected, and a rebuild would
