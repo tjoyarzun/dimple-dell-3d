@@ -502,7 +502,18 @@ export interface WallFaces {
   internal: boolean;
 }
 
-/** Probe distances out from the wall face, feet. */
+/**
+ * Probe distances for deciding a wall is INTERNAL, feet.
+ *
+ * Close in, because this asks "is the space immediately against this face a
+ * room" and a long reach answers a different question. At 1.5 ft the probe
+ * steps over a thin partition or across a doorway into the room beyond, and
+ * seven envelope walls came back internal on that evidence — including, at one
+ * setting, the wall carrying the front door. A wall is internal only when
+ * rooms press against both of its faces.
+ */
+const TIGHT_PROBES_FT = [0.5, 0.9];
+/** Probe distances for deciding WHICH side is the room, feet. */
 const FACE_PROBES_FT = [0.6, 1.5];
 /**
  * Probe distances for the FLOOR SLAB fallback, feet.
@@ -516,10 +527,18 @@ const FACE_PROBES_FT = [0.6, 1.5];
  * steps over the overhang and still lands inside the room.
  */
 const SLAB_PROBES_FT = [2, 4];
-/** Positions along the wall to probe at. */
-const FACE_STATIONS = 5;
-/** Hits out of `FACE_STATIONS * FACE_PROBES_FT.length` before a side counts. */
-const FACE_HITS = 3;
+/**
+ * Positions along the wall to probe at.
+ *
+ * Eleven rather than five, because these walls are MIXED: several run between
+ * two rooms for part of their length and along the outside for the rest, and
+ * five stations cannot see that. One material per face is still the shape of
+ * the answer, so a mixed wall is decided by majority — but it is decided on
+ * enough evidence to be the real majority.
+ */
+const FACE_STATIONS = 11;
+/** Fraction of stations that must hit before a side counts as a room side. */
+const FACE_FRACTION = 0.3;
 
 export function wallFaces(model: HouseModel, off: PlanOffset): Map<string, WallFaces> {
   /*
@@ -587,7 +606,7 @@ export function wallFaces(model: HouseModel, off: PlanOffset): Map<string, WallF
     const count = (
       rects: { x0: number; x1: number; z0: number; z1: number }[],
       probes: number[],
-    ): { plus: number; minus: number } => {
+    ): { plus: number; minus: number; need: number } => {
       let plus = 0;
       let minus = 0;
       for (let i = 1; i <= FACE_STATIONS; i++) {
@@ -600,17 +619,47 @@ export function wallFaces(model: HouseModel, off: PlanOffset): Map<string, WallF
           if (hit(rects, cx - n.x * r, cz - n.z * r)) minus++;
         }
       }
-      return { plus, minus };
+      return {
+        plus,
+        minus,
+        need: Math.max(2, Math.round(FACE_STATIONS * probes.length * FACE_FRACTION)),
+      };
     };
 
-    const room = count(byLevel.get(wall.level) ?? [], FACE_PROBES_FT);
-    const p = room.plus >= FACE_HITS;
-    const m = room.minus >= FACE_HITS;
+    /*
+     * Adjacency decides INTERNAL; reach decides WHICH SIDE.
+     *
+     * Two probes rather than one, because the two questions want different
+     * distances. "Is this wall internal" needs rooms pressed against both
+     * faces, or a doorway lets the probe through and an envelope wall reads as
+     * a partition. "Which side is the room" wants the longer reach, because
+     * the region raster leaves gaps at wall faces and a short probe alone
+     * leaves walls undecided.
+     */
+    const rooms = byLevel.get(wall.level) ?? [];
+    const tight = count(rooms, TIGHT_PROBES_FT);
+    if (tight.plus >= tight.need && tight.minus >= tight.need) {
+      out.set(wall.id, { inner: null, internal: true });
+      continue;
+    }
+
+    const wide = count(rooms, FACE_PROBES_FT);
+    const p = wide.plus >= wide.need;
+    const m = wide.minus >= wide.need;
     if (p || m) {
-      out.set(wall.id, {
-        internal: p && m,
-        inner: p && m ? null : p ? n : n.clone().negate(),
-      });
+      // Rooms within reach of both faces but pressed against only one: the
+      // tight count breaks the tie, and it is the better evidence.
+      const side =
+        p && m
+          ? tight.plus === tight.minus
+            ? null
+            : tight.plus > tight.minus
+              ? n
+              : n.clone().negate()
+          : p
+            ? n
+            : n.clone().negate();
+      out.set(wall.id, { inner: side, internal: false });
       continue;
     }
 
@@ -624,8 +673,8 @@ export function wallFaces(model: HouseModel, off: PlanOffset): Map<string, WallF
      * cannot decide, the wall is left exactly as it was.
      */
     const slab = count(slabOf.get(wall.level) ?? [], SLAB_PROBES_FT);
-    const sp = slab.plus >= FACE_HITS;
-    const sm = slab.minus >= FACE_HITS;
+    const sp = slab.plus >= slab.need;
+    const sm = slab.minus >= slab.need;
     out.set(wall.id, {
       internal: false,
       inner: sp && sm ? null : sp ? n : sm ? n.clone().negate() : null,
@@ -687,19 +736,23 @@ function splitByNormal(
 }
 
 /**
- * Walls worth painting: the ones with a face on the outside.
+ * Walls worth painting: EVERY wall the drawing classifies as envelope.
  *
- * The finish palette is an EXTERIOR palette. An interior wall has two room
- * faces and both are white, so offering to clad one in brick is offering
- * something the model will not do — and a click that selects a wall nothing
- * then happens to reads as a broken app rather than a deliberate limit.
+ * Decided by the wall's own kind and nothing else. An earlier version also
+ * excluded walls the room probe called internal, and that was wrong twice
+ * over: it took seven envelope walls 15 to 23 ft long out of the palette, and
+ * it made paintability depend on a heuristic, so a probe that misjudged one
+ * wall silently removed it from the model the viewer can edit.
+ *
+ * A wall's kind comes from the drawing — 2x6 and foundation are the envelope,
+ * 2x4 is a partition — and that is the classification to trust. Interior
+ * partitions stay out: both their faces are room surfaces and both are white,
+ * so offering to clad one is offering something the model will not do.
  */
 export function paintableWalls(model: HouseModel): Set<string> {
-  const faces = wallFaces(model, planOffset(model));
   const out = new Set<string>();
   for (const wall of model.walls) {
     if (GROUP_OF[wall.kind] === "interior") continue;
-    if (faces.get(wall.id)?.internal) continue;
     out.add(wall.id);
   }
   return out;
@@ -742,16 +795,8 @@ export function buildWalls(
     const group = GROUP_OF[wall.kind];
     const face = faces.get(wall.id);
 
-    /*
-     * A wall with a room on both sides is white all over.
-     *
-     * That is every interior partition, and also the handful of walls the
-     * drawing draws as 2x6 or foundation but which stand between two heated
-     * rooms — the garage/house wall, for one. Both of their faces are room
-     * surfaces, so neither takes a finish, and any finish assigned to one is
-     * ignored rather than half-applied.
-     */
-    if (group === "interior" || face?.internal === true) {
+    // A partition is white on both faces, always, and takes no finish.
+    if (group === "interior") {
       push(buckets, "interior", wall.level, geo);
       continue;
     }
@@ -759,6 +804,21 @@ export function buildWalls(
     const finish = finishOf[wall.id];
     const target = finish ? finishBuckets : buckets;
     const base = finish ?? group;
+
+    /*
+     * An envelope wall with rooms pressed against BOTH faces.
+     *
+     * Left alone it is white all over, like any other room surface — that is
+     * the default and it is right. But if the viewer has deliberately picked a
+     * finish for it, the choice wins and shows on both faces. Silently
+     * refusing was the worse answer: an interior stone or brick feature wall
+     * is a real thing to want, and a click that changes nothing reads as a
+     * bug. "Interiors are white" is a default, not a prohibition.
+     */
+    if (face?.internal === true) {
+      push(target, finish ?? "interior", wall.level, geo);
+      continue;
+    }
 
     // Peel the room-side face off so it stays plaster while the outside takes
     // the cladding.

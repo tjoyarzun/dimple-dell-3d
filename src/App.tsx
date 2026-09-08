@@ -21,6 +21,7 @@ import { FurniturePanel } from "./furniture/FurniturePanel";
 import { FurnitureLayer } from "./furniture/FurnitureLayer";
 import { CATALOGUE_BY_KIND } from "./furniture/catalogue";
 import { FinishPalette } from "./ui/FinishPalette";
+import { themeFinishes, type Theme } from "./scene/themes";
 import { SchemeLibrary } from "./ui/SchemeLibrary";
 import {
   loadScheme,
@@ -196,6 +197,21 @@ function Viewer({ model }: { model: HouseModel }) {
       return { ...s, finishOf };
     });
   }, []);
+
+  /*
+   * A theme REPLACES the exterior rather than merging into it.
+   *
+   * Merging would leave whatever was painted before showing through wherever
+   * the theme has nothing to say, which is the one outcome nobody asks for
+   * when they click a named scheme. Furniture and everything else in the
+   * scheme is untouched.
+   */
+  const applyTheme = useCallback(
+    (theme: Theme) => {
+      setScheme((s) => ({ ...s, finishOf: themeFinishes(model, theme) }));
+    },
+    [model],
+  );
 
   const assignKind = useCallback(
     (kind: string, finishId: string | null) => {
@@ -691,6 +707,7 @@ function Viewer({ model }: { model: HouseModel }) {
           onAssign={assignFinish}
           onAssignKind={assignKind}
           onClearAll={() => setScheme((s) => ({ ...s, finishOf: {} }))}
+          onApplyTheme={applyTheme}
           onClose={() => setShowFinishes(false)}
         />
       )}

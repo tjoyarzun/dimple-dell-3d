@@ -35,6 +35,18 @@ URL for the perf overlay (frame rate, draw calls, triangles).
 | `pnpm model:build` | Rebuild `house.model.json` from the DXF                        |
 | `pnpm model:audit` | Measure the model's defects — voids, edge roughness, wall gaps |
 
+### Exterior finishes and themes
+
+48 finishes across nine families, drawn procedurally at true scale — an 8"
+course is 8" on the building. Every wall the drawing classifies as envelope
+(2x6, foundation, garage) is paintable; interior partitions are white and are
+not offered, because both of their faces are room surfaces.
+
+Six pre-set schemes paint the whole exterior in one click. A theme is three
+finishes against three roles — `plinth`, `base`, `accent` — and the roles come
+from the geometry rather than a list of wall ids, which would go stale the
+moment the extraction renumbers a wall. See [themes.ts](src/scene/themes.ts).
+
 ### Looking at the render
 
 ```bash

@@ -289,8 +289,21 @@ describe("interior surfaces", () => {
     expect(tris(built.finishes["brick"]), "a partition was clad").toBe(0);
   });
 
-  it("offers only walls with an outside face for painting", () => {
+  it("offers EVERY envelope wall for painting, and no partition", () => {
     const paintable = paintableWalls(model);
+    /*
+     * Every one, with no heuristic in the way.
+     *
+     * An earlier version also excluded walls the room probe called internal,
+     * which took seven envelope walls 15 to 23 ft long out of the palette and
+     * made "can I paint this" depend on a guess. Paintability follows the
+     * drawing's own classification of the wall and nothing else.
+     */
+    const envelope = model.walls.filter((w) => w.kind !== "interior-2x4" && w.kind !== "plumbing-2x6");
+    const missing = envelope.filter((w) => !paintable.has(w.id)).map((w) => `${w.id} (${w.kind})`);
+    expect(missing, "envelope walls left out of the palette").toEqual([]);
+    expect(paintable.size).toBe(envelope.length);
+
     for (const w of model.walls) {
       if (w.kind === "interior-2x4" || w.kind === "plumbing-2x6") {
         expect(paintable.has(w.id), `${w.id} is a partition and should not be paintable`).toBe(
@@ -298,8 +311,17 @@ describe("interior surfaces", () => {
         );
       }
     }
-    // But most of the envelope is paintable, or the palette would be useless.
-    expect(paintable.size).toBeGreaterThan(40);
+  });
+
+  it("honours a finish chosen for a wall with rooms on both faces", () => {
+    // White inside is the DEFAULT, not a prohibition: an interior stone
+    // feature wall is a real thing to want, and refusing silently reads as a
+    // bug. Any envelope wall the palette offers must actually change.
+    const faces = wallFaces(model, planOffset(model));
+    const both = model.walls.find((w) => faces.get(w.id)?.internal === true && paintableWalls(model).has(w.id));
+    if (!both) return; // none in this model; nothing to assert
+    const built = buildWalls(model, undefined, { [both.id]: "brick" });
+    expect(tris(built.finishes["brick"]), `${both.id} refused its finish`).toBeGreaterThan(0);
   });
 
   it("finds a room side for the great majority of walls", () => {

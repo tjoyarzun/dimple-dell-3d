@@ -180,6 +180,65 @@ function grain(ctx: CanvasRenderingContext2D, w: number, h: number, amount: numb
   ctx.putImageData(img, 0, 0);
 }
 
+/** Mix a hex colour toward black (t < 0) or white (t > 0). |t| <= 1. */
+function shade(hex: string, t: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  const to = t >= 0 ? 255 : 0;
+  const k = Math.min(1, Math.abs(t));
+  const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => Math.round(v + (to - v) * k));
+  return `rgb(${ch[0]},${ch[1]},${ch[2]})`;
+}
+
+/**
+ * Bezier grain lines, drawn the same way for the albedo and the height field.
+ *
+ * Shared so the two agree. `wander` is how far a line strays sideways and must
+ * be a fraction of ONE BOARD, not of the tile: grain does not cross a joint,
+ * and once a tile holds five boards a tile-relative wander smears every line
+ * across its neighbours.
+ */
+function woodGrain(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  stroke: string,
+  alpha: number,
+  count: number,
+  wander: number,
+  seed: number,
+): void {
+  const rnd = mulberry32(seed);
+  ctx.strokeStyle = stroke;
+  ctx.globalAlpha = alpha;
+  for (let i = 0; i < count; i++) {
+    ctx.lineWidth = 0.5 + rnd() * 1.4;
+    const x = rnd() * w;
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.bezierCurveTo(
+      x + (rnd() - 0.5) * wander,
+      h / 3,
+      x + (rnd() - 0.5) * wander,
+      (2 * h) / 3,
+      x,
+      h,
+    );
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+
+/**
+ * Boards or courses to a tile.
+ *
+ * Five, because one was the single most synthetic thing in the library. With
+ * a one-board tile every board on a forty-foot wall is the identical colour,
+ * and sawn cladding never is — a run of cedar varies board to board more than
+ * it varies along any one board. Five gives enough spread that the repeat is
+ * not readable at the distance you look at a wall from.
+ */
+const BOARDS_PER_TILE = 5;
+
 /**
  * The finishes named in the A201/A202 leader notes, plus the roof and deck.
  *
@@ -200,23 +259,57 @@ function grain(ctx: CanvasRenderingContext2D, w: number, h: number, amount: numb
  * Nordic cladding rather than the thick shadow of American lap siding.
  */
 function paintedShiplap(id: string, label: string, colour: string, seed: number): Finish {
+  /** Each course, with its own random value. Shared by both passes. */
+  const courses = (h: number, cell: (y: number, ch: number, t: number) => void): void => {
+    const rnd = mulberry32(seed);
+    const ch = h / BOARDS_PER_TILE;
+    for (let i = 0; i < BOARDS_PER_TILE; i++) cell(i * ch, ch, rnd());
+  };
   return {
     id,
     family: "Painted timber",
     label,
-    tileFt: [6, 6 / 12],
+    // Five 6" courses to a tile, so the courses can differ from one another.
+    tileFt: [6, (6 / 12) * BOARDS_PER_TILE],
     roughness: 0.9,
     metalness: 0,
     swatch: colour,
     draw: (ctx, w, h) => {
       ctx.fillStyle = colour;
       ctx.fillRect(0, 0, w, h);
-      // A narrow shadow at the board joint, not a deep lap.
-      ctx.fillStyle = "rgba(0,0,0,0.20)";
-      ctx.fillRect(0, 0, w, Math.max(1, h * 0.1));
-      ctx.fillStyle = "rgba(255,255,255,0.05)";
-      ctx.fillRect(0, h * 0.1, w, Math.max(1, h * 0.08));
+      courses(h, (y, ch, t) => {
+        /*
+         * Each course a shade off its neighbours.
+         *
+         * Paint is far more even than bare timber, so this is a third of the
+         * spread the natural boards get — enough that a wall reads as boards
+         * rather than as one flat plane, not enough to look patchy.
+         */
+        ctx.fillStyle = shade(colour, (t - 0.5) * 0.08);
+        ctx.fillRect(0, y, w, ch);
+        // A narrow shadow at the joint, not a deep lap.
+        ctx.fillStyle = "rgba(0,0,0,0.20)";
+        ctx.fillRect(0, y, w, Math.max(1, ch * 0.1));
+        ctx.fillStyle = "rgba(255,255,255,0.05)";
+        ctx.fillRect(0, y + ch * 0.1, w, Math.max(1, ch * 0.08));
+      });
       grain(ctx, w, h, 6, seed);
+    },
+    /*
+     * Only the joints are recessed.
+     *
+     * Needed the moment the courses stopped being identical: luminance stands
+     * in for depth by default, so a course painted a shade darker would read
+     * as a course pressed into the wall, and a run of boards would come out as
+     * a flight of soft steps.
+     */
+    bump: (ctx, w, h) => {
+      ctx.fillStyle = "#d8d8d8";
+      ctx.fillRect(0, 0, w, h);
+      courses(h, (y, ch) => {
+        ctx.fillStyle = "#101010";
+        ctx.fillRect(0, y, w, Math.max(1, ch * 0.1));
+      });
     },
   };
 }
@@ -237,40 +330,62 @@ function verticalBoards(
   boardFt: number,
   seed: number,
 ): Finish {
+  /** Each board, with its own random value. Shared by both passes. */
+  const boards = (w: number, cell: (x: number, bw: number, t: number) => void): void => {
+    const rnd = mulberry32(seed);
+    const bw = w / BOARDS_PER_TILE;
+    for (let i = 0; i < BOARDS_PER_TILE; i++) cell(i * bw, bw, rnd());
+  };
+  const jointPx = (bw: number): number => Math.max(1, bw * 0.05);
   return {
     id,
     family: "Timber",
     label,
-    tileFt: [boardFt, 8],
+    tileFt: [boardFt * BOARDS_PER_TILE, 8],
     roughness: 0.88,
     metalness: 0,
     swatch: colour,
     draw: (ctx, w, h) => {
       ctx.fillStyle = colour;
       ctx.fillRect(0, 0, w, h);
-      const rnd = mulberry32(seed);
-      ctx.strokeStyle = grainColour;
-      ctx.globalAlpha = grainAlpha;
-      for (let i = 0; i < 18; i++) {
-        ctx.lineWidth = 0.5 + rnd() * 1.4;
-        const x = rnd() * w;
-        ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.bezierCurveTo(
-          x + (rnd() - 0.5) * w * 0.35,
-          h / 3,
-          x + (rnd() - 0.5) * w * 0.35,
-          (2 * h) / 3,
-          x,
-          h,
-        );
-        ctx.stroke();
-      }
-      ctx.globalAlpha = 1;
-      // The joint between boards.
-      ctx.fillStyle = "rgba(0,0,0,0.30)";
-      ctx.fillRect(0, 0, Math.max(1, w * 0.05), h);
+      /*
+       * Every board a different shade.
+       *
+       * This is what separates a timber wall from a coloured plane. Sawn
+       * cladding varies more from board to board than it does along any one
+       * board — heartwood against sapwood, and boards off different logs — and
+       * with a one-board tile every board on a forty-foot wall was identical.
+       * A quarter of a stop either way is enough to see and not enough to look
+       * like a fault.
+       */
+      boards(w, (x, bw, t) => {
+        ctx.fillStyle = shade(colour, (t - 0.5) * 0.24);
+        ctx.fillRect(x, 0, bw, h);
+      });
+      // Grain, wandering only within a board.
+      woodGrain(ctx, w, h, grainColour, grainAlpha, 18 * BOARDS_PER_TILE, (w / BOARDS_PER_TILE) * 0.3, seed + 7);
+      boards(w, (x, bw) => {
+        ctx.fillStyle = "rgba(0,0,0,0.30)";
+        ctx.fillRect(x, 0, jointPx(bw), h);
+      });
       grain(ctx, w, h, 8, seed + 1);
+    },
+    /*
+     * The joints and the grain are recessed; the board TONE is not.
+     *
+     * Without this the per-board shade would be read as depth, and a run of
+     * cladding would come out as a set of shallow steps in and out of the
+     * wall — the same trap the stone veneer documents, arriving here the
+     * moment the boards stopped being identical.
+     */
+    bump: (ctx, w, h) => {
+      ctx.fillStyle = "#d4d4d4";
+      ctx.fillRect(0, 0, w, h);
+      woodGrain(ctx, w, h, "#8a8a8a", 0.5, 18 * BOARDS_PER_TILE, (w / BOARDS_PER_TILE) * 0.3, seed + 7);
+      boards(w, (x, bw) => {
+        ctx.fillStyle = "#101010";
+        ctx.fillRect(x, 0, jointPx(bw), h);
+      });
     },
   };
 }
@@ -557,28 +672,48 @@ export const FINISHES: Finish[] = [
     id: "siding-lap",
     family: "Siding",
     label: 'Lap siding 8"',
-    // Courses every 8"; the horizontal repeat only needs to break up butt joints.
-    tileFt: [8, 8 / 12],
+    // Five 8" courses to a tile. The horizontal repeat only needs to break up
+    // butt joints; the vertical one has to be more than one course, or every
+    // course on the wall is the identical colour.
+    tileFt: [8, (8 / 12) * BOARDS_PER_TILE],
     roughness: 0.85,
     metalness: 0,
     swatch: "#cfcbc4",
     draw: (ctx, w, h) => {
-      ctx.fillStyle = "#cfcbc4";
+      const base = "#cfcbc4";
+      ctx.fillStyle = base;
       ctx.fillRect(0, 0, w, h);
-      // Shadow line under each course, and a highlight on the exposed face.
-      const g = ctx.createLinearGradient(0, 0, 0, h);
-      g.addColorStop(0, "rgba(0,0,0,0.16)");
-      g.addColorStop(0.12, "rgba(255,255,255,0.06)");
-      g.addColorStop(1, "rgba(0,0,0,0.03)");
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, w, h);
-      ctx.strokeStyle = "rgba(0,0,0,0.28)";
-      ctx.lineWidth = Math.max(1, h * 0.045);
-      ctx.beginPath();
-      ctx.moveTo(0, 0.5);
-      ctx.lineTo(w, 0.5);
-      ctx.stroke();
+      const rnd = mulberry32(1);
+      const ch = h / BOARDS_PER_TILE;
+      for (let i = 0; i < BOARDS_PER_TILE; i++) {
+        const y = i * ch;
+        ctx.fillStyle = shade(base, (rnd() - 0.5) * 0.09);
+        ctx.fillRect(0, y, w, ch);
+        // Shadow under the course above, highlight on the exposed face.
+        const g = ctx.createLinearGradient(0, y, 0, y + ch);
+        g.addColorStop(0, "rgba(0,0,0,0.16)");
+        g.addColorStop(0.12, "rgba(255,255,255,0.06)");
+        g.addColorStop(1, "rgba(0,0,0,0.03)");
+        ctx.fillStyle = g;
+        ctx.fillRect(0, y, w, ch);
+        ctx.fillStyle = "rgba(0,0,0,0.28)";
+        ctx.fillRect(0, y, w, Math.max(1, ch * 0.045));
+      }
       grain(ctx, w, h, 10, 1);
+    },
+    // Only the laps are recessed — see paintedShiplap.
+    bump: (ctx, w, h) => {
+      const ch = h / BOARDS_PER_TILE;
+      for (let i = 0; i < BOARDS_PER_TILE; i++) {
+        const y = i * ch;
+        // Each course stands proud of the one above it, which is what a lap is.
+        const g = ctx.createLinearGradient(0, y, 0, y + ch);
+        g.addColorStop(0, "#202020");
+        g.addColorStop(0.14, "#c8c8c8");
+        g.addColorStop(1, "#ffffff");
+        ctx.fillStyle = g;
+        ctx.fillRect(0, y, w, ch);
+      }
     },
   },
   {

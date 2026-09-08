@@ -1,0 +1,91 @@
+/**
+ * That a theme paints the whole exterior, with finishes that exist.
+ *
+ * A theme naming a finish id that has been renamed would leave a hole in the
+ * facade and nothing would say so — the wall would simply fall back to its
+ * group material and look like a wall nobody had got to yet.
+ */
+import { describe, it, expect } from "vitest";
+import { THEMES, themeFinishes, wallRoles } from "./themes";
+import { FINISH_BY_ID } from "./textures";
+import { paintableWalls } from "../geometry/buildWalls";
+import { loadModel } from "../model/loadModel";
+
+const model = loadModel();
+
+describe("themes", () => {
+  it("names only finishes the library actually has", () => {
+    const missing: string[] = [];
+    for (const t of THEMES) {
+      for (const [role, id] of [
+        ["base", t.base],
+        ["accent", t.accent],
+        ["plinth", t.plinth],
+      ] as const) {
+        if (!FINISH_BY_ID.has(id)) missing.push(`${t.id}.${role} = ${id}`);
+      }
+    }
+    expect(missing, "themes referencing finishes that do not exist").toEqual([]);
+  });
+
+  it("gives every theme three distinct finishes", () => {
+    // A theme whose base and accent are the same paints a flat building, which
+    // is exactly what having roles is meant to avoid.
+    for (const t of THEMES) {
+      expect(new Set([t.base, t.accent, t.plinth]).size, `${t.id} repeats a finish`).toBe(3);
+    }
+  });
+
+  it("gives the accent real contrast against the base", () => {
+    /*
+     * Value, not hue.
+     *
+     * The first cut of "Graphite" was charcoal render, dark ribbed metal and a
+     * basalt base — three different materials within three per cent lightness
+     * of one another, and the tower vanished into the wall behind it. A facade
+     * reads by light and dark before it reads by material.
+     */
+    const lum = (hex: string): number => {
+      const n = parseInt(hex.slice(1), 16);
+      return (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
+    };
+    for (const t of THEMES) {
+      const base = lum(FINISH_BY_ID.get(t.base)!.swatch);
+      const accent = lum(FINISH_BY_ID.get(t.accent)!.swatch);
+      expect(
+        Math.abs(base - accent),
+        `${t.id}: accent and base are the same value, so the accent disappears`,
+      ).toBeGreaterThan(0.18);
+    }
+  });
+
+  it("paints every paintable wall and nothing else", () => {
+    const paintable = paintableWalls(model);
+    for (const t of THEMES) {
+      const painted = themeFinishes(model, t);
+      expect(Object.keys(painted).length, `${t.id} missed walls`).toBe(paintable.size);
+      for (const id of Object.keys(painted)) {
+        expect(paintable.has(id), `${t.id} painted ${id}, which is not paintable`).toBe(true);
+      }
+    }
+  });
+
+  it("keeps the accent to the tower rather than most of the house", () => {
+    const roles = [...wallRoles(model).values()];
+    const accent = roles.filter((r) => r === "accent").length;
+    /*
+     * A handful, not a third of the envelope.
+     *
+     * The threshold is 8 ft above the storey, read off a real gap in the
+     * model: five walls reach 19-22 ft over an 11 ft storey and the next
+     * stops at 18.6. At 3 ft it caught nineteen walls and the "accent"
+     * became the building.
+     */
+    expect(accent).toBeGreaterThan(0);
+    expect(accent).toBeLessThan(10);
+    // And the other two roles are both substantial, or the composition has
+    // collapsed into one material.
+    expect(roles.filter((r) => r === "base").length).toBeGreaterThan(10);
+    expect(roles.filter((r) => r === "plinth").length).toBeGreaterThan(10);
+  });
+});

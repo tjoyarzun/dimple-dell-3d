@@ -9,6 +9,7 @@
  * what the panel is for.
  */
 import { FINISHES, FINISH_FAMILIES } from "../scene/textures";
+import { THEMES, type Theme } from "../scene/themes";
 import type { HouseModel } from "../model/schema";
 import { formatFeetInches } from "../model/format";
 import { Panel, PanelHeader, Action, IconButton, CloseIcon } from "./primitives";
@@ -22,6 +23,8 @@ export interface FinishPaletteProps {
   /** Apply to every wall of the selected wall's kind at once. */
   onAssignKind: (kind: string, finishId: string | null) => void;
   onClearAll: () => void;
+  /** Paint the whole exterior from a pre-set scheme. */
+  onApplyTheme: (theme: Theme) => void;
   onClose: () => void;
 }
 
@@ -32,6 +35,7 @@ export function FinishPalette({
   onAssign,
   onAssignKind,
   onClearAll,
+  onApplyTheme,
   onClose,
 }: FinishPaletteProps) {
   const wall = model.walls.find((w) => w.id === selectedWall) ?? null;
@@ -61,9 +65,44 @@ export function FinishPalette({
       </PanelHeader>
 
       <div className="min-h-0 flex-1 overflow-y-auto p-3">
+        {/* Themes first, and always visible.
+            Painting 93 walls one at a time is a poor way to START, so the
+            panel opens on something you can click. Each one paints the whole
+            exterior; every wall stays individually paintable afterwards. */}
+        <div className="mb-3">
+          <div className="mb-1 text-[10px] font-medium uppercase tracking-wide text-neutral-500">
+            Start from a scheme
+          </div>
+          <div className="grid gap-1.5">
+            {THEMES.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => onApplyTheme(t)}
+                title="Paints every exterior wall; each stays paintable afterwards"
+                className="flex items-center gap-2 rounded-xl border border-black/10 bg-white/70 px-2 py-1.5 text-left transition hover:border-neutral-400 hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900"
+              >
+                <span aria-hidden className="flex shrink-0 overflow-hidden rounded-lg border border-black/20">
+                  {[t.plinth, t.base, t.accent].map((id) => (
+                    <span
+                      key={id}
+                      className="h-6 w-3"
+                      style={{ background: FINISHES.find((f) => f.id === id)?.swatch ?? "#ccc" }}
+                    />
+                  ))}
+                </span>
+                <span className="leading-tight">
+                  <span className="block text-xs font-medium text-neutral-900">{t.label}</span>
+                  <span className="block text-[10px] text-neutral-500">{t.note}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+
         {wall === null ? (
           <p className="rounded-xl border border-dashed border-neutral-300 p-3 text-sm text-neutral-600">
-            Click a wall in the 3D view to select it, then choose a finish.
+            Or click a wall in the 3D view to select it, then choose a finish.
             <span className="mt-2 block text-xs text-neutral-500">
               The drawings name the materials but never say which wall gets which — that part
               isn&rsquo;t in the CAD, so it&rsquo;s yours to decide.
