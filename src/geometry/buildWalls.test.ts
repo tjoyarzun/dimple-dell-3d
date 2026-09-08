@@ -289,27 +289,54 @@ describe("interior surfaces", () => {
     expect(tris(built.finishes["brick"]), "a partition was clad").toBe(0);
   });
 
-  it("offers EVERY envelope wall for painting, and no partition", () => {
+  it("offers EVERY envelope wall for painting", () => {
     const paintable = paintableWalls(model);
     /*
      * Every one, with no heuristic in the way.
      *
      * An earlier version also excluded walls the room probe called internal,
      * which took seven envelope walls 15 to 23 ft long out of the palette and
-     * made "can I paint this" depend on a guess. Paintability follows the
-     * drawing's own classification of the wall and nothing else.
+     * made "can I paint this" depend on a guess.
      */
-    const envelope = model.walls.filter((w) => w.kind !== "interior-2x4" && w.kind !== "plumbing-2x6");
+    const envelope = model.walls.filter(
+      (w) => w.kind !== "interior-2x4" && w.kind !== "plumbing-2x6",
+    );
     const missing = envelope.filter((w) => !paintable.has(w.id)).map((w) => `${w.id} (${w.kind})`);
     expect(missing, "envelope walls left out of the palette").toEqual([]);
-    expect(paintable.size).toBe(envelope.length);
+    // A superset, not an equality: walls drawn as partitions but standing on
+    // the weather are paintable too — see the next two tests.
+    expect(paintable.size).toBeGreaterThanOrEqual(envelope.length);
+  });
 
-    for (const w of model.walls) {
-      if (w.kind === "interior-2x4" || w.kind === "plumbing-2x6") {
-        expect(paintable.has(w.id), `${w.id} is a partition and should not be paintable`).toBe(
-          false,
-        );
-      }
+  it("leaves no wall with a face outdoors unpaintable", () => {
+    /*
+     * The invariant that matters, and the one that was missing.
+     *
+     * Paintability keyed off the wall's KIND, and four of the ADU's outer
+     * walls are drawn `interior-2x4` — so the outside of the building showed
+     * white, with a theme applied, and no way to change it. What makes a wall
+     * part of the envelope is having a face on the weather, not what the
+     * drawing calls its studs.
+     */
+    const faces = wallFaces(model, planOffset(model));
+    const paintable = paintableWalls(model);
+    const stranded = model.walls
+      .filter((w) => faces.get(w.id)?.outer && !paintable.has(w.id))
+      .map((w) => `${w.id} (${w.kind})`);
+    expect(stranded, "walls facing outdoors that cannot be painted").toEqual([]);
+  });
+
+  it("keeps true partitions white and out of the palette", () => {
+    // The other side of the same coin: opening up paintability must not have
+    // opened it up to every partition in the house.
+    const faces = wallFaces(model, planOffset(model));
+    const paintable = paintableWalls(model);
+    const inside = model.walls.filter(
+      (w) => (w.kind === "interior-2x4" || w.kind === "plumbing-2x6") && !faces.get(w.id)?.outer,
+    );
+    expect(inside.length, "no interior partitions left to check").toBeGreaterThan(20);
+    for (const w of inside) {
+      expect(paintable.has(w.id), `${w.id} is a true partition and should stay white`).toBe(false);
     }
   });
 

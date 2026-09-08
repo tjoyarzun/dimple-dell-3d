@@ -18,9 +18,10 @@ describe("themes", () => {
     const missing: string[] = [];
     for (const t of THEMES) {
       for (const [role, id] of [
+        ["site", t.site],
+        ["plinth", t.plinth],
         ["base", t.base],
         ["accent", t.accent],
-        ["plinth", t.plinth],
       ] as const) {
         if (!FINISH_BY_ID.has(id)) missing.push(`${t.id}.${role} = ${id}`);
       }
@@ -28,11 +29,13 @@ describe("themes", () => {
     expect(missing, "themes referencing finishes that do not exist").toEqual([]);
   });
 
-  it("gives every theme three distinct finishes", () => {
-    // A theme whose base and accent are the same paints a flat building, which
-    // is exactly what having roles is meant to avoid.
+  it("gives every theme four distinct finishes", () => {
+    // A theme that repeats a finish across roles paints a flatter building,
+    // which is exactly what having roles is meant to avoid.
     for (const t of THEMES) {
-      expect(new Set([t.base, t.accent, t.plinth]).size, `${t.id} repeats a finish`).toBe(3);
+      expect(new Set([t.site, t.plinth, t.base, t.accent]).size, `${t.id} repeats a finish`).toBe(
+        4,
+      );
     }
   });
 
@@ -87,5 +90,8 @@ describe("themes", () => {
     // collapsed into one material.
     expect(roles.filter((r) => r === "base").length).toBeGreaterThan(10);
     expect(roles.filter((r) => r === "plinth").length).toBeGreaterThan(10);
+    // The site walls are few but they are the terraces, and they must not be
+    // folded back into the building's own base.
+    expect(roles.filter((r) => r === "site").length).toBeGreaterThan(5);
   });
 });

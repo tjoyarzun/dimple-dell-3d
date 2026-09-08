@@ -37,15 +37,20 @@ URL for the perf overlay (frame rate, draw calls, triangles).
 
 ### Exterior finishes and themes
 
-48 finishes across nine families, drawn procedurally at true scale — an 8"
-course is 8" on the building. Every wall the drawing classifies as envelope
-(2x6, foundation, garage) is paintable; interior partitions are white and are
-not offered, because both of their faces are room surfaces.
+54 finishes across nine families, drawn procedurally at true scale — an 8"
+course is 8" on the building.
 
-Six pre-set schemes paint the whole exterior in one click. A theme is three
-finishes against three roles — `plinth`, `base`, `accent` — and the roles come
-from the geometry rather than a list of wall ids, which would go stale the
-moment the extraction renumbers a wall. See [themes.ts](src/scene/themes.ts).
+A wall is paintable when it has a face **outdoors**, which is tested against
+the floor plate rather than taken from the wall's kind: four of the ADU's
+outer walls are drawn `interior-2x4`, and going by kind left them white on the
+outside of the building. True partitions stay white and out of the palette,
+because both of their faces are room surfaces.
+
+Six pre-set schemes paint the whole exterior in one click. A theme is four
+finishes against four roles — `site`, `plinth`, `base`, `accent` — and the
+roles come from the geometry rather than a list of wall ids, which would go
+stale the moment the extraction renumbers a wall. See
+[themes.ts](src/scene/themes.ts).
 
 ### Looking at the render
 

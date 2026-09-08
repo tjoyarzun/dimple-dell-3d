@@ -498,6 +498,19 @@ export function wallJoints(model: HouseModel, off: PlanOffset): Map<string, Join
 export interface WallFaces {
   /** World normal of the room-side face, or null if neither side is a room. */
   inner: THREE.Vector3 | null;
+  /**
+   * World normal of the face that is OUTDOORS, or null if neither clearly is.
+   *
+   * Not simply the opposite of `inner`. "Not a room" is not the same as
+   * "outside": fifteen of the forty rooms have no region, so plenty of faces
+   * look into a space the room probe cannot see. This is a positive test —
+   * off the floor plate entirely — and it is what makes a wall paintable.
+   *
+   * It matters because `kind` is not reliable about the envelope. Four walls
+   * of the ADU's outer wall are drawn `interior-2x4`, and going by kind alone
+   * left them white on the outside of the building with no way to paint them.
+   */
+  outer: THREE.Vector3 | null;
   /** Rooms on BOTH sides: internal however the wall is classified. */
   internal: boolean;
 }
@@ -539,6 +552,12 @@ const SLAB_PROBES_FT = [2, 4];
 const FACE_STATIONS = 11;
 /** Fraction of stations that must hit before a side counts as a room side. */
 const FACE_FRACTION = 0.3;
+/**
+ * Fraction of probes that must fall OFF the floor plate for a face to be
+ * outdoors. Higher than FACE_FRACTION: a room needs only to be found, whereas
+ * being outside is a claim about the whole face and should need most of it.
+ */
+const OUTDOOR_FRACTION = 0.6;
 
 export function wallFaces(model: HouseModel, off: PlanOffset): Map<string, WallFaces> {
   /*
@@ -592,7 +611,7 @@ export function wallFaces(model: HouseModel, off: PlanOffset): Map<string, WallF
   for (const wall of model.walls) {
     const frame = model.frames.find((f) => f.id === wall.frame);
     if (!frame) {
-      out.set(wall.id, { inner: null, internal: false });
+      out.set(wall.id, { inner: null, outer: null, internal: false });
       continue;
     }
     const [ax, az] = frameToWorldXZ(wall.start, frame, off);
@@ -606,9 +625,11 @@ export function wallFaces(model: HouseModel, off: PlanOffset): Map<string, WallF
     const count = (
       rects: { x0: number; x1: number; z0: number; z1: number }[],
       probes: number[],
-    ): { plus: number; minus: number; need: number } => {
+    ): { plus: number; minus: number; offPlus: number; offMinus: number; need: number } => {
       let plus = 0;
       let minus = 0;
+      let offPlus = 0;
+      let offMinus = 0;
       for (let i = 1; i <= FACE_STATIONS; i++) {
         const t = i / (FACE_STATIONS + 1);
         const cx = ax + (bx - ax) * t;
@@ -616,15 +637,37 @@ export function wallFaces(model: HouseModel, off: PlanOffset): Map<string, WallF
         for (const d of probes) {
           const r = half + d;
           if (hit(rects, cx + n.x * r, cz + n.z * r)) plus++;
+          else offPlus++;
           if (hit(rects, cx - n.x * r, cz - n.z * r)) minus++;
+          else offMinus++;
         }
       }
       return {
         plus,
         minus,
+        offPlus,
+        offMinus,
         need: Math.max(2, Math.round(FACE_STATIONS * probes.length * FACE_FRACTION)),
       };
     };
+
+    /*
+     * Which face is OUTDOORS, from the floor plate.
+     *
+     * A positive test, and deliberately a different one from the room probe:
+     * off the slab means outside the building, whereas "no room here" only
+     * means the room fill did not reach. The slab overhangs the exterior face
+     * by inches, so this uses the deep probes — at 0.6 ft it reads as floor on
+     * both sides of a perimeter wall and settles nothing.
+     */
+    const slab = count(slabOf.get(wall.level) ?? [], SLAB_PROBES_FT);
+    const outNeed = Math.round(FACE_STATIONS * SLAB_PROBES_FT.length * OUTDOOR_FRACTION);
+    const outside =
+      slab.offPlus >= outNeed && slab.offMinus < outNeed
+        ? n
+        : slab.offMinus >= outNeed && slab.offPlus < outNeed
+          ? n.clone().negate()
+          : null;
 
     /*
      * Adjacency decides INTERNAL; reach decides WHICH SIDE.
@@ -639,7 +682,7 @@ export function wallFaces(model: HouseModel, off: PlanOffset): Map<string, WallF
     const rooms = byLevel.get(wall.level) ?? [];
     const tight = count(rooms, TIGHT_PROBES_FT);
     if (tight.plus >= tight.need && tight.minus >= tight.need) {
-      out.set(wall.id, { inner: null, internal: true });
+      out.set(wall.id, { inner: null, outer: outside, internal: true });
       continue;
     }
 
@@ -659,7 +702,7 @@ export function wallFaces(model: HouseModel, off: PlanOffset): Map<string, WallF
           : p
             ? n
             : n.clone().negate();
-      out.set(wall.id, { inner: side, internal: false });
+      out.set(wall.id, { inner: side, outer: outside, internal: false });
       continue;
     }
 
@@ -672,12 +715,12 @@ export function wallFaces(model: HouseModel, off: PlanOffset): Map<string, WallF
      * would strip the cladding off the outside of the house. Where the slab
      * cannot decide, the wall is left exactly as it was.
      */
-    const slab = count(slabOf.get(wall.level) ?? [], SLAB_PROBES_FT);
     const sp = slab.plus >= slab.need;
     const sm = slab.minus >= slab.need;
     out.set(wall.id, {
       internal: false,
       inner: sp && sm ? null : sp ? n : sm ? n.clone().negate() : null,
+      outer: outside,
     });
   }
 
@@ -750,10 +793,14 @@ function splitByNormal(
  * so offering to clad one is offering something the model will not do.
  */
 export function paintableWalls(model: HouseModel): Set<string> {
+  const faces = wallFaces(model, planOffset(model));
   const out = new Set<string>();
   for (const wall of model.walls) {
-    if (GROUP_OF[wall.kind] === "interior") continue;
-    out.add(wall.id);
+    // Envelope by the drawing's own classification, OR any wall with a face
+    // that is actually outdoors. Kind alone was still too narrow: four walls
+    // of the ADU's outer wall are drawn `interior-2x4`, and they were showing
+    // white on the outside of the building with no way to paint them.
+    if (GROUP_OF[wall.kind] !== "interior" || faces.get(wall.id)?.outer) out.add(wall.id);
   }
   return out;
 }
@@ -795,15 +842,24 @@ export function buildWalls(
     const group = GROUP_OF[wall.kind];
     const face = faces.get(wall.id);
 
-    // A partition is white on both faces, always, and takes no finish.
-    if (group === "interior") {
+    /*
+     * A partition with no face outdoors is white on both sides, always.
+     *
+     * The `outer` test is what saves the ADU: four of its outer walls are
+     * drawn `interior-2x4`, so going by kind alone painted the outside of the
+     * building white. A wall with a face on the weather is envelope however
+     * the drawing labels its studs, and it gets the exterior material when
+     * nothing has been chosen for it.
+     */
+    if (group === "interior" && !face?.outer) {
       push(buckets, "interior", wall.level, geo);
       continue;
     }
+    const effective: WallGroup = group === "interior" ? "exterior" : group;
 
     const finish = finishOf[wall.id];
     const target = finish ? finishBuckets : buckets;
-    const base = finish ?? group;
+    const base = finish ?? effective;
 
     /*
      * An envelope wall with rooms pressed against BOTH faces.

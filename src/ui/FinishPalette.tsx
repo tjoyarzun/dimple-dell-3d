@@ -83,10 +83,10 @@ export function FinishPalette({
                 className="flex items-center gap-2 rounded-xl border border-black/10 bg-white/70 px-2 py-1.5 text-left transition hover:border-neutral-400 hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900"
               >
                 <span aria-hidden className="flex shrink-0 overflow-hidden rounded-lg border border-black/20">
-                  {[t.plinth, t.base, t.accent].map((id) => (
+                  {[t.site, t.plinth, t.base, t.accent].map((id) => (
                     <span
                       key={id}
-                      className="h-6 w-3"
+                      className="h-6 w-2.5"
                       style={{ background: FINISHES.find((f) => f.id === id)?.swatch ?? "#ccc" }}
                     />
                   ))}

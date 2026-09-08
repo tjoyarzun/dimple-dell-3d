@@ -14,13 +14,15 @@
  * wall ids — a list would go stale the moment the extraction renumbers a wall,
  * which it does whenever the wall detection changes.
  *
- *   plinth   the walk-out level's own walls and the site retaining walls.
- *            They meet the ground, they are concrete in fact, and they read
- *            as the base. NOT every foundation wall — see SITE_WALL_FT.
+ *   site     the 36" concrete retaining walls A002 calls for. They are
+ *            landscape, not building, and giving them the building's own base
+ *            material made the terraces read as part of the house.
+ *   plinth   the walk-out level, whatever the drawing calls each wall's studs.
+ *            It meets the ground and it reads as the base the house sits on.
+ *   base     the main storey, which is most of what you see from the street.
  *   accent   the walls that carry on well above their own storey. On this
  *            house that is the stair tower, which is the one mass the
  *            elevations already treat as separate.
- *   base     everything else, which is most of the envelope.
  *
  * Nothing here touches interior partitions: those are white, and `paintable`
  * is what decides.
@@ -30,7 +32,7 @@ import { frameToPage } from "../geometry/coords";
 import { roofUndersideAt } from "../geometry/roofHeight";
 import { paintableWalls } from "../geometry/buildWalls";
 
-export type WallRole = "plinth" | "accent" | "base";
+export type WallRole = "site" | "plinth" | "base" | "accent";
 
 /**
  * How far above its own storey a wall must reach to be an accent, feet.
@@ -69,12 +71,22 @@ export function wallRoles(model: HouseModel): Map<string, WallRole> {
     const frame = model.frames.find((f) => f.id === wall.frame);
     const level = model.levels.find((l) => l.id === wall.level);
 
-    // The base: the walk-out level's own walls, and the site retaining walls
-    // wherever they are. Not every foundation wall — see SITE_WALL_FT.
-    if (
-      wall.kind === "foundation" &&
-      (wall.level === lowest.id || (wall.height !== null && wall.height <= SITE_WALL_FT))
-    ) {
+    // Site work first: a short foundation wall is a retaining wall, on any
+    // level. See SITE_WALL_FT.
+    if (wall.kind === "foundation" && wall.height !== null && wall.height <= SITE_WALL_FT) {
+      out.set(wall.id, "site");
+      continue;
+    }
+
+    /*
+     * Then the whole walk-out level, by LEVEL rather than by kind.
+     *
+     * Four of the ADU's outer walls are drawn `interior-2x4`; keying off kind
+     * gave them the main storey's material and left the lower level looking
+     * like two different buildings. What makes a wall part of the base is
+     * being on the level that meets the ground.
+     */
+    if (wall.level === lowest.id) {
       out.set(wall.id, "plinth");
       continue;
     }
@@ -105,13 +117,19 @@ export interface Theme {
   label: string;
   /** One line on what it is, shown under the name. */
   note: string;
+  site: string;
+  plinth: string;
   base: string;
   accent: string;
-  plinth: string;
 }
 
 /**
- * Six, each a combination that is actually built rather than a colour wheel.
+ * Six, each FOUR finishes and each a combination that is actually built.
+ *
+ * The fourth is `site`. It was added because the terraces and the house were
+ * wearing the same material, so the retaining walls read as part of the
+ * building rather than as the ground it stands on — which on a walk-out lot
+ * with 36" walls all round the driveway is most of what you see first.
  *
  * Two things are enforced by tests rather than left to taste. Every finish id
  * must exist, so a renamed finish breaks the build instead of quietly leaving
@@ -125,50 +143,56 @@ export const THEMES: Theme[] = [
   {
     id: "mountain",
     label: "Mountain modern",
-    note: "Warm larch, dark stone tower, board-formed base",
+    note: "Warm larch over a board-formed base, dark stone tower",
+    site: "concrete-smooth",
+    plinth: "concrete-board-formed",
     base: "timber-larch",
     accent: "stone-basalt",
-    plinth: "concrete-board-formed",
   },
   {
     id: "wasatch",
     label: "Wasatch stone",
-    note: "Split-face ledgestone with a dark timber tower",
+    note: "Split-face ledgestone, dark timber tower, basalt terraces",
+    site: "stone-basalt",
+    plinth: "concrete-board-formed",
     base: "stone-ledge",
     accent: "timber-walnut",
-    plinth: "concrete-board-formed",
   },
   {
     id: "desert",
     label: "High desert",
-    note: "Sand render, dark timber, sandstone base",
+    note: "Sand render on a sandstone base, dark timber tower",
+    site: "concrete-smooth",
+    plinth: "stone-sandstone",
     base: "render-sand",
     accent: "timber-ash",
-    plinth: "stone-sandstone",
   },
   {
     id: "nordic",
     label: "Nordic white",
-    note: "Off-white boards against charred timber",
+    note: "Off-white boards, lime-render base, charred timber tower",
+    site: "concrete-smooth",
+    plinth: "render-white",
     base: "paint-offwhite",
     accent: "timber-charred",
-    plinth: "render-white",
   },
   {
     id: "corten",
     label: "Corten & oak",
-    note: "Weathering steel against pale oak",
+    note: "Weathering steel against pale oak, board-formed base",
+    site: "concrete-smooth",
+    plinth: "concrete-board-formed",
     base: "timber-bleached-oak",
     accent: "metal-corten",
-    plinth: "concrete-board-formed",
   },
   {
     id: "graphite",
     label: "Graphite",
     note: "Silver ribbed metal rising out of charcoal render",
+    site: "concrete-board-formed",
+    plinth: "stone-basalt",
     base: "render-charcoal",
     accent: "metal-ribbed-silver",
-    plinth: "stone-basalt",
   },
 ];
 
