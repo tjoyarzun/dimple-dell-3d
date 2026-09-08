@@ -13,10 +13,10 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { HouseModel } from "../model/schema";
 import { planOffset, type PlanOffset } from "./coords";
-import { withoutStairs } from "./buildFeatures";
+import { withoutStairs, SLAB_THICKNESS_FT } from "./buildFeatures";
 
 /** Slab thickness. Thin enough to read as a floor, thick enough to catch light. */
-const SLAB_FT = 0.5;
+
 
 function slabGeometry(
   rects: readonly (readonly [number, number, number, number])[],
@@ -26,10 +26,10 @@ function slabGeometry(
   const parts: THREE.BufferGeometry[] = [];
 
   for (const [x, y, w, h] of rects) {
-    const geo = new THREE.BoxGeometry(w, SLAB_FT, h);
+    const geo = new THREE.BoxGeometry(w, SLAB_THICKNESS_FT, h);
     // Plan Y is north; world Z is south. Negate, and take the rectangle's
     // centre because BoxGeometry is centred on the origin.
-    geo.translate(x + w / 2 - off.x, elevation + off.y - SLAB_FT / 2, -(y + h / 2 - off.z));
+    geo.translate(x + w / 2 - off.x, elevation + off.y - SLAB_THICKNESS_FT / 2, -(y + h / 2 - off.z));
     parts.push(geo);
   }
 

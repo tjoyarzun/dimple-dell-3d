@@ -661,6 +661,22 @@ left 1.8 ft of daylight between the underside of the slab and the top of the
 footing, and the house stood on stilts. `footings()` emits a stem as well as a
 pad. If anything else is ever hung below a floor, expect the same gap.
 
+⚠️ **The stem stops at the slab's UNDERSIDE, not at the floor.** Run up to the
+floor, its top face landed in the basement slab's own plane — and it runs under
+every perimeter wall, which is exactly where the slab reaches, so the two
+fought for the depth buffer across the whole edge of the floor and it flickered
+as the camera moved. `SLAB_THICKNESS_FT` is shared between `buildFeatures` and
+`buildFloors` for this reason: two constants that must agree are one constant
+waiting to disagree.
+
+Coincident faces pointing OPPOSITE ways are fine — backface culling draws only
+one of them from any viewpoint, which is what makes a slab bearing on a stem
+legal. Two faces pointing the SAME way never are. The deck and the slab are
+both up-facing at y = 0 and that is safe only because they do not overlap
+(measured: 0.0 SF on both levels). `buildFeatures.test.ts` now asserts no pair
+of horizontal surface groups shares a plane where their footprints overlap,
+which is the check that would have caught this.
+
 ## Paving arrives split by its own score joints
 
 The driveway is a flood fill bounded by every line A002 draws — joints

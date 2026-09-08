@@ -12,6 +12,14 @@ import { frameToWorldXZ, planOffset, planToWorldXZ, type PlanOffset } from "./co
 import { rakeProfile, stairAlong, stairProfile } from "./stairHeight";
 
 const DECK_THICKNESS_FT = 0.5;
+/**
+ * Structural floor slab, feet. Lives here so the footings can stop under it.
+ *
+ * `buildFloors` imports it rather than keeping its own copy: the stem has to
+ * end exactly where the slab begins, and two constants that must agree are one
+ * constant waiting to disagree.
+ */
+export const SLAB_THICKNESS_FT = 0.5;
 /** A101/A102 sheet notes: "36" MIN. ... GUARDRAIL". */
 const RAILING_HEIGHT_FT = 3;
 
@@ -730,7 +738,7 @@ function footings(model: HouseModel, off: PlanOffset): THREE.BufferGeometry | nu
     parts.push(pad);
 
     /*
-     * And the stem, from the pad up to the floor.
+     * And the stem, from the pad up to the UNDERSIDE of the slab.
      *
      * The walls themselves are built from their own floor UPWARD, so with the
      * pad added there was 1.8 ft of daylight between the underside of the slab
@@ -738,15 +746,27 @@ function footings(model: HouseModel, off: PlanOffset): THREE.BufferGeometry | nu
      * wall carries on down to its footing; this is that piece. The wall's own
      * thickness, so it lines up with what sits on it, and grown at the ends by
      * half a pad for the same corner reason.
+     *
+     * Stopping at the slab's underside rather than at the floor is the whole
+     * point of `SLAB_THICKNESS_FT` being shared. Run up to the floor, the
+     * stem's top face landed in the same plane as the basement slab — and it
+     * runs under every perimeter wall, which is exactly where the slab
+     * reaches, so the two fought for the depth buffer across the whole edge of
+     * the floor and it flickered as the camera moved. Face-to-face CONTACT is
+     * safe, because backface culling draws only one of a coincident pair
+     * facing opposite ways; two faces pointing the SAME way never are.
      */
-    const stem = new THREE.BoxGeometry(
-      length + wall.thickness,
-      FOOTING_BELOW_FLOOR_FT,
-      wall.thickness,
-    );
-    stem.rotateY(-angle);
-    stem.translate(mid[0], top + FOOTING_BELOW_FLOOR_FT / 2, mid[1]);
-    parts.push(stem);
+    const stemHeight = FOOTING_BELOW_FLOOR_FT - SLAB_THICKNESS_FT;
+    if (stemHeight > 0.05) {
+      const stem = new THREE.BoxGeometry(
+        length + wall.thickness,
+        stemHeight,
+        wall.thickness,
+      );
+      stem.rotateY(-angle);
+      stem.translate(mid[0], top + stemHeight / 2, mid[1]);
+      parts.push(stem);
+    }
   }
   return merge(parts);
 }

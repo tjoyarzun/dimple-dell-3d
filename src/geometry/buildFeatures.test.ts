@@ -13,7 +13,10 @@ import {
   enclosedHoles,
   withoutStairs,
   PAD_BELOW_FLOOR_FT,
+  SLAB_THICKNESS_FT,
 } from "./buildFeatures";
+import * as THREE from "three";
+import { buildFloors } from "./buildFloors";
 import { planOffset } from "./coords";
 import { loadModel } from "../model/loadModel";
 
@@ -69,20 +72,28 @@ describe("the foundation", () => {
     expect(built.footingLevel).toBe(lowest.id);
   });
 
-  it("reaches from the floor down to the ground pad, with no gap", () => {
+  it("meets the slab exactly, and reaches the ground pad", () => {
     /*
-     * The check that matters.
+     * The check that matters, twice over.
      *
      * The walls are built from their own floor UPWARD, so a pad on its own
      * left 1.8 ft of daylight between the underside of the slab and the top of
-     * the footing — the house stood on stilts. Top of the concrete at the
-     * floor, bottom of it at the pad, and nothing in between.
+     * the footing — the house stood on stilts. And the stem must stop at the
+     * slab's UNDERSIDE, not at the floor: run up to the floor its top face
+     * landed in the slab's own plane, under every perimeter wall, and the two
+     * flickered across the whole edge of the basement floor.
+     *
+     * So: bottom at the pad, top exactly one slab thickness below the floor.
+     * Exact, because a gap would show daylight and an overlap would fight.
      */
     const geo = built.footings!;
     geo.computeBoundingBox();
     const box = geo.boundingBox!;
     const floorY = lowest.elevation + off.y;
-    expect(box.max.y, "the concrete stops short of the floor").toBeCloseTo(floorY, 2);
+    expect(box.max.y, "the concrete does not meet the underside of the slab").toBeCloseTo(
+      floorY - SLAB_THICKNESS_FT,
+      3,
+    );
     expect(box.min.y, "the footing does not reach the pad").toBeCloseTo(
       floorY - PAD_BELOW_FLOOR_FT,
       2,
@@ -227,5 +238,81 @@ describe("floors are opened for the stairs beneath them", () => {
     // the deck, not over it. A change here means the gate has drifted.
     const l1 = model.levels.find((l) => l.id === "L1")!;
     expect(area(withoutStairs(l1.slab, model, l1.elevation))).toBeCloseTo(area(l1.slab), 1);
+  });
+});
+
+/**
+ * No two surfaces may face the same way in the same plane where they overlap.
+ *
+ * This is the check that would have caught the footings flickering the
+ * basement floor. The stem ran up to the floor rather than to the underside of
+ * the slab, so its top face landed in the slab's plane — and it runs under
+ * every perimeter wall, which is exactly where the slab reaches. Two up-facing
+ * faces at one depth fight for the buffer and the winner changes as the camera
+ * moves, which reads as flicker rather than as anything geometric.
+ *
+ * Coincident faces pointing OPPOSITE ways are fine: backface culling draws
+ * only one of them from any viewpoint, which is what makes a slab bearing on a
+ * stem legal.
+ */
+describe("horizontal surfaces never fight for the depth buffer", () => {
+  const model = loadModel();
+  const built = buildFeatures(model);
+  const floors = buildFloors(model);
+
+  /** Up-facing triangle centroids, bucketed by plane and a coarse XZ cell. */
+  const upFacing = (g: THREE.BufferGeometry | null | undefined): Map<string, Set<string>> => {
+    const out = new Map<string, Set<string>>();
+    const pos = g?.getAttribute("position");
+    const nrm = g?.getAttribute("normal");
+    if (!pos || !nrm) return out;
+    for (let t = 0; t + 2 < pos.count; t += 3) {
+      if (nrm.getY(t) < 0.9) continue;
+      const cx = (pos.getX(t) + pos.getX(t + 1) + pos.getX(t + 2)) / 3;
+      const cy = (pos.getY(t) + pos.getY(t + 1) + pos.getY(t + 2)) / 3;
+      const cz = (pos.getZ(t) + pos.getZ(t + 1) + pos.getZ(t + 2)) / 3;
+      // 0.01 ft in y: coincident enough to fight. 1 ft in XZ: overlap.
+      const plane = cy.toFixed(2);
+      const key = `${Math.round(cx)},${Math.round(cz)}`;
+      const set = out.get(plane) ?? new Set<string>();
+      set.add(key);
+      out.set(plane, set);
+    }
+    return out;
+  };
+
+  const groups: [string, THREE.BufferGeometry | null | undefined][] = [
+    ["footings", built.footings],
+    ["driveway", built.driveway],
+    ["grade", built.grade],
+    ["roof", built.roof],
+    ...model.levels.flatMap(
+      (l): [string, THREE.BufferGeometry | undefined][] => [
+        [`slab ${l.id}`, floors.byLevel[l.id]],
+        [`deck ${l.id}`, built.decks[l.id]],
+        [`steps ${l.id}`, built.stairs[l.id]],
+      ],
+    ),
+  ];
+
+  it("has no pair of groups sharing a plane where they overlap", () => {
+    const planes = groups.map(([name, g]) => [name, upFacing(g)] as const);
+    const clashes: string[] = [];
+    for (let i = 0; i < planes.length; i++) {
+      for (let j = i + 1; j < planes.length; j++) {
+        const [nameA, a] = planes[i]!;
+        const [nameB, b] = planes[j]!;
+        for (const [plane, cellsA] of a) {
+          const cellsB = b.get(plane);
+          if (!cellsB) continue;
+          let shared = 0;
+          for (const c of cellsA) if (cellsB.has(c)) shared++;
+          // One or two shared cells is a shared EDGE, which is how a deck
+          // meets a slab. A run of them is one surface laid over another.
+          if (shared > 4) clashes.push(`${nameA} / ${nameB} at y=${plane}: ${shared} cells`);
+        }
+      }
+    }
+    expect(clashes, clashes.join("  |  ")).toEqual([]);
   });
 });
