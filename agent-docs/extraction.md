@@ -699,6 +699,15 @@ Recorded because none of them announced itself, and all three looked like
 3. **`mergeGeometries` returns null when some inputs are indexed and some are
    not.** A console error, no throw. `BoxGeometry` is indexed and
    `ExtrudeGeometry` is not. See the `merge` wrapper in `buildFeatures.ts`.
+4. **A far plane short of the sky dome shows the canvas clear colour through
+   it.** Zoomed all the way out, 73 ft of the dome's far side fell outside the
+   frustum and arrived as a clean WHITE DISC in the middle of the view, sky
+   painted correctly all around it — which reads as a hole in the texture, not
+   as a near/far problem. The invariant is `FAR > MAX_ORBIT + BACKDROP_RADIUS`;
+   it was 12 against 13. The three numbers now live together in
+   `src/scene/framing.ts` and are asserted in `framing.test.ts`, because the
+   comment that used to sit beside the dome radius claimed it was "comfortably
+   inside the camera's far plane" and a sentence cannot check itself.
 
 **Look at the render.** `tools/screenshot.sh` drives headless Chromium with
 software GL, and `?debug` publishes `window.__dd` — scene, camera aim, mesh

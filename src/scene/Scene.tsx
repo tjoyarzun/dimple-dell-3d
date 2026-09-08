@@ -11,6 +11,7 @@ import { materials } from "./Materials";
 import { PAD_BELOW_FLOOR_FT } from "../geometry/buildFeatures";
 import { presetById, presetPosition } from "./cameraPresets";
 import { makeBackdrop } from "./backdrop";
+import { BACKDROP_RADIUS, FAR, MAX_ORBIT, NEAR_PLANE_FT } from "./framing";
 import { Probe } from "./Probe";
 import { WalkMode } from "../modes/WalkMode";
 import { Furniture3D } from "../furniture/Furniture3D";
@@ -105,12 +106,6 @@ function CameraRig({
   return null;
 }
 
-/**
- * How far out the sky dome sits, as a multiple of the plan's extent.
- *
- * Comfortably inside the camera's far plane, which is `extent * 12`.
- */
-const BACKDROP_RADIUS = 8;
 
 /**
  * The lot's own horizon, as a sky DOME.
@@ -197,8 +192,10 @@ export function Scene({
       camera={{
         position: [extent * 0.9, extent * 0.55, extent * 0.9],
         fov: 45,
-        near: 0.5,
-        far: extent * 12,
+        near: NEAR_PLANE_FT,
+        // Tied to the dome's radius and the orbit limit — see framing.ts. A
+        // far plane short of the dome shows the clear colour through it.
+        far: extent * FAR,
       }}
       // The viewer's browser owns the context; if it is lost we want the
       // default restore behaviour rather than a dead canvas.
@@ -282,7 +279,7 @@ export function Scene({
           // Don't let the camera go under the ground plane.
           maxPolarAngle={Math.PI / 2 - 0.02}
           minDistance={8}
-          maxDistance={extent * 5}
+          maxDistance={extent * MAX_ORBIT}
           target={[0, 8, 0]}
         />
       )}
