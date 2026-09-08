@@ -11,7 +11,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import type { HouseModel, Wall } from "../model/schema";
 import { frameToWorldXZ, frameToPage, planOffset, type PlanOffset } from "./coords";
 import { roofUndersideAt } from "./roofHeight";
-import { stairAlong, stairProfile } from "./stairHeight";
+import { rakeProfile, stairAlong, stairProfile } from "./stairHeight";
 
 export type WallGroup = "exterior" | "interior" | "foundation";
 
@@ -396,8 +396,11 @@ function stairwellProfile(
   const stairId = stairAlong(model, a, b, 4, 0.15, wall.level);
   if (stairId === null) return null;
 
-  const tops = stairProfile(model, a, b, stairId, wall.level);
-  if (!tops || tops.length < 2) return null;
+  const raw = stairProfile(model, a, b, stairId, wall.level);
+  if (!raw || raw.length < 2) return null;
+  // A wall retaining a cut follows the grade, which falls with the stair in a
+  // straight line rather than in tread-sized steps.
+  const tops = rakeProfile(raw);
   return tops.map((topFt, i): TopPoint => [
     i / (tops.length - 1),
     // Never below the guard alone, never above the flat height the wall was

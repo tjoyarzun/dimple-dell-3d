@@ -135,6 +135,44 @@ export function stairAlong(
 }
 
 /**
+ * Straighten a sampled stair profile into a rake.
+ *
+ * `stairProfile` answers with the nearest TREAD, so its samples are a
+ * staircase: two samples that find the same tread come back at the same
+ * height. That is right for asking "how high is the stair here" and wrong for
+ * anything that lies along it. A handrail does not zigzag — it is a straight
+ * line from the bottom nosing to the top one — and while the guards were solid
+ * panels the sawtooth was hidden inside the mass. Drawn as a rail and four
+ * cables, it was suddenly the most obvious thing about the stair.
+ *
+ * The shape is always a flat tail, a climb, and a flat tail: the run may begin
+ * or end away from the flight, and `stairProfile` holds the end values across
+ * those parts. So the tails are kept and only the climb between them is made
+ * linear.
+ */
+export function rakeProfile(tops: number[]): number[] {
+  const n = tops.length;
+  if (n < 3) return [...tops];
+  const first = tops[0]!;
+  const last = tops[n - 1]!;
+  if (Math.abs(last - first) < 1e-9) return [...tops];
+
+  // Ends of the flat tails. Tread tops repeat exactly, so equality is sound;
+  // the epsilon is only against arithmetic drift.
+  let lo = 0;
+  while (lo < n - 1 && Math.abs(tops[lo + 1]! - first) < 1e-9) lo++;
+  let hi = n - 1;
+  while (hi > 0 && Math.abs(tops[hi - 1]! - last) < 1e-9) hi--;
+  if (hi <= lo) return [...tops];
+
+  const out = [...tops];
+  for (let i = lo; i <= hi; i++) {
+    out[i] = first + ((last - first) * (i - lo)) / (hi - lo);
+  }
+  return out;
+}
+
+/**
  * Top of the stair along a run, sampled, as absolute elevations.
  *
  * Where a sample has no tread within reach — the run carries on past the stair

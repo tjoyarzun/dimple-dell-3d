@@ -10,7 +10,7 @@
  * them and through both.
  */
 import { describe, it, expect } from "vitest";
-import { nearestTread, stairAlong, stairProfile } from "./stairHeight";
+import { nearestTread, rakeProfile, stairAlong, stairProfile } from "./stairHeight";
 import { buildWalls } from "./buildWalls";
 import { buildFeatures } from "./buildFeatures";
 import { loadModel, parseModel } from "../model/loadModel";
@@ -317,5 +317,44 @@ describe("the real ADU stairwell", () => {
         expect(t + 3 - level.elevation, `${w.id}`).toBeLessThanOrEqual(w.height! + 0.01);
       }
     }
+  });
+});
+
+describe("rakeProfile", () => {
+  it("straightens a tread-by-tread staircase into an even rake", () => {
+    // Two samples per tread, as nearest-tread lookup produces.
+    const stepped = [0, 0, 1, 1, 2, 2, 3, 3];
+    const raked = rakeProfile(stepped);
+    expect(raked[0]).toBe(0);
+    expect(raked[raked.length - 1]).toBe(3);
+
+    /*
+     * No step is ever repeated: the sawtooth is gone.
+     *
+     * The climb is evenly spaced, and only the outermost sample at each end
+     * repeats — a duplicated end value is indistinguishable from a run that
+     * carries on past the stair, so it is kept as a tail either way. One
+     * sample of level rail at each end is not visible; a sawtooth was.
+     */
+    const climb = raked.slice(1, -1);
+    const gaps = climb.slice(1).map((v, i) => v - climb[i]!);
+    for (const g of gaps) expect(g).toBeCloseTo(gaps[0]!, 10);
+    expect(gaps[0]).toBeGreaterThan(0);
+  });
+
+  it("keeps the flat tails where the run carries on past the stair", () => {
+    const held = [5, 5, 5, 6, 7, 8, 8, 8];
+    const raked = rakeProfile(held);
+    // The tails are the ground either side of the cut and must stay level.
+    expect(raked.slice(0, 3)).toEqual([5, 5, 5]);
+    expect(raked.slice(5)).toEqual([8, 8, 8]);
+    // The climb between them is monotone.
+    for (let i = 3; i <= 5; i++) expect(raked[i]!).toBeGreaterThan(raked[i - 1]!);
+  });
+
+  it("leaves a level run alone, and is safe on a run too short to rake", () => {
+    expect(rakeProfile([4, 4, 4, 4])).toEqual([4, 4, 4, 4]);
+    expect(rakeProfile([1, 9])).toEqual([1, 9]);
+    expect(rakeProfile([])).toEqual([]);
   });
 });

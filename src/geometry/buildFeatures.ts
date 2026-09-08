@@ -9,12 +9,11 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { HouseModel } from "../model/schema";
 import { planOffset, planToWorldXZ, type PlanOffset } from "./coords";
-import { stairAlong, stairProfile } from "./stairHeight";
+import { rakeProfile, stairAlong, stairProfile } from "./stairHeight";
 
 const DECK_THICKNESS_FT = 0.5;
 /** A101/A102 sheet notes: "36" MIN. ... GUARDRAIL". */
 const RAILING_HEIGHT_FT = 3;
-const RAILING_THICKNESS_FT = 0.15;
 
 /**
  * How close a railing must be to a tread to count as being ON the stair.
@@ -137,6 +136,70 @@ function panel(
   geo.rotateY(-Math.atan2(bz - az, bx - ax));
   geo.translate((ax + bx) / 2, baseY + height / 2, (az + bz) / 2);
   return geo;
+}
+
+/**
+ * A guardrail as a rail, not a wall.
+ *
+ * Every railing was one solid 1.8" panel three feet tall, which beside a stair
+ * reads as a parapet and hides the flight behind it — in the stairwell the
+ * guards were heavier than the stair they protect. The drawings call for
+ * something you can see through: A002 asks for a 36" metal stair handrail, and
+ * the general notes specify cable rail at the decks.
+ *
+ * So: a top rail, four cables under it, and posts at about 4 ft. All of it
+ * follows `footAt`, which is the rail's base sampled along the run — constant
+ * on a floor, the stair's own profile beside a flight — so a raked rail rakes
+ * as one piece instead of stepping.
+ */
+const RAIL_BAR_FT = 0.14;
+const RAIL_CABLE_FT = 0.06;
+const RAIL_CABLE_COUNT = 4;
+const RAIL_POST_FT = 0.12;
+const RAIL_POST_SPACING_FT = 4;
+
+function railingParts(
+  a: readonly [number, number],
+  b: readonly [number, number],
+  footAt: number[],
+  off: PlanOffset,
+): THREE.BufferGeometry[] {
+  const parts: THREE.BufferGeometry[] = [];
+  const lift = (d: number): number[] => footAt.map((v) => v + d);
+
+  const top = rakedPanel(
+    a,
+    b,
+    lift(RAILING_HEIGHT_FT - RAIL_BAR_FT),
+    RAIL_BAR_FT,
+    RAIL_BAR_FT,
+    off,
+  );
+  if (top) parts.push(top);
+
+  for (let i = 1; i <= RAIL_CABLE_COUNT; i++) {
+    const at = (i / (RAIL_CABLE_COUNT + 1)) * (RAILING_HEIGHT_FT - RAIL_BAR_FT);
+    const cable = rakedPanel(a, b, lift(at), RAIL_CABLE_FT, RAIL_CABLE_FT, off);
+    if (cable) parts.push(cable);
+  }
+
+  const [ax, az] = planToWorldXZ([a[0], a[1]], off);
+  const [bx, bz] = planToWorldXZ([b[0], b[1]], off);
+  const length = Math.hypot(bx - ax, bz - az);
+  if (length < 0.1) return parts;
+  const posts = Math.max(1, Math.round(length / RAIL_POST_SPACING_FT));
+  for (let i = 0; i <= posts; i++) {
+    const s = i / posts;
+    // Sample the foot at the same parameter the bars use.
+    const f = s * (footAt.length - 1);
+    const lo = Math.floor(f);
+    const hi = Math.min(footAt.length - 1, lo + 1);
+    const base = footAt[lo]! + (footAt[hi]! - footAt[lo]!) * (f - lo);
+    const geo = new THREE.BoxGeometry(RAIL_POST_FT, RAILING_HEIGHT_FT, RAIL_POST_FT);
+    geo.translate(ax + (bx - ax) * s, base + off.y + RAILING_HEIGHT_FT / 2, az + (bz - az) * s);
+    parts.push(geo);
+  }
+  return parts;
 }
 
 /** Midpoint of a drawn tread line. */
@@ -279,11 +342,13 @@ export function buildFeatures(model: HouseModel): BuiltFeatures {
        * 4 ft the deck rails beside the stair's head were being raked too.
        */
       const onStair = stairAlong(model, r.a, r.b, RAIL_ON_STAIR_FT, 0.6, level.id);
-      const tops = onStair ? stairProfile(model, r.a, r.b, onStair, level.id) : null;
-      const g = tops
-        ? rakedPanel(r.a, r.b, tops, RAILING_HEIGHT_FT, RAILING_THICKNESS_FT, off)
-        : panel(r.a, r.b, floorY, RAILING_HEIGHT_FT, RAILING_THICKNESS_FT, off);
-      if (g) railParts.push(g);
+      const raw = onStair ? stairProfile(model, r.a, r.b, onStair, level.id) : null;
+      // Straightened: a handrail rakes, it does not follow tread by tread.
+      const tops = raw ? rakeProfile(raw) : null;
+      // `rakedPanel` works in model elevations and adds off.y itself, so the
+      // foot of a flat rail is the level's own elevation, not `floorY`.
+      const foot = tops ?? [level.elevation, level.elevation];
+      for (const g of railingParts(r.a, r.b, foot, off)) railParts.push(g);
     }
     const rail = merge(railParts);
     if (rail) railings[level.id] = rail;
