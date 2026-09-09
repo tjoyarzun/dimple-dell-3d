@@ -49,6 +49,7 @@ import {
 } from "./lib/openings.ts";
 import {
   extractRailings,
+  joinRailings,
   extractStairs,
   assembleStairs,
   type DirectionLabel,
@@ -209,12 +210,33 @@ for (const { level, slabSegs, ents, clip, ext } of loaded) {
   // edges disagree by a cell, which left 6 SF of shimmer on L1.
   decks[level] = remeshRects(subtractRects(deck.rects, slab.rects));
 
-  for (const r of extractRailings(clip(new Set(["A-FLOR-HRAL"])))) {
-    railings.push({
-      level,
-      a: [Number(r.a[0].toFixed(3)), Number(r.a[1].toFixed(3))],
-      b: [Number(r.b[0].toFixed(3)), Number(r.b[1].toFixed(3))],
-    });
+  /*
+   * Railings, joined into runs.
+   *
+   * `extractRailings` pairs the two drawn faces of a rail one pair at a time
+   * and never looks along it, so a guard drawn as three lengths of line came
+   * out as three railings — and the renderer gives each its own posts at both
+   * ends, so a continuous rail got a clump of posts wherever the draughtsman
+   * lifted the pen. It also emitted a lot that drew nothing: on the east
+   * stairwell, 18 of 75 railings had zero length and 20 were exact duplicates
+   * of another run, which draws the same rail twice in the same place.
+   */
+  {
+    const raw = extractRailings(clip(new Set(["A-FLOR-HRAL"])));
+    const { joined, dropped, merged } = joinRailings(raw);
+    if (dropped > 0 || merged > 0) {
+      console.log(
+        `   ${level} railings: ${raw.length} runs -> ${joined.length}` +
+          ` (${dropped} drew nothing or were duplicates, ${merged} joined into their neighbour)`,
+      );
+    }
+    for (const r of joined) {
+      railings.push({
+        level,
+        a: [Number(r.a[0].toFixed(3)), Number(r.a[1].toFixed(3))],
+        b: [Number(r.b[0].toFixed(3)), Number(r.b[1].toFixed(3))],
+      });
+    }
   }
 
   const labels: DirectionLabel[] = [];
@@ -361,14 +383,40 @@ const A501_DOORS = DOORS.map((d) => ({
  * The mark is a cross-check, not an identity: several doors share a size, so
  * this says "a door of these dimensions is scheduled", not "this is D105".
  */
+/**
+ * The sill and the A501 mark for a placement's size.
+ *
+ * ⚠️ The mark is recorded ONLY when the size identifies one schedule row.
+ *
+ * This used to take the first match, which made a guess look like a fact: 29 of
+ * 63 placements carried a mark chosen by `.find()` from an ambiguous set, and
+ * `D-32x84` matches THIRTEEN A501 rows — one exterior full-lite door and twelve
+ * interior ones. The east entrance therefore reported itself as "D101B", which
+ * is just the first of the thirteen. Seven door sizes are ambiguous that way
+ * (13, 8, 3, 3, 3, 2 and 3 rows).
+ *
+ * It is the same rule `glazedDoor` already applies, and for the same reason:
+ * "which schedule row is this" is not a question the schedule can answer from a
+ * size alone, and the drawing carries no mark on the door blocks — the DWG has
+ * no ATTRIB entities. A null mark says so; a first match does not.
+ */
 function sillFor(p: Placement): { sill: number | null; mark: string | null } {
   const wIn = Math.round(p.widthFt * 12);
   const hIn = Math.round(p.heightFt * 12);
+  const only = <T extends { wIn: number; hIn: number }>(rows: T[]): T | null => {
+    const hits = rows.filter((r) => r.wIn === wIn && r.hIn === hIn);
+    return hits.length === 1 ? hits[0]! : null;
+  };
   if (p.kind === "door") {
-    const row = A501_DOORS.find((r) => r.wIn === wIn && r.hIn === hIn);
-    return { sill: 0, mark: row?.mark ?? null };
+    return { sill: 0, mark: only(A501_DOORS)?.mark ?? null };
   }
-  const row = A501_WINDOWS.find((r) => r.wIn === wIn && r.hIn === hIn);
+  /*
+   * For a window the SILL comes from the row too, so an ambiguous size would
+   * make the sill a guess as well. No window size is ambiguous today — all 24
+   * marks have distinct sizes — but the guard costs nothing and the failure it
+   * prevents is a window at the wrong height, which looks entirely plausible.
+   */
+  const row = only(A501_WINDOWS);
   return { sill: row ? row.sill : null, mark: row?.mark ?? null };
 }
 

@@ -35,12 +35,45 @@ describe("house.model.json", () => {
     expect(unmatched, `opening sizes absent from A501: ${unmatched.join(", ")}`).toEqual([]);
   });
 
-  it("records the A501 row for every opening except the known unscheduled one", () => {
+  it("records an A501 mark only where the size identifies ONE row", () => {
+    /*
+     * This used to demand a mark on every opening, and got one — by taking the
+     * FIRST matching row, which made a guess look like a fact. 29 of 63
+     * placements carried a mark picked that way, and `D-32x84` matches
+     * thirteen A501 rows: one exterior full-lite door and twelve interior
+     * ones. So the east entrance reported itself as "D101B", which is merely
+     * the first of the thirteen.
+     *
+     * The drawing cannot settle it either — the DWG has no ATTRIB entities, so
+     * the door blocks carry no mark. A null says "the schedule cannot name this
+     * from its size"; a first match says something false.
+     *
+     * The rule is now the same one `glazedDoor` uses, and this asserts it in
+     * both directions: unambiguous sizes must carry their mark, ambiguous ones
+     * must carry none.
+     */
     const model = loadModel();
-    const missing = Object.entries(model.openings)
-      .filter(([id, o]) => o.a501Mark === null && id !== "W-18x34")
-      .map(([id]) => id);
-    expect(missing).toEqual([]);
+    const inches = (text: string): number => Math.round(parseFeetInches(text) * 12);
+    const wrong: string[] = [];
+
+    for (const [id, o] of Object.entries(model.openings)) {
+      const rows = (o.kind === "door" ? DOORS : WINDOWS).filter(
+        (r) =>
+          inches(r.width) === Math.round(o.width * 12) &&
+          inches(r.height) === Math.round(o.height * 12),
+      );
+      if (rows.length === 1 && o.a501Mark !== rows[0]!.mark) {
+        wrong.push(`${id}: one row (${rows[0]!.mark}) but mark is ${o.a501Mark}`);
+      }
+      if (rows.length !== 1 && o.a501Mark !== null) {
+        wrong.push(`${id}: ${rows.length} rows match but it claims ${o.a501Mark}`);
+      }
+    }
+    expect(wrong, wrong.join("  |  ")).toEqual([]);
+
+    // And the shape of the answer, so a silent collapse to all-null is caught.
+    const marked = Object.values(model.openings).filter((o) => o.a501Mark !== null);
+    expect(marked).toHaveLength(24);
   });
 
   it("places openings on walls, and the count only goes up", () => {

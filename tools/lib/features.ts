@@ -539,3 +539,105 @@ const sub = (a: [number, number], b: [number, number]): [number, number] => [
   a[0] - b[0],
   a[1] - b[1],
 ];
+
+/**
+ * Join railing runs that are one rail, and drop the ones that are nothing.
+ *
+ * `extractRailings` pairs the two drawn faces of a rail into a centreline, one
+ * pair at a time. It never looks along the rail, so a guard drawn as three
+ * lengths of line comes out as three railings — and the renderer then gives
+ * each one its own posts at both ends, so a continuous run gets a clump of
+ * posts wherever the draughtsman lifted the pen. On the east stairwell one rail
+ * was split at (-516.9, 290.6) and (-517.0, 290.6): a tenth of a foot apart,
+ * collinear, and drawn with six posts where four belong.
+ *
+ * The extraction also emits junk that survives only because the renderer
+ * guards against it: 18 of 75 railings had ZERO length, and two were exact
+ * duplicates of another run, which draws the same rail twice in the same place.
+ *
+ * Three passes, in order:
+ *   1. drop anything shorter than `minFt` — a 2 in rail is a pen twitch
+ *   2. drop duplicates, comparing endpoints in either direction
+ *   3. join runs whose ends nearly meet and whose bearings agree
+ *
+ * Called per sheet, so per level, because that is how extraction runs — two
+ * rails on different floors can never be one run.
+ *
+ * ⚠️ The bearing test is what keeps a switchback intact. Two flights meeting at
+ * a landing have rails whose ends touch but which turn through 90 or 180
+ * degrees; joining those would draw a rail straight through the landing. The
+ * joined span is re-checked against both parts' bearings, so a pair that meets
+ * at an angle is left alone.
+ */
+export function joinRailings(
+  rails: readonly Railing[],
+  opts: { minFt?: number; gapFt?: number; bearingDeg?: number } = {},
+): { joined: Railing[]; dropped: number; merged: number } {
+  const minFt = opts.minFt ?? 0.5;
+  const gapFt = opts.gapFt ?? 0.6;
+  const bearingDeg = opts.bearingDeg ?? 4;
+
+  const lenOf = (r: Railing): number => Math.hypot(r.b[0] - r.a[0], r.b[1] - r.a[1]);
+  const bearOf = (r: Railing): number => {
+    const d = (Math.atan2(r.b[1] - r.a[1], r.b[0] - r.a[0]) * 180) / Math.PI;
+    return ((d % 180) + 180) % 180;
+  };
+  const gap = (a: number, b: number): number => {
+    const d = Math.abs(a - b) % 180;
+    return Math.min(d, 180 - d);
+  };
+
+  const before = rails.length;
+
+  // 1. Anything with no length.
+  let work = rails.filter((r) => lenOf(r) >= minFt);
+
+  // 2. Duplicates, either direction.
+  const seen = new Set<string>();
+  work = work.filter((r) => {
+    const p = (q: readonly [number, number]): string => `${q[0].toFixed(2)},${q[1].toFixed(2)}`;
+    const k = [p(r.a), p(r.b)].sort().join("|");
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+
+  // 3. Join, repeatedly, until nothing more will.
+  const list = work.map((r) => ({ ...r, a: [...r.a] as [number, number], b: [...r.b] as [number, number] }));
+  let merged = 0;
+  let changed = true;
+  while (changed) {
+    changed = false;
+    outer: for (let i = 0; i < list.length; i++) {
+      for (let j = i + 1; j < list.length; j++) {
+        const p = list[i]!;
+        const q = list[j]!;
+        if (gap(bearOf(p), bearOf(q)) > bearingDeg) continue;
+
+        // Which ends meet? Try all four pairings.
+        const ends: [readonly [number, number], readonly [number, number], [number, number], [number, number]][] = [
+          [p.a, q.a, p.b, q.b],
+          [p.a, q.b, p.b, q.a],
+          [p.b, q.a, p.a, q.b],
+          [p.b, q.b, p.a, q.a],
+        ];
+        for (const [pe, qe, pFar, qFar] of ends) {
+          if (Math.hypot(pe[0] - qe[0], pe[1] - qe[1]) > gapFt) continue;
+          // The joined span must run the same way as both parts, or the two
+          // rails meet at a corner and belong apart.
+          const span: Railing = { a: pFar, b: qFar };
+          if (lenOf(span) < 1e-6) continue;
+          if (gap(bearOf(span), bearOf(p)) > bearingDeg) continue;
+          if (gap(bearOf(span), bearOf(q)) > bearingDeg) continue;
+          list[i] = { ...span };
+          list.splice(j, 1);
+          merged++;
+          changed = true;
+          break outer;
+        }
+      }
+    }
+  }
+
+  return { joined: list, dropped: before - work.length, merged };
+}
