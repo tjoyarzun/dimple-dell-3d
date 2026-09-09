@@ -43,8 +43,44 @@ export interface Part {
    * calls than the entire rest of the house.
    */
   shade?: number;
-  /** A cylinder rather than a box, about this axis. */
-  round?: "x" | "y" | "z";
+  /**
+   * A rounded primitive rather than a box: a cylinder about the named axis, or
+   * an ellipsoid.
+   *
+   * The ellipsoid exists because stacked cylinders cannot make a blob. A
+   * narrower disc above a wider one always leaves its rim exposed as a ledge,
+   * however deeply they overlap, so the bean bag built from five discs read as
+   * a tiered cake no matter how the tones were tuned. Overlapping ellipsoids
+   * have curved silhouettes and no rims, so they merge into one mass.
+   */
+  round?: "x" | "y" | "z" | "blob";
+}
+
+/** A piece's real plan dimensions in feet, `[width, depth]`. */
+export type Footprint = readonly [number, number];
+
+/**
+ * Swap a part's x and z.
+ *
+ * Because normalised space is square — both axes run -0.5 to 0.5 — this is a
+ * legal transform that preserves the footprint invariant, and it is what lets
+ * ONE L-sectional recipe serve both the landscape and portrait catalogue
+ * entries. The real dimensions are applied afterwards by `partGeometry`, so
+ * transposing here rotates the shape onto the other axis and the arm that was
+ * long stays long.
+ */
+function transpose(p: Part): Part {
+  return {
+    ...p,
+    at: [p.at[2], p.at[1], p.at[0]],
+    size: [p.size[2], p.size[1], p.size[0]],
+    round: p.round === "x" ? "z" : p.round === "z" ? "x" : p.round,
+  };
+}
+
+/** Reflect a part left-to-right. */
+function mirrorX(p: Part): Part {
+  return { ...p, at: [-p.at[0], p.at[1], p.at[2]] };
 }
 
 /* ── recipe builders ──────────────────────────────────────────────────────
@@ -77,6 +113,203 @@ function seating(arms: boolean, backFraction = 0.78): Part[] {
     for (const x of [-0.45, 0.45]) {
       out.push({ at: [x, 0.46, 0.02], size: [0.1, 0.52, 0.94], shade: -0.08 });
     }
+  }
+  return out;
+}
+
+/**
+ * Seating depth in feet. A sofa is about this deep whether it is 6 ft or 9 ft
+ * long, which is exactly why the sectional cannot be pure fractions.
+ */
+const SEAT_DEPTH_FT = 3.2;
+
+/** Thickness of a back rest in feet, matching the fraction `seating` uses. */
+const BACK_THICKNESS_FT = 1.1;
+
+/**
+ * An L-sectional: a long arm along the back and a chaise return down one side,
+ * leaving the far quadrant of the footprint OPEN.
+ *
+ * The open quadrant is the whole point. A sectional's catalogue size is its
+ * bounding box, and drawing it as a filled rectangle made the room look a
+ * third more furnished than it is — the corner it does not occupy is where a
+ * coffee table or a walking route actually goes.
+ *
+ * This is the one recipe that needs the piece's real dimensions. Both arms are
+ * a real seat deep, not a fraction of the box: at 8.8 × 7.1 the return takes
+ * 36% of the width and the back arm 45% of the depth, and those two numbers
+ * have to come out different or the L is not an L. Everything downstream still
+ * works in fractions, so a resized sectional keeps its seat depth and only its
+ * arms get longer.
+ */
+function sectional(size: Footprint, mirrored: boolean): Part[] {
+  /*
+   * Build canonically in landscape — long arm along -z, return down -x, corner
+   * at back-left — then transpose for a portrait footprint so the long arm
+   * always follows the long axis, and mirror for the right-hand variant.
+   */
+  const portrait = size[1] > size[0];
+  const long = portrait ? size[1] : size[0];
+  const short = portrait ? size[0] : size[1];
+
+  // Fractions of the canonical box. Clamped so a sectional someone has resized
+  // down to loveseat proportions degrades to a filled rectangle rather than
+  // folding inside out.
+  const d = Math.min(0.62, SEAT_DEPTH_FT / short);
+  const w = Math.min(0.62, SEAT_DEPTH_FT / long);
+  const back = 0.78;
+  const bz = BACK_THICKNESS_FT / short; // back rest thickness, across the depth
+  const bx = BACK_THICKNESS_FT / long; //  and the same real thickness across the width
+
+  const canonical: Part[] = [
+    // Plinths: the long arm full width, the return filling the depth in front of it.
+    { at: [0, 0.13, -0.5 + d / 2], size: [0.98, 0.26, d - 0.02], shade: -0.12 },
+    { at: [-0.5 + w / 2, 0.13, d / 2], size: [w - 0.02, 0.26, 1 - d - 0.01], shade: -0.12 },
+    // Seat cushions, one per arm, meeting at a seam across the corner.
+    {
+      at: [(w - 0.08) / 2, 0.38, -0.5 + (bz + 0.04 + d - 0.03) / 2],
+      size: [0.88 - w, 0.24, d - bz - 0.07],
+      shade: 0.22,
+    },
+    {
+      at: [-0.5 + (bx + 0.02 + w - 0.03) / 2, 0.38, (bz + 0.04 + 0.47 - 0.5) / 2],
+      size: [w - bx - 0.05, 0.24, 0.93 - bz],
+      shade: 0.22,
+    },
+    // Backs down both walls, meeting in the corner.
+    { at: [0, 1 - back / 2, -0.5 + bz / 2], size: [1, back, bz] },
+    {
+      at: [-0.5 + bx / 2, 1 - back / 2, (bz - 0.5 + 0.5) / 2],
+      size: [bx, back, 1 - bz],
+    },
+    // One arm, at the long run's open end. The chaise nose stays open, which
+    // is what tells it apart from a plain sofa at a glance.
+    { at: [0.46, 0.46, -0.5 + d / 2], size: [0.08, 0.52, d - 0.02], shade: -0.08 },
+  ];
+
+  const oriented = portrait ? canonical.map(transpose) : canonical;
+  return mirrored ? oriented.map(mirrorX) : oriented;
+}
+
+/**
+ * A slumped bean bag: broad at the floor, a bulge for a back, nothing square.
+ *
+ * Round parts throughout, sized as ellipses in plan, because the one thing a
+ * bean bag is not is a box — and a box is what it was.
+ */
+function beanbag(): Part[] {
+  /*
+   * Three overlapping ellipsoids over a flat disc: the mass, a bulge for the
+   * back, and a base so it sits on the floor instead of resting on a point.
+   *
+   * The base is deliberately NARROWER than the mass at the height where they
+   * meet, which is what keeps its rim inside and out of sight. Five stacked
+   * cylinders is what this was, and it read as a tiered cake.
+   */
+  return [
+    { at: [0, 0.11, 0], size: [0.8, 0.22, 0.8], round: "y", shade: -0.08 },
+    { at: [0, 0.46, 0], size: [1, 0.9, 1], round: "blob" },
+    { at: [0, 0.62, -0.13], size: [0.78, 0.72, 0.66], round: "blob", shade: 0.05 },
+    { at: [0, 0.3, 0.24], size: [0.66, 0.34, 0.46], round: "blob", shade: -0.1 },
+  ];
+}
+
+/**
+ * Segments in the hammock bed. Five is plenty because the bed is nearly FLAT
+ * — see `hammock` for why that is the accurate shape, not a simplification.
+ */
+const HAMMOCK_SEGMENTS = 5;
+
+/** Stand tube and hammock fabric, in feet. */
+const HAMMOCK_TUBE_FT = 0.42;
+const HAMMOCK_FABRIC_FT = 0.14;
+
+/** Height of the bed, as a fraction of the stand. */
+const BED_Y = 0.5;
+
+/**
+ * A freestanding hammock: a stand, and a bed that sags between its posts.
+ *
+ * `Part` carries no rotation — every primitive is axis-aligned — so the sag is
+ * approximated by a run of short segments whose height follows a parabola and
+ * whose width narrows toward the ends, the way the fabric gathers into the
+ * ropes. Same approach as the stair rake, and for the same reason: nine
+ * straight pieces read as a curve, and adding rotation to Part would cost the
+ * footprint invariant its simple axis-aligned check.
+ *
+ * The posts are vertical rather than raked. A real stand's are canted inward,
+ * which cannot be expressed here; the honest trade is a stand that reads as a
+ * frame instead of one that reads as wrong.
+ */
+function hammock(size: Footprint): Part[] {
+  /*
+   * Real feet, converted per axis. A hammock is more than twice as long as it
+   * is wide, so the SAME fraction is a different real size on each axis — the
+   * first version's posts came out 6 in by 3 in. Anything that should be
+   * square has to be expressed in feet and divided by the axis it lies on.
+   */
+  const fx = 1 / size[0];
+  const fz = 1 / size[1];
+  const tube = HAMMOCK_TUBE_FT;
+  const capX = tube * 1.7 * fx;
+  const post = 0.5 - capX / 2;
+
+  const out: Part[] = [
+    // Spine rail on the floor, and a foot across each end.
+    { at: [0, tube / 2, 0], size: [0.96, tube, tube * fz], round: "x", shade: -0.45 },
+  ];
+  for (const side of [-1, 1]) {
+    const x = side * post;
+    out.push({
+      at: [side * (post - capX / 2), tube / 2, 0],
+      size: [tube * fx, tube, 1],
+      round: "z",
+      shade: -0.45,
+    });
+    out.push({ at: [x, 0.49, 0], size: [tube * fx, 0.98, tube * fz], shade: -0.4 });
+    out.push({
+      at: [x, 1 - (tube * 0.7) / 2, 0],
+      size: [capX, tube * 0.7, tube * 1.7 * fz],
+      round: "y",
+      shade: -0.3,
+    });
+    // A spreader bar across each end, and the rope up to the post's cap.
+    out.push({ at: [x, BED_Y, 0], size: [tube * fx, tube * 0.6, 0.88], round: "z", shade: -0.2 });
+    out.push({
+      at: [x, (BED_Y + 0.93) / 2, 0],
+      size: [tube * 0.35 * fx, 0.93 - BED_Y, tube * 0.35 * fz],
+      shade: -0.35,
+    });
+  }
+
+  /*
+   * The bed, between the spreader bars.
+   *
+   * A FREESTANDING indoor hammock is a spreader-bar hammock, and a spreader
+   * bar is what makes it lie almost flat — which is lucky, because `Part` has
+   * no rotation and a deep catenary can only be approximated by a staircase of
+   * axis-aligned boxes. The first attempt used the real 1.6 ft sag of a
+   * rope-hung hammock across nine segments and read unmistakably as a flight
+   * of stairs. A 3 in dip over nine feet is both the right shape for this kind
+   * of hammock and one that a handful of boxes can actually express.
+   *
+   * Each segment still SPANS the curve over its own x-interval rather than
+   * sitting at one height, so there is no gap between neighbours at any count.
+   */
+  const sag = (t: number): number => BED_Y - 0.1 + 0.1 * t * t;
+  const segment = (2 * post) / (HAMMOCK_SEGMENTS - 1);
+  const span = post - segment / 2;
+  const fabric = HAMMOCK_FABRIC_FT / size[1];
+  for (let i = 0; i < HAMMOCK_SEGMENTS; i++) {
+    const t = -1 + (2 * i) / (HAMMOCK_SEGMENTS - 1);
+    const half = segment / (2 * span);
+    const lo = sag(Math.min(1, Math.abs(t) - half)) - fabric / 2;
+    const hi = sag(Math.min(1, Math.abs(t) + half)) + fabric / 2;
+    out.push({
+      at: [t * span, (lo + hi) / 2, 0],
+      size: [segment + 0.01, hi - lo, 0.86 - 0.02 * t * t],
+      shade: 0.18,
+    });
   }
   return out;
 }
@@ -415,7 +648,7 @@ function drum(): Part[] {
  * from this table falls back to a plain box, which is the right answer for a
  * rug and an honest placeholder for anything new.
  */
-const RECIPES: Record<string, () => Part[]> = {
+const RECIPES: Record<string, (size: Footprint) => Part[]> = {
   "bed-king": () => bed(2),
   "bed-cal-king": () => bed(2),
   "bed-queen": () => bed(2),
@@ -436,13 +669,15 @@ const RECIPES: Record<string, () => Part[]> = {
   sofa: () => seating(true),
   "sofa-96": () => seating(true),
   loveseat: () => seating(true),
-  sectional: () => seating(true),
-  "sectional-r": () => seating(true),
+  sectional: (size) => sectional(size, false),
+  "sectional-r": (size) => sectional(size, true),
   chaise: () => seating(true, 0.6),
+  beanbag,
+  hammock: (size) => hammock(size),
   armchair: () => seating(true),
   "accent-chair": () => seating(true, 0.86),
   "dining-chair": () => seating(false, 0.62),
-  "bar-stool": pedestal,
+  "bar-stool": () => pedestal(),
   pouf: drum,
 
   "coffee-table": () => table(0.09),
@@ -454,7 +689,7 @@ const RECIPES: Record<string, () => Part[]> = {
   desk: () => table(0.08, 0.05, true),
   bench: () => table(0.14, 0.07),
   "dining-bench": () => table(0.14, 0.07),
-  "dining-round": pedestal,
+  "dining-round": () => pedestal(),
   "sauna-bench": () => slatBench(4),
   "hall-tree": hallTree,
 
@@ -494,10 +729,16 @@ const RECIPES: Record<string, () => Part[]> = {
 /** The unit box, for anything without a recipe. */
 export const PLAIN_BOX: Part[] = [{ at: [0, 0.5, 0], size: [1, 1, 1] }];
 
-/** Parts for a kind, or a plain box if it has no recipe. */
-export function partsFor(kind: string): Part[] {
+/**
+ * Parts for a kind, or a plain box if it has no recipe.
+ *
+ * The footprint is passed in because a shape may legitimately depend on its
+ * proportions — the L-sectional does, since both its arms have to be a real
+ * seat deep. Every other recipe ignores it.
+ */
+export function partsFor(kind: string, size: Footprint): Part[] {
   const recipe = RECIPES[kind];
-  return recipe ? recipe() : PLAIN_BOX;
+  return recipe ? recipe(size) : PLAIN_BOX;
 }
 
 /** Kinds with a recipe of their own, for the tests and the catalogue audit. */

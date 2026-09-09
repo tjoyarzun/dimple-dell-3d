@@ -13,11 +13,30 @@ import { partsFor, PLAIN_BOX, SHAPED_KINDS } from "./shapes";
 import { pieceGeometry } from "./build";
 import { CATALOGUE } from "./catalogue";
 
+const itemOf = (kind: string) => CATALOGUE.find((i) => i.kind === kind)!;
+const sizeOf = (kind: string) => itemOf(kind).size;
+
+/** Which of the four plan quadrants a piece's parts actually occupy. */
+function occupiedCorners(kind: string): Record<string, boolean> {
+  const parts = partsFor(kind, sizeOf(kind));
+  const probe = (x: number, z: number): boolean =>
+    parts.some(
+      (p) =>
+        Math.abs(x - p.at[0]) <= p.size[0] / 2 && Math.abs(z - p.at[2]) <= p.size[2] / 2,
+    );
+  return {
+    backLeft: probe(-0.4, -0.4),
+    backRight: probe(0.4, -0.4),
+    frontLeft: probe(-0.4, 0.4),
+    frontRight: probe(0.4, 0.4),
+  };
+}
+
 describe("furniture shapes stay inside their footprint", () => {
   it("keeps every part of every catalogue kind within the unit box", () => {
     const strays: string[] = [];
     for (const item of CATALOGUE) {
-      for (const [i, part] of partsFor(item.kind).entries()) {
+      for (const [i, part] of partsFor(item.kind, item.size).entries()) {
         const half = (n: number): number => n / 2;
         const checks: [string, number, number, number][] = [
           ["x", part.at[0], half(part.size[0]), 0.5],
@@ -101,15 +120,15 @@ describe("furniture shapes stay inside their footprint", () => {
     // Anything else unshaped is a gap, listed so it is a decision not a
     // surprise.
     expect(plain.sort()).toEqual(["box", "rug-5x8", "rug-8x10", "rug-9x12", "runner"]);
-    expect(partsFor("rug-5x8")).toEqual(PLAIN_BOX);
-    expect(partsFor("not-a-real-kind")).toEqual(PLAIN_BOX);
+    expect(partsFor("rug-5x8", [5, 8])).toEqual(PLAIN_BOX);
+    expect(partsFor("not-a-real-kind", [3, 3])).toEqual(PLAIN_BOX);
   });
 
   it("keeps the part count modest, since every piece is one mesh", () => {
     // A draw call per piece is the budget; triangles are not free either. The
     // most elaborate thing here is a car at fourteen parts.
     for (const item of CATALOGUE) {
-      expect(partsFor(item.kind).length, `${item.kind} has too many parts`).toBeLessThanOrEqual(20);
+      expect(partsFor(item.kind, item.size).length, `${item.kind} has too many parts`).toBeLessThanOrEqual(20);
     }
   });
 });
@@ -121,7 +140,7 @@ describe("the back of a piece faces plan north", () => {
      * are found by looking for the part that hugs the -z face.
      */
     for (const kind of ["bed-king", "sofa", "toilet"]) {
-      const parts = partsFor(kind);
+      const parts = partsFor(kind, sizeOf(kind));
       const backmost = parts.reduce((a, b) =>
         a.at[2] - a.size[2] / 2 <= b.at[2] - b.size[2] / 2 ? a : b,
       );
@@ -131,7 +150,7 @@ describe("the back of a piece faces plan north", () => {
 
   it("puts a screen and a drawer front at +z, where you stand", () => {
     for (const kind of ["tv-65", "dresser", "fridge"]) {
-      const parts = partsFor(kind);
+      const parts = partsFor(kind, sizeOf(kind));
       const frontmost = parts.reduce((a, b) =>
         a.at[2] + a.size[2] / 2 >= b.at[2] + b.size[2] / 2 ? a : b,
       );
@@ -164,5 +183,94 @@ describe("THREE is imported for a reason", () => {
     const geo = pieceGeometry("sofa", [7, 3.2], 2.8, "#b9bfc7")!;
     expect(geo).toBeInstanceOf(THREE.BufferGeometry);
     geo.dispose();
+  });
+});
+
+describe("the L sectional is an L", () => {
+  /*
+   * Its catalogue size is a BOUNDING BOX, not a solid — the comment in
+   * catalogue.ts says so. Drawn as a filled rectangle it claimed a corner it
+   * does not occupy, which is the corner a coffee table or a walking route
+   * goes in, so a sectional made the room read a third more furnished than it
+   * is. These tests pin the open quadrant, because "looks like an L" is not
+   * something the footprint invariant can check: an L and a rectangle have the
+   * same bounding box.
+   */
+  it("leaves one quadrant open, on the correct side for each variant", () => {
+    const left = occupiedCorners("sectional");
+    expect(left.frontRight, "sectional should be open at the front right").toBe(false);
+    expect(left.backLeft && left.backRight && left.frontLeft).toBe(true);
+
+    const right = occupiedCorners("sectional-r");
+    expect(right.frontLeft, "sectional-r should be open at the front left").toBe(false);
+    expect(right.backLeft && right.backRight && right.frontRight).toBe(true);
+  });
+
+  it("still claims its full bounding box, so the footprint stays honest", () => {
+    // The open quadrant must not shrink the declared extent — a 8'-10" piece
+    // is still 8'-10" wide and its back still reaches the wall.
+    for (const kind of ["sectional", "sectional-r"]) {
+      const item = itemOf(kind);
+      const geo = pieceGeometry(kind, item.size, item.heightFt, item.color)!;
+      geo.computeBoundingBox();
+      const b = geo.boundingBox!;
+      expect(b.min.x).toBeCloseTo(-item.size[0] / 2, 5);
+      expect(b.max.x).toBeCloseTo(item.size[0] / 2, 5);
+      expect(b.min.z).toBeCloseTo(-item.size[1] / 2, 5);
+      expect(b.max.z).toBeCloseTo(item.size[1] / 2, 2);
+      geo.dispose();
+    }
+  });
+
+  it("covers about two thirds of the rectangle, not all of it", () => {
+    for (const kind of ["sectional", "sectional-r"]) {
+      const parts = partsFor(kind, sizeOf(kind));
+      const N = 60;
+      let hit = 0;
+      for (let i = 0; i < N; i++) {
+        for (let j = 0; j < N; j++) {
+          const x = -0.5 + (i + 0.5) / N;
+          const z = -0.5 + (j + 0.5) / N;
+          if (
+            parts.some(
+              (p) =>
+                Math.abs(x - p.at[0]) <= p.size[0] / 2 &&
+                Math.abs(z - p.at[2]) <= p.size[2] / 2,
+            )
+          ) {
+            hit++;
+          }
+        }
+      }
+      const fraction = hit / (N * N);
+      expect(fraction, `${kind} covers ${(fraction * 100).toFixed(0)}%`).toBeGreaterThan(0.5);
+      expect(fraction, `${kind} covers ${(fraction * 100).toFixed(0)}%`).toBeLessThan(0.85);
+    }
+  });
+
+  it("keeps both arms a real seat deep, whatever the footprint", () => {
+    /*
+     * The reason this recipe takes the real size at all. A pure-fraction L on
+     * a 8.8 x 7.1 box would make the return 8.8 * f wide and the back arm
+     * 7.1 * f deep — one of them wrong by 24%. Both should land near 3.2 ft.
+     */
+    // Measured on the plinths, which are inset a little from the arm's nominal
+    // outline, so the check is "within a few inches of a seat depth" rather
+     // than an exact figure.
+    const near = (ft: number, label: string): void => {
+      expect(Math.abs(ft - 3.2), `${label} is ${ft.toFixed(2)} ft deep`).toBeLessThan(0.3);
+    };
+    const item = itemOf("sectional");
+    const parts = partsFor("sectional", item.size);
+    near(parts[0]!.size[2] * item.size[1], "the back arm");
+    near(parts[1]!.size[0] * item.size[0], "the chaise");
+
+    // And a resized one keeps that depth rather than scaling it.
+    const wide = partsFor("sectional", [14, 7.1]);
+    near(wide[1]!.size[0] * 14, "a widened chaise");
+    // Portrait too, where the recipe is transposed.
+    const r = itemOf("sectional-r");
+    const mirrored = partsFor("sectional-r", r.size);
+    near(mirrored[0]!.size[0] * r.size[0], "the mirrored back arm");
   });
 });

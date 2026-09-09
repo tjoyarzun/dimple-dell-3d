@@ -787,6 +787,37 @@ geometry's bounds, for every kind. It earned its keep immediately: the first
 run found **17 overhangs** in these recipes — fridge doors, handles, sauna
 slats, a treadmill console through its own ceiling.
 
+⚠️ **A `Part` cannot rotate.** Every primitive is axis-aligned — a box, a
+cylinder about one axis, or an ellipsoid — which is what keeps the footprint
+check a simple min/max. The consequence is that no part can be a diagonal or a
+smooth deep curve, and the two places that bit:
+
+- **The hammock.** A rope-hung hammock's 1.6 ft sag across nine boxes read
+  unmistakably as a flight of stairs. The fix was not more segments, it was
+  realising a FREESTANDING indoor hammock is a spreader-bar hammock, which
+  really does lie nearly flat — 3 in of dip over nine feet, which a handful of
+  boxes can express. Each segment spans the curve over its own x-interval
+  rather than sitting at one height, so neighbours never gap.
+- **The bean bag.** Five stacked cylinders read as a tiered cake, because a
+  narrower disc above a wider one leaves its rim exposed as a ledge however
+  deeply they overlap and however the tones are tuned. `round: "blob"` (a
+  scaled sphere) exists for this: overlapping ellipsoids have curved
+  silhouettes and no rims, so they merge into one mass.
+
+⚠️ **A fraction is a different real size on each axis.** Obvious in hindsight,
+wrong twice. On a hammock at 8.8 × 3.8 ft, `size: [0.06, _, 0.06]` is a post 6
+in by 3 in. Anything that should be square, or should be a real thickness —
+a back rest, a tube, a seat depth — has to be written in FEET and divided by
+the axis it lies on. `sectional` and `hammock` both take the footprint for
+exactly this reason; every other recipe ignores it.
+
+⚠️ **A sectional's catalogue size is a bounding box, not a solid.** Drawn as a
+filled rectangle it claimed the corner it does not occupy — which is where a
+coffee table or a walking route goes — so a sectional made a room read a third
+more furnished than it is. The footprint invariant cannot catch this: an L and
+a rectangle have the same bounding box. `shapes.test.ts` probes the four
+quadrants and the plan coverage separately.
+
 ⚠️ **One mesh and one material per piece, still.** The shading that separates a
 cushion from a leg is baked into VERTEX COLOURS, not carried by extra
 materials — a material per part would have cost more draw calls for thirty

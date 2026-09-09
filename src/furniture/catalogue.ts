@@ -317,6 +317,11 @@ export const CATALOGUE: CatalogueItem[] = [
   // ── Seating, extended ───────────────────────────────────────────────────
   { kind: "sectional-r", label: "L sectional, mirrored", category: "Seating", size: [ft(85), ft(105)], heightFt: ft(33), color: "#a9b5a0" },
   { kind: "chaise", label: "Chaise", category: "Seating", size: [ft(64), ft(34)], heightFt: ft(33), color: "#a9b5a0" },
+  // Large bean bag, Yogibo Max / Big Joe XXL class — 54" across when slumped.
+  { kind: "beanbag", label: "Beanbag, large", category: "Seating", size: [ft(54), ft(54)], heightFt: ft(32), color: "#9aa79c" },
+  // Freestanding double hammock + stand, Vivere 9 ft class: 106" x 46" x 43".
+  // Freestanding matters — a rope-and-hook hammock has no footprint to place.
+  { kind: "hammock", label: "Hammock, freestanding", category: "Seating", size: [ft(106), ft(46)], heightFt: ft(43), color: "#bfae90" },
   { kind: "accent-chair", label: "Accent chair", category: "Seating", size: [ft(30), ft(31)], heightFt: ft(30), color: "#a9b5a0" },
   { kind: "pouf", label: "Pouf / ottoman", category: "Seating", size: [ft(26), ft(26)], heightFt: ft(17), color: "#a9b5a0" },
   { kind: "side-table", label: "Side table", category: "Seating", size: [ft(22), ft(22)], heightFt: ft(24), color: "#c9bda8" },

@@ -10,10 +10,14 @@
  */
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { partsFor, type Part } from "./shapes";
+import { partsFor, type Part, type Footprint } from "./shapes";
 
 /** Segments round a cylinder. Twelve reads as round at furniture scale. */
 const ROUND_SEGMENTS = 12;
+
+/** Segments round an ellipsoid, both ways. Fourteen by eight is ~220 triangles. */
+const BLOB_SEGMENTS = 14;
+const BLOB_RINGS = 8;
 
 /**
  * Mix a colour toward black or white.
@@ -45,7 +49,11 @@ function partGeometry(
   const d = Math.max(part.size[2] * depth, 0.01);
 
   let geo: THREE.BufferGeometry;
-  if (part.round === "y") {
+  if (part.round === "blob") {
+    // A unit sphere scaled per axis, so a squashed blob stays squashed.
+    geo = new THREE.SphereGeometry(0.5, BLOB_SEGMENTS, BLOB_RINGS);
+    geo.scale(w, h, d);
+  } else if (part.round === "y") {
     // Radius from the footprint, so an oval part stays oval after scaling.
     geo = new THREE.CylinderGeometry(0.5, 0.5, 1, ROUND_SEGMENTS);
     geo.scale(w, h, d);
@@ -74,11 +82,11 @@ function partGeometry(
  */
 export function pieceGeometry(
   kind: string,
-  size: readonly [number, number],
+  size: Footprint,
   heightFt: number,
   colour: string,
 ): THREE.BufferGeometry | null {
-  const parts = partsFor(kind);
+  const parts = partsFor(kind, size);
   const base = new THREE.Color(colour);
   const built: THREE.BufferGeometry[] = [];
 
