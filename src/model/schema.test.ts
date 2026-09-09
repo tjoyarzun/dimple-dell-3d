@@ -43,10 +43,27 @@ describe("house.model.json", () => {
     expect(missing).toEqual([]);
   });
 
-  it("places openings on walls", () => {
+  it("places openings on walls, and the count only goes up", () => {
+    /*
+     * A ratchet, not a floor. A501 carries 42 door rows and 24 window marks
+     * summing to 41 window units — 83 openings in the building. The model holds
+     * 63, and the shortfall is understood rather than unknown:
+     *
+     *   - 5 are the frameless shower screens (A501 marks D106B, D114B, D117B,
+     *     D208B, D213B). They are fixtures, not openings in a partition, and
+     *     `wallsForOrphanDoors` rejects them by measurement: their glass is
+     *     drawn as faces half an inch apart, which is not a wall.
+     *   - 14 window units and 1 door have no block in the DWG at all, because
+     *     they sit above or below the plan's cut plane. They come from the
+     *     elevations, the way marks B, L and N already did.
+     *   - mark ZA stays out deliberately; see the test below for why.
+     *
+     * Nine were recovered by measuring the wall each orphan door belonged to.
+     * The number rising is progress; the number falling means a regression.
+     */
     const model = loadModel();
     const placed = model.walls.reduce((n, w) => n + w.openings.length, 0);
-    expect(placed).toBeGreaterThan(40);
+    expect(placed).toBeGreaterThanOrEqual(63);
   });
 
   it("carries all 40 rooms from the finish schedule", () => {

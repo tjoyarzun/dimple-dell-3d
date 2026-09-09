@@ -718,3 +718,180 @@ export function wallsForGlazedRuns(
 
   return out;
 }
+
+/**
+ * The frame whose axis a bearing lies along, so a synthesised wall stores like
+ * any other. Returns null when nothing is within `toleranceDeg`.
+ */
+function frameForBearing(
+  bearingDeg: number,
+  frames: { id: string; rotationDeg: number }[],
+  toleranceDeg = 6,
+): { id: string; rotationDeg: number } | null {
+  const bearing = ((bearingDeg % 180) + 180) % 180;
+  let best: { id: string; rotationDeg: number } | null = null;
+  let bestGap = Infinity;
+  for (const f of frames) {
+    for (const q of [0, 90]) {
+      const axis = (((f.rotationDeg + q) % 180) + 180) % 180;
+      const gap = Math.min(Math.abs(bearing - axis), 180 - Math.abs(bearing - axis));
+      if (gap < bestGap) {
+        bestGap = gap;
+        best = f;
+      }
+    }
+  }
+  return bestGap <= toleranceDeg ? best : null;
+}
+
+/** Why an orphan door got no wall, for the build log. */
+export interface OrphanSkip {
+  placement: Placement;
+  reason: string;
+}
+
+/**
+ * Walls for interior doors whose wall was never detected.
+ *
+ * `detectWalls` makes a wall by pairing its two drawn faces where they overlap
+ * by at least 2 ft. A closet front does not overlap by 2 ft: it is two jamb
+ * stubs of a few inches either side of a 4 ft door, with nothing drawn across
+ * the doorway itself — because a doorway is a hole, and a hole has no linework.
+ * So the wall is never found, `attachOpenings` has nothing collinear to attach
+ * to, and the door is dropped. Fourteen were, every build, in silence.
+ *
+ * The consequence is not a missing door symbol. It is a missing WALL: the room
+ * fill flows straight through the gap, which is why 15 of 40 rooms have no
+ * traced area and why BATH 208 shares a region with the 2-car garage. It is
+ * also why the walkthrough can be sealed at every doorway and still reach every
+ * room.
+ *
+ * ## Nothing here is invented
+ *
+ * The wall's line, thickness and extent are all measured off the drawing:
+ *
+ *   line       the two parallel face lines either side of the door, whose
+ *              midpoint is the centreline
+ *   thickness  the perpendicular distance between those two faces — 0.30 ft on
+ *              a closet front, which is the 3.5" interior stud wall
+ *   extent     the union of the drawn stubs' own extents
+ *
+ * The only thing added is the span ACROSS the doorway, which is exactly what a
+ * doorway is. `attachOpenings` then punches the hole back out of it.
+ *
+ * ⚠️ Both faces are required. One face and a guess about thickness is how the
+ * glazed-run code first went wrong, putting a wall across a driveway threshold
+ * that had no wall — see `wallsForGlazedRuns`. If the drawing does not show two
+ * faces, this returns a skip with a reason rather than a wall.
+ */
+export function wallsForOrphanDoors(
+  segs: Seg[],
+  orphans: Placement[],
+  frames: { id: string; rotationDeg: number }[],
+  opts: { windowFt?: number; maxThicknessFt?: number; minThicknessFt?: number } = {},
+): { walls: SynthWall[]; skipped: OrphanSkip[] } {
+  const windowFt = opts.windowFt ?? 12;
+  const minT = opts.minThicknessFt ?? 0.2;
+  const maxT = opts.maxThicknessFt ?? 1.0;
+  const walls: SynthWall[] = [];
+  const skipped: OrphanSkip[] = [];
+
+  for (const p of orphans) {
+    const rad = (p.rotationDeg * Math.PI) / 180;
+    const ux = Math.cos(rad);
+    const uy = Math.sin(rad);
+    const alongOf = (q: readonly [number, number]): number =>
+      (q[0] - p.at[0]) * ux + (q[1] - p.at[1]) * uy;
+    const perpOf = (q: readonly [number, number]): number =>
+      (q[0] - p.at[0]) * -uy + (q[1] - p.at[1]) * ux;
+
+    // Linework running the same way as the door, close to its own line.
+    const near = segs
+      .filter((s) => dirDelta(p.rotationDeg, segBear(s)) <= 6)
+      .map((s) => ({
+        perp: (perpOf(s.a) + perpOf(s.b)) / 2,
+        lo: Math.min(alongOf(s.a), alongOf(s.b)),
+        hi: Math.max(alongOf(s.a), alongOf(s.b)),
+      }))
+      .filter((r) => Math.abs(r.perp) <= maxT && r.hi > -windowFt && r.lo < windowFt);
+
+    /*
+     * Split by side. The dead zone is deliberately tiny: a frameless shower
+     * screen is drawn as faces half an inch apart, so a wider one would swallow
+     * both and report "only one face drawn" — a skip for a misleading reason.
+     * Classification belongs to the THICKNESS check below, which is a
+     * measurement, not to an arbitrary epsilon here.
+     */
+    const plus = near.filter((r) => r.perp > 0.005);
+    const minus = near.filter((r) => r.perp < -0.005);
+    if (plus.length === 0 || minus.length === 0) {
+      skipped.push({
+        placement: p,
+        reason: `only one face drawn — no wall to measure`,
+      });
+      continue;
+    }
+
+    // Thickness: the gap between the two faces, taking the innermost of each.
+    const faceP = Math.min(...plus.map((r) => r.perp));
+    const faceM = Math.max(...minus.map((r) => r.perp));
+    const thicknessFt = faceP - faceM;
+    if (thicknessFt < minT || thicknessFt > maxT) {
+      skipped.push({
+        placement: p,
+        reason: `faces ${(thicknessFt * 12).toFixed(1)}" apart, outside ${(minT * 12).toFixed(0)}-${(maxT * 12).toFixed(0)}"`,
+      });
+      continue;
+    }
+
+    /*
+     * Extent: the stubs on this line, but only those reaching back toward the
+     * door. A stub 9 ft away on the same line belongs to a different length of
+     * the same wall and would stretch this one across a room it does not cross.
+     */
+    const reach = p.widthFt / 2 + 4;
+    const onLine = near.filter(
+      (r) => r.perp >= faceM - 0.05 && r.perp <= faceP + 0.05 && r.hi > -reach && r.lo < reach,
+    );
+    const lo = Math.min(...onLine.map((r) => r.lo));
+    const hi = Math.max(...onLine.map((r) => r.hi));
+    if (hi - lo < p.widthFt + 0.2) {
+      skipped.push({
+        placement: p,
+        reason: `drawn stubs span ${(hi - lo).toFixed(2)} ft, shorter than the ${p.widthFt.toFixed(2)} ft door`,
+      });
+      continue;
+    }
+
+    // Centreline: midway between the faces, over the stubs' own extent.
+    const mid = (faceP + faceM) / 2;
+    const planStart: [number, number] = [
+      p.at[0] + ux * lo - uy * mid,
+      p.at[1] + uy * lo + ux * mid,
+    ];
+    const planEnd: [number, number] = [p.at[0] + ux * hi - uy * mid, p.at[1] + uy * hi + ux * mid];
+
+    const frame = frameForBearing(p.rotationDeg, frames);
+    if (!frame) {
+      skipped.push({ placement: p, reason: `bearing ${p.rotationDeg.toFixed(0)} matches no frame axis` });
+      continue;
+    }
+    const inv = (-frame.rotationDeg * Math.PI) / 180;
+    const toLocalPt = (q: [number, number]): [number, number] => [
+      q[0] * Math.cos(inv) - q[1] * Math.sin(inv),
+      q[0] * Math.sin(inv) + q[1] * Math.cos(inv),
+    ];
+
+    walls.push({
+      frame: frame.id,
+      start: toLocalPt(planStart),
+      end: toLocalPt(planEnd),
+      thicknessFt: Number(thicknessFt.toFixed(4)),
+      lengthFt: Math.hypot(planEnd[0] - planStart[0], planEnd[1] - planStart[1]),
+      foundation: false,
+      because: p,
+    });
+  }
+
+  return { walls, skipped };
+}

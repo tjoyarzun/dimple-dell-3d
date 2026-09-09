@@ -42,6 +42,7 @@ import {
   fallbackSeals,
   reoffsetOpenings,
   wallsForGlazedRuns,
+  wallsForOrphanDoors,
   typeId,
   type Placement,
 } from "./lib/openings.ts";
@@ -541,7 +542,32 @@ const walls = loaded.flatMap(({ segs, level, ents }) => {
         `(one drawn face, so pairing found nothing)`,
     );
   }
-  const attached = attachOpenings([...detected, ...glazedRuns], placements, frames);
+  /*
+   * Interior doors whose wall pairing never found — a closet front is two jamb
+   * stubs and a hole, and a hole has no linework to pair. A first pass finds
+   * which doors landed nowhere; the wall each belongs to is then measured off
+   * the drawing and the attach is redone with those walls in the set.
+   *
+   * This is not cosmetic. The missing wall, not the missing door, is what let
+   * the room fill run between BATH 208 and the 2-car garage.
+   */
+  const firstPass = attachOpenings([...detected, ...glazedRuns], placements, frames);
+  const orphan = wallsForOrphanDoors(segs, firstPass.unmatched, frames);
+  for (const w of orphan.walls) {
+    console.log(
+      `   ${level}: wall for the orphan door "${w.because.type.slice(0, 34)}" — ` +
+        `${w.lengthFt.toFixed(2)} ft, ${(w.thicknessFt * 12).toFixed(1)}" thick ` +
+        `(measured between its two drawn faces)`,
+    );
+  }
+  for (const s of orphan.skipped) {
+    console.log(`   ${level}: no wall for "${s.placement.type.slice(0, 34)}" — ${s.reason}`);
+  }
+  const attached = attachOpenings(
+    [...detected, ...glazedRuns, ...orphan.walls],
+    placements,
+    frames,
+  );
   // Two passes: joinCorners handles the common perpendicular same-frame case,
   // closeGaps then reaches the collinear, long and cross-frame ones it cannot.
   const joined = joinCorners(attached.walls) as typeof attached.walls;
@@ -574,6 +600,42 @@ const walls = loaded.flatMap(({ segs, level, ents }) => {
       `openings ${attached.placed}/${placements.length} placed` +
       (unparsed.length ? `, ${unparsed.length} blocks without a parseable size` : ""),
   );
+
+  /*
+   * The orphans, said out loud.
+   *
+   * `attachOpenings` has always returned these and nothing ever read them, so
+   * every build silently dropped a set of real doors. They are not a mystery:
+   * an opening lands here when no detected wall runs the right way near it,
+   * which for an interior door means THE WALL IT BELONGS TO WAS NEVER FOUND —
+   * a closet front is two 3-inch jamb stubs either side of a 4 ft door, and
+   * pairing needs 2 ft of overlap to make a wall out of a pair of faces.
+   */
+  for (const p of attached.unmatched) {
+    const near = found
+      .map((w) => {
+        const f = frames.find((x) => x.id === w.frame);
+        const rad = f ? (f.rotationDeg * Math.PI) / 180 : 0;
+        const tp = (q: readonly [number, number]): [number, number] => [
+          q[0] * Math.cos(rad) - q[1] * Math.sin(rad),
+          q[0] * Math.sin(rad) + q[1] * Math.cos(rad),
+        ];
+        const a = tp(w.start);
+        const b = tp(w.end);
+        const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+        const d = Math.abs(
+          ((p.at[0] - a[0]) * -(b[1] - a[1]) + (p.at[1] - a[1]) * (b[0] - a[0])) / len,
+        );
+        return { w, d };
+      })
+      .sort((x, y) => x.d - y.d)[0];
+    console.log(
+      `   ! ${level} orphan opening: "${p.type.slice(0, 42)}" ` +
+        `${p.widthFt.toFixed(2)}x${p.heightFt.toFixed(2)} ft at ` +
+        `${p.at[0].toFixed(1)},${p.at[1].toFixed(1)} rot ${p.rotationDeg.toFixed(0)}` +
+        (near ? ` — nearest wall ${near.d.toFixed(2)} ft away` : " — no wall at all"),
+    );
+  }
 
   return found
     // Corner returns are legitimately short — see closeJogs.

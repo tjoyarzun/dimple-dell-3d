@@ -1,5 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { reoffsetOpenings, parseBlockSize, type Placement } from "./openings.ts";
+import {
+  reoffsetOpenings,
+  parseBlockSize,
+  wallsForOrphanDoors,
+  type Placement,
+} from "./openings.ts";
+import type { Seg } from "./dxf.ts";
 
 const frames = [
   { id: "flat", rotationDeg: 0 },
@@ -104,5 +110,110 @@ describe("parseBlockSize", () => {
 
   it("returns null for a family that names neither a size nor a known mark", () => {
     expect(parseBlockSize("Closet Shelf and Pole - 18_ Deep")).toBeNull();
+  });
+});
+
+describe("wallsForOrphanDoors", () => {
+  /*
+   * A closet front is two jamb stubs either side of a door, with nothing drawn
+   * across the doorway — a hole has no linework. `detectWalls` needs 2 ft of
+   * face overlap to pair a wall, so it finds nothing, the door attaches to
+   * nothing, and the WALL goes missing along with it. That missing wall is what
+   * let the room fill run from BATH 208 into the 2-car garage.
+   *
+   * These build the linework by hand at the shape the DWG actually draws:
+   * faces 0.30 ft apart (a 3.5" stud wall), stubs reaching out either side of
+   * the opening.
+   */
+  const face = (
+    perp: number,
+    lo: number,
+    hi: number,
+    layer = "A-WALL",
+  ): Seg => ({ a: [lo, perp], b: [hi, perp], layer });
+
+  /** Both faces drawn, with a gap where the door goes. */
+  const closetFront = (widthFt: number): Seg[] => [
+    face(0.15, -6, -widthFt / 2),
+    face(-0.15, -6, -widthFt / 2),
+    face(0.15, widthFt / 2, 6),
+    face(-0.15, widthFt / 2, 6),
+  ];
+
+  const flat = [{ id: "flat", rotationDeg: 0 }];
+
+  it("measures a wall from the two drawn faces", () => {
+    const door = placement([0, 0], 4);
+    const { walls, skipped } = wallsForOrphanDoors(closetFront(4), [door], flat);
+    expect(skipped).toEqual([]);
+    expect(walls).toHaveLength(1);
+    const w = walls[0]!;
+    // 0.15 - -0.15 = 0.30 ft, the 3.5" interior stud wall.
+    expect(w.thicknessFt).toBeCloseTo(0.3, 4);
+    // Centreline midway between the faces.
+    expect(w.start[1]).toBeCloseTo(0, 4);
+    expect(w.end[1]).toBeCloseTo(0, 4);
+    // Long enough to hold the door, so attachOpenings can punch it.
+    expect(w.lengthFt).toBeGreaterThan(4);
+  });
+
+  it("spans ACROSS the doorway, which is the whole point", () => {
+    const door = placement([0, 0], 4);
+    const w = wallsForOrphanDoors(closetFront(4), [door], flat).walls[0]!;
+    const lo = Math.min(w.start[0], w.end[0]);
+    const hi = Math.max(w.start[0], w.end[0]);
+    // The door sits at 0 +/- 2; the wall must cover it end to end.
+    expect(lo).toBeLessThanOrEqual(-2);
+    expect(hi).toBeGreaterThanOrEqual(2);
+  });
+
+  it("refuses a shower screen, because its glass is not a wall", () => {
+    /*
+     * The five frameless screens in this house are drawn as faces half an inch
+     * apart. Punching them would open a 2 ft hole in a bathroom wall that has
+     * no hole in it, and `CLAUDE.md` puts fixtures out of scope. The drawing
+     * says which is which, so no hand-maintained exclusion list is needed —
+     * this is the rule that keeps all five out.
+     */
+    const screen = placement([0, 0], 2.13);
+    // Half an inch total, which is what the DWG draws: 0.5 / 12 / 2 per side.
+    const glass: Seg[] = [
+      face(0.0208, -6, -1.07),
+      face(-0.0208, -6, -1.07),
+      face(0.0208, 1.07, 6),
+      face(-0.0208, 1.07, 6),
+    ];
+    const { walls, skipped } = wallsForOrphanDoors(glass, [screen], flat);
+    expect(walls).toEqual([]);
+    expect(skipped).toHaveLength(1);
+    expect(skipped[0]!.reason).toMatch(/apart/);
+  });
+
+  it("refuses when only one face is drawn", () => {
+    // One face plus a guess about thickness is how the glazed-run code first
+    // went wrong, putting a wall across a threshold that had none.
+    const door = placement([0, 0], 4);
+    const oneSided = closetFront(4).filter((s) => s.a[1] > 0);
+    const { walls, skipped } = wallsForOrphanDoors(oneSided, [door], flat);
+    expect(walls).toEqual([]);
+    expect(skipped[0]!.reason).toMatch(/one face/);
+  });
+
+  it("refuses when the drawn stubs are shorter than the door", () => {
+    const door = placement([0, 0], 4);
+    const stumps: Seg[] = [face(0.15, -2.05, -2), face(-0.15, -2.05, -2)];
+    const { walls, skipped } = wallsForOrphanDoors(stumps, [door], flat);
+    expect(walls).toEqual([]);
+    expect(skipped[0]!.reason).toMatch(/shorter than/);
+  });
+
+  it("ignores linework on a different line, however close", () => {
+    // A parallel wall 3 ft away is a different wall. Measuring across to it
+    // would invent a 3 ft thick partition.
+    const door = placement([0, 0], 4);
+    const other: Seg[] = [face(3.0, -6, 6), face(3.3, -6, 6)];
+    const { walls } = wallsForOrphanDoors([...closetFront(4), ...other], [door], flat);
+    expect(walls).toHaveLength(1);
+    expect(walls[0]!.thicknessFt).toBeCloseTo(0.3, 4);
   });
 });

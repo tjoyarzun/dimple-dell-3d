@@ -423,6 +423,61 @@ between them was never detected.
 The 16 failures are rooms whose fill either escaped or landed inside a wall. They keep the
 nearest-label behaviour, and the HUD says which regime it is in.
 
+### The orphan doors: a missing wall wearing a missing door's clothes
+
+`attachOpenings` has always returned `{ walls, placed, unmatched }` and
+`10-dxf-model.ts` only ever read the first two. Every build therefore dropped
+**14 openings in silence**. Reading them out was a two-line change and it named
+the problem immediately.
+
+They are not scattered. All 14 are interior, and each one's nearest collinear
+wall is 2.5-4.7 ft away on a PARALLEL line — so the wall each door belongs to
+was never detected. The mechanism is the one already recorded for glazed runs:
+a closet front is two jamb stubs of a few inches either side of a 4 ft door,
+`detectWalls` needs 2 ft of face overlap to pair a wall, and **nothing is drawn
+across the doorway itself, because a doorway is a hole and a hole has no
+linework.**
+
+The drawing does carry everything needed. At the 5 ft bi-fold, faces sit at
+perpendicular ±0.15 ft — a 3.5" stud wall — and the jamb caps are drawn at
+along ±2.50 ft, exactly the door's half width. So `wallsForOrphanDoors`
+measures rather than infers: the line and thickness from the two faces, the
+extent from the stubs' own extents. The only thing it adds is the span across
+the doorway, which `attachOpenings` then punches back out.
+
+**Both faces are required, and that single rule sorted the set by itself.** Nine
+doors got walls, all measuring 3.5". The other five are the frameless shower
+screens (A501 marks D106B, D114B, D117B, D208B, D213B), whose glass is drawn as
+faces **half an inch** apart — not a wall, and a fixture rather than an opening
+in a partition. No hand-maintained exclusion list was needed: the drawing says
+which is which, and the reject message quotes the measurement.
+
+⚠️ **Do not widen the dead zone that splits the two faces by side.** It was
+0.02 ft, which is very nearly the screens' own half-spacing, so a screen could
+have been rejected for "only one face drawn" — a true outcome with a false
+reason. It is 0.005 ft now, and the *thickness* check does the classifying,
+because thickness is a measurement and an epsilon is not.
+
+Result: openings 54 -> 63, free wall endpoints 37 -> 29, and coplanar faces
+still 0 — which mattered, because nine new short interior walls are exactly the
+shape of the corner-return flicker recorded above.
+
+⚠️ **This did NOT fix the room regions, and the causal story that said it would
+was wrong.** The merged regions were measured by casting a segment between the
+label points of every pair of rooms sharing a region and counting wall
+crossings; every pair crosses ZERO walls, so the partition between them is
+absent. But it is a *different* absence: after the nine walls landed, the eight
+merged regions were unchanged, still zero crossings, and rooms with no traced
+region stayed at 15 of 40. Those partitions have no orphan door to point at
+them, so nothing in the drawing flags where they should be.
+
+⚠️ **It also did not touch the envelope.** With every doorway sealed, a flood
+through the collision barriers from inside a room still covers 29,079 SF on L1
+and 30,569 SF on L2 against 1,755 and 1,245 SF conditioned, and still escapes
+outdoors — unchanged to the square foot. The walkthrough can be sealed at every
+door and still reach all 37 labelled rooms. That is the perimeter, and it is
+still the open problem.
+
 ### Materials: what is derivable and what is not
 
 | Material                                          | Source                                   | Status                                                                            |

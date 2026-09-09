@@ -216,16 +216,19 @@ function resolveFinishWall(
 ): { id: string; exact: boolean } | null {
   if (known.has(wallId)) return { id: wallId, exact: true };
 
-  if (isLegacyWallId(wallId)) {
-    const mapped = LEGACY_WALL_IDS[wallId];
-    if (mapped !== undefined && known.has(mapped)) return { id: mapped, exact: false };
-    // An index-based id carries no geometry, so there is nothing to measure
-    // against. If it is not in the map it cannot be recovered.
-    return null;
-  }
+  /*
+   * An index-based id carries no geometry, so the map is the only way in. But
+   * what the map yields is a PLACED id, which does carry geometry — so if that
+   * wall has since moved, measurement can still find it. Returning null here
+   * dropped a finish whose wall had shifted one foot, which is exactly the case
+   * the placed form exists to survive.
+   */
+  const start = isLegacyWallId(wallId) ? LEGACY_WALL_IDS[wallId] : wallId;
+  if (start === undefined) return null;
+  if (known.has(start)) return { id: start, exact: false };
 
   const geometric = resolveWallId(
-    wallId,
+    start,
     model.walls as unknown as (IdWall & { id: string })[],
     model.frames as unknown as IdFrame[],
   );
