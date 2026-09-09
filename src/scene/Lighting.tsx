@@ -1,7 +1,10 @@
 import { useMemo } from "react";
 
 export interface LightingProps {
-  /** Compass direction of the sun, degrees. 180 is due south. */
+  /**
+   * Compass bearing of the sun, degrees clockwise from PLAN north:
+   * 0 north, 90 east, 180 south, 270 west.
+   */
   azimuth: number;
   /** Height of the sun above the horizon, degrees. */
   elevation: number;
@@ -9,20 +12,62 @@ export interface LightingProps {
   extent: number;
 }
 
+/**
+ * Compass bearing and altitude to a position in the scene.
+ *
+ * ## The north-south axis was mirrored, against this file's own doc comment
+ *
+ * The Z term was `+cos(az)`, which put azimuth 0 in the SOUTH and azimuth 180
+ * in the NORTH — the exact opposite of the "180 is due south" above it. The
+ * east-west axis was right, which is why nothing looked obviously broken: the
+ * sun rose and set on the correct sides and only the seasonal, north-south
+ * half of its motion was inverted. That is precisely the half a solar study is
+ * for, so it had to be fixed before the study could mean anything.
+ *
+ * North is -Z in this scene (`geometry/coords.ts` explains why), so the sun's
+ * horizontal direction is `east * sin(az)` and `north * cos(az)`, giving
+ * `X = +sin(az)` and `Z = -cos(az)`.
+ *
+ * The old default of 35 rendered as a south-east sun under the broken sign,
+ * which is what the "145 put the sun behind it" note in `App.tsx` was reacting
+ * to. Corrected, that same light is azimuth 145 — and the default now comes
+ * from a date and a time instead.
+ */
+export function sunVector(
+  azimuthDeg: number,
+  elevationDeg: number,
+  distance: number,
+): [number, number, number] {
+  const az = (azimuthDeg * Math.PI) / 180;
+  const el = (elevationDeg * Math.PI) / 180;
+  return [
+    distance * Math.cos(el) * Math.sin(az),
+    distance * Math.sin(el),
+    -distance * Math.cos(el) * Math.cos(az),
+  ];
+}
+
 export function Lighting({ azimuth, elevation, extent }: LightingProps) {
-  const sun = useMemo<[number, number, number]>(() => {
-    const az = (azimuth * Math.PI) / 180;
-    const el = (elevation * Math.PI) / 180;
-    const d = Math.max(extent * 1.5, 60);
-    return [d * Math.cos(el) * Math.sin(az), d * Math.sin(el), d * Math.cos(el) * Math.cos(az)];
-  }, [azimuth, elevation, extent]);
+  const sun = useMemo<[number, number, number]>(
+    () => sunVector(azimuth, elevation, Math.max(extent * 1.5, 60)),
+    [azimuth, elevation, extent],
+  );
 
   // Warmer and dimmer as the sun drops, the way late light actually behaves.
   const warmth = Math.max(0, Math.min(1, elevation / 45));
   const colour = `hsl(${38 - warmth * 8}, ${60 - warmth * 45}%, ${72 + warmth * 22}%)`;
-  // Softer sun than before. With the sky doing more of the work, a hard sun
-  // only crushes the highlights on pale surfaces.
-  const intensity = 0.45 + warmth * 1.05;
+  /*
+   * Softer sun than before. With the sky doing more of the work, a hard sun
+   * only crushes the highlights on pale surfaces.
+   *
+   * And at or below the horizon there is no sun at all — 6pm in December is
+   * genuinely dark here, and the honest answer to "will the deck still catch
+   * the light" is sometimes no. The hemisphere light stays on, so the scene
+   * goes flat and dim rather than black; the readout says the sun is down.
+   * Zeroing the intensity rather than moving the light underground, which
+   * would leak up through the geometry and light the wrong faces.
+   */
+  const intensity = elevation <= 0 ? 0 : 0.45 + warmth * 1.05;
 
   return (
     <>

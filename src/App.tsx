@@ -1,4 +1,12 @@
-import { Component, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  Component,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Analytics } from "@vercel/analytics/react";
 import { loadModel } from "./model/loadModel";
 import type { HouseModel } from "./model/schema";
@@ -24,6 +32,9 @@ import { CATALOGUE_BY_KIND } from "./furniture/catalogue";
 import { FinishPalette } from "./ui/FinishPalette";
 import { themeFinishes, type Theme } from "./scene/themes";
 import { SchemeLibrary } from "./ui/SchemeLibrary";
+import { SunControl, type SunState } from "./ui/SunControl";
+import { NorthIndicator } from "./ui/NorthIndicator";
+import { NORTH_IS_MEASURED, SOLAR_YEAR, modelAzimuth, sunPosition } from "./scene/solar";
 import {
   loadScheme,
   saveScheme,
@@ -98,9 +109,41 @@ function Viewer({ model }: { model: HouseModel }) {
 
   const allLevels = useMemo(() => model.levels.map((l) => l.id), [model]);
   const [visibleLevels, setVisibleLevels] = useState<string[]>(allLevels);
-  // Lights the faces the default camera looks at; 145 put the sun behind it.
-  const [sunAzimuth, setSunAzimuth] = useState(35);
-  const [sunElevation, setSunElevation] = useState(46);
+
+  /*
+   * The sun, from a date and a time.
+   *
+   * It used to be two unlabelled sliders straight into the light, with no
+   * latitude, no date and no solar maths — so the shadows were decorative and
+   * you could put the sun where it never goes. `scene/solar.ts` computes the
+   * real position; the sliders survive behind the Manual toggle for finding a
+   * flattering angle, which is a different job.
+   *
+   * The default is the autumn equinox at noon, which is both a preset you can
+   * return to and, at bearing 151 and 46 degrees up, within a few degrees of
+   * the light this app has always shipped with — so correcting the mirrored
+   * azimuth in Lighting.tsx does not also reshuffle how the house looks.
+   */
+  const [sunComputed, setSunComputed] = useState(true);
+  const [sunWhen, setSunWhen] = useState<SunState>({ month: 9, day: 22, hour: 12, minute: 0 });
+  const [manualAzimuth, setManualAzimuth] = useState(145);
+  const [manualElevation, setManualElevation] = useState(46);
+
+  const sun = useMemo(
+    () => (sunComputed ? sunPosition({ year: SOLAR_YEAR, ...sunWhen }) : null),
+    [sunComputed, sunWhen],
+  );
+  const sunAzimuth = sun ? modelAzimuth(sun) : manualAzimuth;
+  const sunElevation = sun ? sun.altitudeDeg : manualElevation;
+
+  /*
+   * The compass dial's SVG group, turned from inside the Canvas.
+   *
+   * A ref rather than state: the camera's bearing changes every frame of an
+   * orbit, and reporting it up would re-render the whole viewer sixty times a
+   * second to move a needle. See `scene/CameraBearing.ts`.
+   */
+  const compassDial = useRef<SVGGElement>(null);
   const [stats, setStats] = useState({ wallCount: 0, meshCount: 0 });
   const [showRooms, setShowRooms] = useState(false);
   const [planLevel, setPlanLevel] = useState<string | null>(null);
@@ -661,6 +704,19 @@ function Viewer({ model }: { model: HouseModel }) {
           onWalkLevelChange={onWalkLevelChange}
           onRoomChange={onRoomChange}
           onStats={onStats}
+          compassDial={compassDial}
+        />
+      )}
+
+      {/*
+        The compass. Hidden in the walkthrough, where the HUD owns the top of
+        the screen and you are looking along the ground rather than at a plan.
+      */}
+      {webgl2 === true && walkLevel === null && (
+        <NorthIndicator
+          dialRef={compassDial}
+          sunBearingDeg={sunElevation > 0 ? sunAzimuth : null}
+          northAssumed={!NORTH_IS_MEASURED}
         />
       )}
 
@@ -698,10 +754,19 @@ function Viewer({ model }: { model: HouseModel }) {
           onToggleLevel={toggleLevel}
           showRoof={roofVisible}
           onToggleRoof={() => setShowRoof((v) => !v)}
-          sunAzimuth={sunAzimuth}
-          sunElevation={sunElevation}
-          onSunAzimuth={setSunAzimuth}
-          onSunElevation={setSunElevation}
+          sun={
+            <SunControl
+              computed={sunComputed}
+              onComputed={setSunComputed}
+              when={sunWhen}
+              onWhen={setSunWhen}
+              sun={sun}
+              manualAzimuth={manualAzimuth}
+              manualElevation={manualElevation}
+              onManualAzimuth={setManualAzimuth}
+              onManualElevation={setManualElevation}
+            />
+          }
           planLevel={planLevel}
           onPlanLevel={setPlanLevel}
           walkSupported={walkSupported}

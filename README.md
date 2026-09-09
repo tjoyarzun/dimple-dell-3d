@@ -8,7 +8,7 @@ Kellie Horrocks Architect · structural by Focus Engineering · Sandy City permi
 Two ways to experience it:
 
 - **Orbit** — spin the exterior massing, toggle the roof off, isolate a level for a dollhouse read,
-  drag the sun across the sky. Controls live in a floating card that collapses to a single pill;
+  set the sun to a real date and time. Controls live in a floating card that collapses to a single pill;
   there are no camera presets, because orbit reaches anywhere they could and `Recentre` covers
   getting back.
 - **Walk** — first-person WASD + mouse-look through the interior. Click to look, `WASD` to move,
@@ -63,6 +63,47 @@ felt: there are about 534 ft of wall with a face outdoors, so five materials is
 roughly 107 ft each. The garage earns a role at 117 ft — 42% of the main
 storey, and an unconditioned volume. The next candidate, the ADU, is 100 ft but
 reads as part of the walk-out level rather than as its own mass.
+
+### The sun
+
+Pick a date and a time; the sun goes where it really is. Midsummer, the equinoxes and midwinter
+are presets, with 8am / noon / 4pm / 6pm alongside and a 15-minute slider between them. The
+readout names the bearing and the height — `Jun 21 · WSW 253° · 54° up` — and says **sun is down**
+when it is, because at 6pm on 21 December here it is, and the honest answer to "will the deck
+still catch the light" is sometimes no. A compass at the top of the view turns as you orbit and
+carries the sun's bearing on it, so a shadow can be checked rather than admired.
+
+This replaces two unlabelled sliders — azimuth 0–360, elevation 5–85 — with no latitude, no date,
+no solar maths and no readout. You could put the sun where it never goes at this latitude, which
+made every shadow decorative. Those sliders survive behind **Manual**, labelled `not a real sky`,
+because finding a flattering angle is a real job and a different one.
+
+The maths is NOAA's, written out in [solar.ts](src/scene/solar.ts) so the chain from a date to a
+shadow is arithmetic that can be checked. It is: the solstice and equinox noon altitudes are the
+closed-form `90 − lat ± 23.44°` a person can work out from the latitude; solar noon lands at 13:29
+in June and 12:26 in December, which is 27.6 minutes of longitude plus the daylight hour plus the
+equation of time, each of which has to be right independently; and daylight saving gets its own
+tests, because an hour of error is 15° of hour angle — the difference between a window in shade
+and one in full sun — and July is inside the window.
+
+Two things stated because they are limits, not features:
+
+- **`NORTH_OFFSET_DEG` is assumed, not measured.** Both north-arrow blocks on A002 are unrotated
+  and the block's arrow runs +Y, so the DRAWN north is plan +Y. But `$NORTHDIRECTION` is 0.0 on
+  all ten sheets and so are `$LATITUDE` and `$LONGITUDE` — the geolocation was never set, so those
+  zeros are defaults rather than assertions. A002 carries no surveyed bearings at all: 176 text
+  entities, not one of the form `N 89°58' E`, and no degree glyph anywhere in the file. So the
+  drawings cannot settle project north against true north. The offset is one named constant with
+  `NORTH_IS_MEASURED = false` beside it, and the compass says so on hover. If a plat or a compass
+  settles it, change the one number and every shadow follows.
+- **The coordinates are deliberately coarse** — one decimal place, 40.6°N 111.9°W, an 11 km box
+  that is the whole of Sandy and no more than the header already says. That costs under 0.04° of
+  sun altitude and about ten seconds of solar time, both invisible in a shadow, and it avoids
+  writing an 11 m fix on a house whose street address this repo deliberately does not carry.
+  `solar.test.ts` holds that line.
+
+The backdrop's warm glow still does not follow the sun — it is baked, and that is on purpose (see
+below). So at night the scene goes flat and sunless under a painted evening sky.
 
 ### Looking at the render
 

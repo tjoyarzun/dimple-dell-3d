@@ -1,7 +1,7 @@
 import { Canvas, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { OrbitControls, Stats } from "@react-three/drei";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, type RefObject } from "react";
 import type { Vector3 } from "three";
 import type { HouseModel } from "../model/schema";
 import { planExtent } from "../geometry/coords";
@@ -13,6 +13,7 @@ import { presetById, presetPosition } from "./cameraPresets";
 import { makeBackdrop } from "./backdrop";
 import { BACKDROP_RADIUS, FAR, MAX_ORBIT, NEAR_PLANE_FT } from "./framing";
 import { Probe } from "./Probe";
+import { CameraBearing } from "./CameraBearing";
 import { WalkMode } from "../modes/WalkMode";
 import { Furniture3D } from "../furniture/Furniture3D";
 import type { FurniturePiece } from "../state/scheme";
@@ -52,6 +53,14 @@ export interface SceneProps {
   selectedFurniture?: string | null;
   /** Null when a click landed on nothing, which clears the selection. */
   onSelectFurniture?: (id: string | null) => void;
+  /**
+   * The compass dial to turn as the camera orbits.
+   *
+   * The dial is an SVG overlay outside the Canvas; `CameraBearing` writes its
+   * rotation from inside, so the bearing never becomes React state. See
+   * `scene/CameraBearing.ts`.
+   */
+  compassDial?: RefObject<SVGGElement>;
 }
 
 /**
@@ -189,6 +198,7 @@ export function Scene({
   furniture = [],
   selectedFurniture = null,
   onSelectFurniture,
+  compassDial,
 }: SceneProps) {
   const extent = useMemo(() => {
     const { width, depth } = planExtent(model);
@@ -285,6 +295,7 @@ export function Scene({
         <CameraRig view={view} extent={extent} recentreNonce={recentreNonce} />
       )}
       <Lighting azimuth={sunAzimuth} elevation={sunElevation} extent={extent} />
+      {compassDial && <CameraBearing dialRef={compassDial} />}
 
       <House
         model={model}
