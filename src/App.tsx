@@ -4,6 +4,7 @@ import { loadModel } from "./model/loadModel";
 import type { HouseModel } from "./model/schema";
 import { Scene } from "./scene/Scene";
 import { RoomList } from "./ui/RoomList";
+import { areaCoverage, roomSummaries } from "./rooms/summary";
 import { Controls } from "./ui/Controls";
 import {
   Panel,
@@ -409,6 +410,8 @@ function Viewer({ model }: { model: HouseModel }) {
   const [walkLevel, setWalkLevel] = useState<string | null>(null);
   const [showRoof, setShowRoof] = useState(true);
   const [currentRoom, setCurrentRoom] = useState<string | null>(null);
+  // Stated from the model rather than written into the copy.
+  const roomCoverage = useMemo(() => areaCoverage(roomSummaries(model)), [model]);
   const [view, setView] = useState(
     () => new URLSearchParams(window.location.search).get("view") ?? "iso",
   );
@@ -565,7 +568,9 @@ function Viewer({ model }: { model: HouseModel }) {
           <div className="rounded bg-neutral-900/85 px-4 py-2 text-center text-sm text-white">
             <div className="font-medium">{currentRoom ?? "—"}</div>
             <div className="text-xs text-neutral-300">
-              21 of 37 rooms have a traced area; elsewhere this is the nearest label
+              {/* Derived. Hardcoded, this read "21 of 37" and was wrong twice over. */}
+              {roomCoverage.traced} of {roomCoverage.total} rooms have a traced area; elsewhere
+              this is the nearest label
             </div>
           </div>
           <div className="rounded bg-white/85 px-3 py-1 text-xs text-neutral-700">

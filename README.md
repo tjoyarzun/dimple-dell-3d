@@ -330,9 +330,14 @@ The pages of the permit set that matter, by PDF page number:
 
 ## Accessibility
 
-The orbit view is fully keyboard-operable and honors `prefers-reduced-motion`. The **room list**
-is the accessible equivalent of the walkthrough — all 40 rooms with number, name, level, and area
-as semantic HTML.
+The **room list** is the accessible equivalent of the walkthrough — all 40 rooms as semantic HTML,
+with number, name, level, floor finish, ceiling height, and traced area where there is one. It
+honors `prefers-reduced-motion`, which disables orbit damping.
+
+Two things it does not do, stated because they were once claimed here. The orbit view is **not**
+keyboard-operable: drei's `OrbitControls` has `keyEvents` unset and the canvas takes no focus, so
+the 3D view is mouse and touch only. And 25 of the 40 rooms have a traced area — the rest say
+"not traced" rather than showing a number, because a plausible wrong area is worse than none.
 
 Stated plainly: the first-person walkthrough itself is not usable without a mouse, and there is no
 meaningful screen-reader experience for free-look 3D navigation. The room list is a mitigation, not
