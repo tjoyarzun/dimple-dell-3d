@@ -526,3 +526,71 @@ export function buildRooms(
 
   return { rooms, failed, why };
 }
+
+/**
+ * How small a disconnected patch has to be before it is raster noise.
+ *
+ * Both conditions must hold, deliberately. Area alone would be a bare
+ * threshold; requiring that the patch ALSO contains no rectangle worth standing
+ * on means a genuinely small balcony survives as long as it is a real surface
+ * rather than a run of hairlines.
+ *
+ * The numbers come from this building. Its deck components measure 4.4, 12.4,
+ * 34.3, 62.6, 81.7, 86.2, 107.9, 345.1 and 396.8 SF, and their widest single
+ * rectangles are 1.88, 2.50, 11.38, 7.50, 14.25, 37.13, 31.50, 78.75 and 70.00
+ * SF. Both measures separate the first two from the rest by a factor of about
+ * three, and the thresholds sit in that gap.
+ */
+const SLIVER_MAX_SF = 20;
+const SLIVER_MAX_RECT_SF = 5;
+
+/** Connected components of a rectangle set, touching counting as connected. */
+export function rectComponents(rects: readonly SlabRect[]): SlabRect[][] {
+  const n = rects.length;
+  const parent = [...Array(n).keys()];
+  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i]!)));
+  const touches = (a: SlabRect, b: SlabRect): boolean =>
+    a[0] <= b[0] + b[2] + 1e-6 &&
+    b[0] <= a[0] + a[2] + 1e-6 &&
+    a[1] <= b[1] + b[3] + 1e-6 &&
+    b[1] <= a[1] + a[3] + 1e-6;
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      if (touches(rects[i]!, rects[j]!)) parent[find(i)] = find(j);
+    }
+  }
+  const groups = new Map<number, SlabRect[]>();
+  rects.forEach((r, i) => {
+    const k = find(i);
+    groups.set(k, [...(groups.get(k) ?? []), r]);
+  });
+  return [...groups.values()];
+}
+
+/**
+ * Drop disconnected patches too small to be a real surface.
+ *
+ * A diagonal edge rasterised at 0.25 ft leaves hairline spurs, and where such a
+ * spur is separated from the mass it belongs to it becomes a patch of decking
+ * floating in mid air with nothing under it. One was visible west of the
+ * garage's south-west corner: four rects totalling 4.4 SF, the largest 1.88 SF,
+ * hanging a few inches below the second floor.
+ *
+ * ⚠️ Several components is NORMAL and must stay so. This house has a rear deck,
+ * an entry landing, an ADU terrace and a balcony — six legitimate components
+ * across the two levels. Keeping only the largest would delete most of them.
+ */
+export function dropSlivers(rects: readonly SlabRect[]): {
+  kept: SlabRect[];
+  dropped: SlabRect[][];
+} {
+  const kept: SlabRect[] = [];
+  const dropped: SlabRect[][] = [];
+  for (const group of rectComponents(rects)) {
+    const sf = group.reduce((s, r) => s + r[2] * r[3], 0);
+    const widest = Math.max(...group.map((r) => r[2] * r[3]));
+    if (sf < SLIVER_MAX_SF && widest < SLIVER_MAX_RECT_SF) dropped.push(group);
+    else kept.push(...group);
+  }
+  return { kept, dropped };
+}

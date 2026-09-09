@@ -32,6 +32,7 @@ import {
   unionRects,
   fillRectHoles,
   remeshRects,
+  dropSlivers,
   type SlabRect,
 } from "./lib/slab.ts";
 import { assignWallIds, assertPlanIsWest, isLegacyWallId } from "../src/model/wallId.ts";
@@ -1736,6 +1737,25 @@ for (const level of Object.keys(decks)) {
   // them puts decking back over the slab, which is both wrong and the coplanar
   // overlap this subtraction exists to remove.
   decks[level] = remeshRects(subtractRects(decks[level] ?? [], slabs[level] ?? []));
+  /*
+   * Then the slivers. Subtracting the slab can leave a diagonal edge's
+   * rasterised spur disconnected from the deck it belonged to, and a
+   * disconnected patch of decking is a few square feet floating in mid air —
+   * one was visible west of the garage's south-west corner.
+   */
+  const { kept, dropped } = dropSlivers(decks[level]!);
+  if (dropped.length > 0) {
+    decks[level] = kept;
+    for (const g of dropped) {
+      const sf = g.reduce((sum, r) => sum + r[2] * r[3], 0);
+      const x = Math.min(...g.map((r) => r[0]));
+      const y = Math.min(...g.map((r) => r[1]));
+      console.log(
+        `   ${level} deck: dropped a floating ${sf.toFixed(1)} SF patch of ${g.length} rects ` +
+          `at plan ${x.toFixed(1)},${y.toFixed(1)} — too small to be a deck`,
+      );
+    }
+  }
 }
 {
   const occupied = [...Object.values(slabs).flat(), ...Object.values(decks).flat()];

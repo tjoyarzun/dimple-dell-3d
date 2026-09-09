@@ -1,3 +1,4 @@
+import { rectComponents } from "./lib/slab.ts";
 /**
  * Measure the model's defects, so a quality pass fixes the biggest ones rather
  * than the most visible ones. Run: pnpm model:audit
@@ -70,7 +71,18 @@ function analyse(rects: Rect[], label: string): void {
   const ideal = 2 * Math.sqrt(Math.PI * areaSF);
   console.log(
     `  ${label.padEnd(18)} ${areaSF.toFixed(0).padStart(5)} SF  ${String(rects.length).padStart(4)} rects  ` +
-    `voids ${(voids * C * C).toFixed(1).padStart(6)} SF  roughness ${(perim * C / ideal).toFixed(2)}`,
+    `voids ${(voids * C * C).toFixed(1).padStart(6)} SF  roughness ${(perim * C / ideal).toFixed(2)}` +
+      // Several components is normal — a house has more than one deck. What is
+      // not normal is a tiny one: a disconnected patch of a few square feet is
+      // decking floating in mid air, and one was only found by eye, west of the
+      // garage's south-west corner. `dropSlivers` removes them; this reports
+      // whatever survives so the next one does not need spotting.
+      (() => {
+        const groups = rectComponents(rects as never);
+        if (groups.length <= 1) return "";
+        const sf = groups.map((g) => g.reduce((t, r) => t + r[2] * r[3], 0)).sort((a, b) => b - a);
+        return `  parts ${sf.length} (smallest ${sf[sf.length - 1]!.toFixed(1)} SF)`;
+      })(),
   );
 }
 
