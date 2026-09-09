@@ -207,7 +207,8 @@ export interface Theme {
 /**
  * Six, each SIX finishes and each a combination that is actually built.
  *
- * The fourth is `site`. It was added because the terraces and the house were
+ * `site` is the odd one out — it is the only role that is not the building.
+ * It was added because the terraces and the house were
  * wearing the same material, so the retaining walls read as part of the
  * building rather than as the ground it stands on — which on a walk-out lot
  * with 36" walls all round the driveway is most of what you see first.

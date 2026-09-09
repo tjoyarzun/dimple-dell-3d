@@ -72,9 +72,7 @@ export function useWalkSupported(): boolean {
   useEffect(() => {
     const hasPointerLock = typeof document.body.requestPointerLock === "function";
     const finePointer =
-      typeof window.matchMedia === "function"
-        ? window.matchMedia("(pointer: fine)").matches
-        : true;
+      typeof window.matchMedia === "function" ? window.matchMedia("(pointer: fine)").matches : true;
     setSupported(hasPointerLock && finePointer);
   }, []);
 
@@ -84,22 +82,28 @@ export function useWalkSupported(): boolean {
 /**
  * Is the app running inside an iframe?
  *
- * Only used to soften the layout for the embed on oyarzun.com, where the frame
- * is smaller than a full window. Reading `window.top` cross-origin throws, and
- * that throw is itself the answer.
+ * Softens the layout for the embed on oyarzun.com, where the frame is smaller
+ * than a full window: the control panel starts collapsed there, so a visitor
+ * arriving at the page sees the house rather than a card of switches over it.
+ * Reading `window.top` cross-origin throws, and that throw is itself the
+ * answer.
+ *
+ * Read once at first render rather than in an effect. It cannot change for the
+ * life of the document, and a value that arrives one frame late is no use for
+ * deciding a component's INITIAL state — which was the whole reason this hook
+ * sat implemented and unused. The app is client-only (see `CLAUDE.md`), so
+ * there is no server render to guard against.
  */
 export function useEmbedded(): boolean {
-  const [embedded, setEmbedded] = useState(false);
-  useEffect(() => {
+  const [embedded] = useState(() => {
     try {
-      setEmbedded(window.self !== window.top);
+      return window.self !== window.top;
     } catch {
-      setEmbedded(true);
+      return true;
     }
-  }, []);
+  });
   return embedded;
 }
-
 
 /**
  * Presentation mode: the model, full screen, nothing else.

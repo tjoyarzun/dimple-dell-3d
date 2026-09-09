@@ -129,21 +129,34 @@ export function Controls(props: ControlsProps) {
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-3">
         <Group label="Levels">
           <Segmented>
-            {model.levels.map((l) => (
-              <Pill
-                key={l.id}
-                active={visibleLevels.includes(l.id)}
-                onClick={() => onToggleLevel(l.id)}
-              >
-                {l.name.replace(" Level", "")}
-              </Pill>
-            ))}
+            {model.levels.map((l) => {
+              const on = visibleLevels.includes(l.id);
+              // The last visible level cannot be switched off — an empty scene
+              // is indistinguishable from a crash.
+              const only = on && visibleLevels.length === 1;
+              return (
+                <Pill
+                  key={l.id}
+                  active={on}
+                  disabled={only}
+                  onClick={() => onToggleLevel(l.id)}
+                  title={only ? "One level has to stay visible" : undefined}
+                >
+                  {l.name.replace(" Level", "")}
+                </Pill>
+              );
+            })}
           </Segmented>
         </Group>
 
         <Group label="Show">
           <Segmented>
-            <Pill active={showRoof} onClick={onToggleRoof}>
+            <Pill
+              active={showRoof}
+              onClick={onToggleRoof}
+              disabled={walkLevel !== null}
+              title={walkLevel !== null ? "Hidden while you are inside" : undefined}
+            >
               Roof
             </Pill>
             <Pill active={showRooms} onClick={onToggleRooms}>

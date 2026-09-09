@@ -1,7 +1,7 @@
 import { Canvas, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { OrbitControls, Stats } from "@react-three/drei";
-import { useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { Vector3 } from "three";
 import type { HouseModel } from "../model/schema";
 import { planExtent } from "../geometry/coords";
@@ -16,6 +16,14 @@ import { Probe } from "./Probe";
 import { WalkMode } from "../modes/WalkMode";
 import { Furniture3D } from "../furniture/Furniture3D";
 import type { FurniturePiece } from "../state/scheme";
+
+/**
+ * How far a pointer may travel and still count as a click, in CSS pixels.
+ *
+ * Six is the usual browser drag threshold. Below it a deliberate click on
+ * nothing still deselects; above it an orbit that ends over sky does not.
+ */
+const CLICK_SLOP_PX = 6;
 
 export interface SceneProps {
   model: HouseModel;
@@ -42,7 +50,8 @@ export interface SceneProps {
   recentreNonce?: number;
   furniture?: FurniturePiece[];
   selectedFurniture?: string | null;
-  onSelectFurniture?: (id: string) => void;
+  /** Null when a click landed on nothing, which clears the selection. */
+  onSelectFurniture?: (id: string | null) => void;
 }
 
 /**
@@ -106,7 +115,6 @@ function CameraRig({
 
   return null;
 }
-
 
 /**
  * The lot's own horizon, as a sky DOME.
@@ -187,10 +195,39 @@ export function Scene({
     return Math.max(width, depth);
   }, [model]);
 
+  /*
+   * Was the pointer dragged, or clicked?
+   *
+   * r3f fires its click handlers on any pointer-up and does not distinguish
+   * the two, so the end of an orbit acts as a click wherever the cursor
+   * happens to land. Both halves of that were measured in the browser:
+   * releasing over sky cleared the selected wall, and releasing over a
+   * DIFFERENT wall silently selected that one instead — which is worse,
+   * because the palette then paints somewhere you were not looking.
+   *
+   * A ref rather than state: nothing renders from it, and a re-render per
+   * pointer move during an orbit is exactly what not to add.
+   */
+  const downAt = useRef<{ x: number; y: number } | null>(null);
+  const dragged = useRef(false);
+
+  /** True when the gesture now ending was a click and not a drag. */
+  const wasClick = useCallback(() => !dragged.current, []);
+
   return (
     <Canvas
       shadows
       dpr={[1, 2]}
+      onPointerDown={(e) => {
+        downAt.current = { x: e.clientX, y: e.clientY };
+        dragged.current = false;
+      }}
+      onPointerMove={(e) => {
+        const from = downAt.current;
+        if (from && Math.hypot(e.clientX - from.x, e.clientY - from.y) > CLICK_SLOP_PX) {
+          dragged.current = true;
+        }
+      }}
       camera={{
         position: [extent * 0.9, extent * 0.55, extent * 0.9],
         fov: 45,
@@ -202,6 +239,28 @@ export function Scene({
       // The viewer's browser owns the context; if it is lost we want the
       // default restore behaviour rather than a dead canvas.
       gl={{ antialias: true, powerPreference: "high-performance" }}
+      /*
+       * Clicking nothing deselects.
+       *
+       * There was no way out of a selection: picking a wall opened the finish
+       * palette and kept the wall highlighted until you picked another one, so
+       * the only way to stop looking at a selected wall was to close the panel.
+       * `onPointerMissed` is r3f's own hook for a click that hit no object,
+       * which is what makes this reliable — the backdrop sets
+       * `raycast={() => null}` and the ground has no handler, so there is
+       * nothing to hang an onClick on.
+       *
+       * Only for an actual CLICK, though. An orbit that happens to end with
+       * the cursor over sky is not a request to deselect.
+       *
+       * Not while walking: in the walkthrough a click is what grabs the
+       * pointer lock to look around.
+       */
+      onPointerMissed={() => {
+        if (walkLevel !== null || !wasClick()) return;
+        onPickWall?.(null);
+        onSelectFurniture?.(null);
+      }}
       /*
        * Soft shadows. The default PCF filter leaves a hard, aliased edge that
        * reads as jagged against the building's long diagonal walls; the soft
@@ -235,6 +294,7 @@ export function Scene({
         finishOf={finishOf}
         roofFinish={roofFinish}
         onPickWall={onPickWall}
+        wasClick={wasClick}
       />
 
       <Furniture3D
@@ -255,11 +315,7 @@ export function Scene({
         section, and nothing invented — this model has no graded terrain to
         measure a reveal against.
       */}
-      <mesh
-        rotation={[-Math.PI / 2, 0, 0]}
-        position={[0, -PAD_BELOW_FLOOR_FT, 0]}
-        receiveShadow
-      >
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -PAD_BELOW_FLOOR_FT, 0]} receiveShadow>
         <planeGeometry args={[extent * 4, extent * 4]} />
         <primitive object={materials.ground} attach="material" />
       </mesh>

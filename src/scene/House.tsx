@@ -27,6 +27,15 @@ export interface HouseProps {
   roofFinish?: string;
   /** Called with the wall under the pointer, or null when nothing was hit. */
   onPickWall?: (wallId: string | null) => void;
+  /**
+   * Was the gesture now ending a click rather than a camera drag?
+   *
+   * r3f fires click handlers on any pointer-up, so releasing an orbit over a
+   * wall used to select that wall — and the palette would then paint a wall
+   * the viewer had not chosen. Owned by `Scene`, which sees the whole pointer
+   * sequence on the canvas container.
+   */
+  wasClick?: () => boolean;
 }
 
 export function House({
@@ -37,6 +46,7 @@ export function House({
   finishOf,
   roofFinish,
   onPickWall,
+  wasClick,
 }: HouseProps) {
   // Re-merging on every paint is cheap; re-extruding 123 walls would not be, so
   // the assignment map is the only thing that invalidates this.
@@ -68,9 +78,11 @@ export function House({
     return (e: ThreeEvent<MouseEvent>): void => {
       // Only the nearest hit matters; without this every wall behind it fires.
       e.stopPropagation();
+      // Releasing an orbit is not a pick, whatever the cursor is over.
+      if (wasClick && !wasClick()) return;
       onPickWall(wallAtPoint(model, e.point, 1.5, paintable));
     };
-  }, [model, onPickWall, paintable]);
+  }, [model, onPickWall, paintable, wasClick]);
 
   const shown = useMemo(() => {
     const levels = visibleLevels ?? model.levels.map((l) => l.id);

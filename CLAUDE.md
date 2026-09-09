@@ -41,10 +41,13 @@ Two traps, both already hit:
 
 ## Validation is not optional
 
-`pnpm test` must pass before any commit (lefthook enforces it). The load-bearing test is
-`areas.test.ts` — summed room polygons must match the sheets' stated **1,755 SF (L1)** and
-**1,245 SF (L2)** within ±3%. A mis-calibrated scale cannot pass it. If you change geometry and that
-test fails, the geometry is wrong; do not widen the tolerance.
+`pnpm test` must pass before any commit (lefthook enforces it). The load-bearing assertions are the
+area checks in `src/model/schema.test.ts` — slab area must match the sheets' stated **1,755 SF (L1)**
+and **1,245 SF (L2)** within ±3%. A mis-calibrated scale cannot pass them. If you change geometry
+and one fails, the geometry is wrong; do not widen the tolerance.
+
+(There is no `areas.test.ts`, whatever this file and `agent-docs/adr-001` used to say. The
+assertions were written into `schema.test.ts` and the separate file was never created.)
 
 `loadModel.ts` fails fast and loud. No defaults, no optional chaining around missing geometry, no
 partial model. A malformed model stops the app with the zod error visible.
@@ -60,7 +63,7 @@ and keep the remote private.
 | Decision | Choice |
 |---|---|
 | Fidelity | Clean whitebox + flat materials. **Not** photoreal — no PBR maps, no HDRI, no post-processing. |
-| Interior | **Empty rooms.** Shell, openings, stairs. No casework, no fixtures, no furniture. |
+| Interior | Shell, openings, stairs — **no casework and no fixtures.** Furniture IS in scope, but as a placement tool, not as modelled joinery: 74 catalogue pieces at real sizes, placed by you in the plan and drawn as blocks. Nothing about furniture comes from the drawings, and nothing in the furniture layer may claim to. |
 | Site | House + decks + stairs + railings on a stepped ground pad. No topography, no landscaping. |
 | Physics | None. Collision is 2D circle-vs-segment per level. No rigid-body engine. |
 | Openings | Extrusion holes via `THREE.Shape` + `THREE.Path`. **No CSG library.** |

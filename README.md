@@ -37,8 +37,13 @@ URL for the perf overlay (frame rate, draw calls, triangles).
 
 ### Exterior finishes and themes
 
-54 finishes across nine families, drawn procedurally at true scale — an 8"
-course is 8" on the building.
+54 wall finishes across nine families, plus eight roof coverings, drawn
+procedurally at true scale — an 8" course is 8" on the building.
+
+The roof has a control of its own rather than being a click target in the 3D
+view: it is one merged mesh across all six planes and takes one covering, so
+there is nothing to select. The list is standing seams and membranes and no
+shingle, because five of the six planes fall at 1:12 and a shingle wants 4:12.
 
 A wall is paintable when it has a face **outdoors**, which is tested against
 the floor plate rather than taken from the wall's kind: four of the ADU's
@@ -46,17 +51,18 @@ outer walls are drawn `interior-2x4`, and going by kind left them white on the
 outside of the building. True partitions stay white and out of the palette,
 because both of their faces are room surfaces.
 
-Six pre-set schemes paint the whole exterior in one click. A theme is five
-finishes against five roles — `site`, `plinth`, `base`, `garage`, `accent` —
-and the roles come from the geometry (room regions, roof heights, level)
-rather than a list of wall ids, which would go stale the moment the extraction
-renumbers a wall. See [themes.ts](src/scene/themes.ts).
+Six pre-set schemes paint the whole exterior in one click. A theme is six
+finishes: five wall roles — `site`, `plinth`, `base`, `garage`, `accent` — plus
+the roof covering, since a graphite facade under a light zinc roof is not a
+scheme anyone chose. The roles come from the geometry (room regions, roof
+heights, level) rather than a list of wall ids, which would go stale the moment
+the extraction renumbers a wall. See [themes.ts](src/scene/themes.ts).
 
-Five is the ceiling, and the reason is measured rather than felt: there are
-about 534 ft of wall with a face outdoors, so five materials is roughly 107 ft
-each. The garage earns a role at 117 ft — 42% of the main storey, and an
-unconditioned volume. The next candidate, the ADU, is 100 ft but reads as part
-of the walk-out level rather than as its own mass.
+Five **wall** roles is the ceiling, and the reason is measured rather than
+felt: there are about 534 ft of wall with a face outdoors, so five materials is
+roughly 107 ft each. The garage earns a role at 117 ft — 42% of the main
+storey, and an unconditioned volume. The next candidate, the ADU, is 100 ft but
+reads as part of the walk-out level rather than as its own mass.
 
 ### Looking at the render
 
@@ -186,7 +192,8 @@ sheet draws them. Labels round to **1/8"** because that is what the architect's 
 does — the DXF stores one run as `649.9375"` while the sheet prints `54'-2"`. Derived numbers are
 only as good as the extraction, hence the `~`.
 
-**Finishes** — click a wall in 3D, pick a material. **26 finishes across 8 families**, weighted to
+**Finishes** — click a wall in 3D, pick a material. **54 wall finishes across nine families**, plus
+**eight roof coverings** on a control of their own, weighted to
 Scandinavian contemporary: charred and whitewashed timber, natural larch, an open batten screen,
 white lime render, large-format fibre cement, pale limestone, light zinc, and painted timber in
 off-white, chalk, sage, olive, slate, charcoal, soft black, Falu red and clay.
@@ -206,7 +213,7 @@ distance. **Scroll to zoom** (up to 10×, about the cursor) and drag the backgro
 one pixel is roughly two inches of building, which is not enough to set a nightstand against a
 wall. Zoom works through the SVG `viewBox`, so the drag maths — which converts pointers with
 `getScreenCTM` — keeps working at any zoom without changes, and annotation divides by the zoom to
-hold a constant size on screen. **72 pieces in 9 categories** at US standard sizes (king 76×80", 84" sofa, 36" fridge), every
+hold a constant size on screen. **74 pieces in 9 categories** at US standard sizes (king 76×80", 84" sofa, 36" fridge), every
 dimension editable because the sofa you own is not a catalogue sofa. Rugs are in there too, at real
 carpet sizes — a rug is how a seating zone gets defined, and whether an 8×10 still leaves a walkway
 is exactly this app's question. **Vehicles** are in there at published dimensions — Tesla Model Y,
@@ -218,7 +225,19 @@ Toggle the 3'-0" clearance ring: a bed that fits but leaves 14" to the wall does
 a car needs about 30" to open a door. Drag the amber handle to rotate; it snaps to the bearings the
 building's own walls run at.
 
-**Saving — three mechanisms, because one was not enough.**
+**Undo** — `⌘Z` / `Ctrl+Z`, `⇧⌘Z` or `Ctrl+Y` to redo, and a visible pair in the controls. Depth 30
+over whole-scheme snapshots, which is affordable because the entire arrangement is one object a few
+KB in size.
+
+A drag is **one** entry, not sixty: `onMove` fires on every pointer move, so a commit can name the
+gesture that produced it and consecutive commits sharing that name replace each other rather than
+stacking. Loading a save, opening a file or arriving by shared link **clears** the stack — undoing
+across a deliberate switch would offer to take you back to a scheme you had just chosen to replace.
+Skipped while typing, so `⌘Z` in the save-name box is still the browser's own text undo, and skipped
+in walk mode, where the keyboard is driving the walkthrough. See
+[history.ts](src/state/history.ts).
+
+**Saving — four mechanisms, because one was not enough.**
 
 |                 | What it is for                                                                                                      | Limit                     |
 | --------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------- |

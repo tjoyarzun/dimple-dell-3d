@@ -46,8 +46,10 @@ PDF ──(tools/, offline, by hand)──► draft ──(hand-correct)──�
 **Positive**
 
 - Accuracy is checkable by a person against A501 with no tooling.
-- `areas.test.ts` can assert summed room polygons against the sheets' stated 1,755 / 1,245 SF. A
+- A test can assert the extracted areas against the sheets' stated 1,755 / 1,245 SF. A
   mis-calibrated scale physically cannot pass. That's a real correctness gate, not a smoke test.
+  (This ADR originally named a dedicated `areas.test.ts`. It was never created — the assertions
+  live in `src/model/schema.test.ts`.)
 - The extraction heuristics can be as ugly as they need to be — their output is reviewed, not shipped.
 - **The IFC escape hatch is free.** A new tool writing the same JSON replaces the PDF route entirely
   and `src/` doesn't change.

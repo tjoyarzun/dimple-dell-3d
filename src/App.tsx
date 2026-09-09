@@ -54,6 +54,7 @@ import {
   useWebGL2Support,
   useDebugFlag,
   useWalkSupported,
+  useEmbedded,
   usePresentMode,
 } from "./ui/hooks";
 
@@ -92,6 +93,7 @@ function Viewer({ model }: { model: HouseModel }) {
   const webgl2 = useWebGL2Support();
   const debug = useDebugFlag();
   const walkSupported = useWalkSupported();
+  const embedded = useEmbedded();
   const { present, toggle: togglePresent, exit: exitPresent } = usePresentMode();
 
   const allLevels = useMemo(() => model.levels.map((l) => l.id), [model]);
@@ -147,7 +149,9 @@ function Viewer({ model }: { model: HouseModel }) {
   const [showClearance, setShowClearance] = useState(true);
   const [planWide, setPlanWide] = useState(false);
   const [showCatalogue, setShowCatalogue] = useState(false);
-  const [controlsOpen, setControlsOpen] = useState(true);
+  // Collapsed inside the oyarzun.com iframe: a visitor should land on the
+  // house, not on a card of switches sitting over it. One click reopens it.
+  const [controlsOpen, setControlsOpen] = useState(!embedded);
   const [showSaves, setShowSaves] = useState(false);
   const [saves, setSaves] = useState<SavedMeta[]>(() => listSaved());
   /*
@@ -465,6 +469,17 @@ function Viewer({ model }: { model: HouseModel }) {
   }, [saveNotice]);
   const [walkLevel, setWalkLevel] = useState<string | null>(null);
   const [showRoof, setShowRoof] = useState(true);
+  /*
+   * Inside the house the roof only blocks the light, so walk mode hides it —
+   * but as an OVERRIDE on what is rendered, not by writing to `showRoof`.
+   *
+   * Entering walk used to call `setShowRoof(false)` and nothing ever put it
+   * back, so one walkthrough silently turned the roof off for the rest of the
+   * session and the orbit view came back missing it. A preference the app
+   * quietly edits is a preference it will forget to restore; this way there is
+   * nothing to restore.
+   */
+  const roofVisible = showRoof && walkLevel === null;
   const [currentRoom, setCurrentRoom] = useState<string | null>(null);
   // Stated from the model rather than written into the copy.
   const roomCoverage = useMemo(() => areaCoverage(roomSummaries(model)), [model]);
@@ -503,8 +518,40 @@ function Viewer({ model }: { model: HouseModel }) {
 
   const onStats = useCallback((s: { wallCount: number; meshCount: number }) => setStats(s), []);
   const onExitWalk = useCallback(() => setWalkLevel(null), []);
-  const onWalkLevelChange = useCallback((id: string) => setWalkLevel(id), []);
   const onRoomChange = useCallback((r: string | null) => setCurrentRoom(r), []);
+
+  /**
+   * Make a level visible, keeping the model's own order.
+   *
+   * You could walk a level that was hidden: entering the walkthrough never
+   * looked at `visibleLevels`, and climbing a stair to a hidden level put you
+   * inside geometry that was not being drawn — you were in the house, and the
+   * house was not there.
+   */
+  const revealLevel = useCallback(
+    (id: string) =>
+      setVisibleLevels((cur) =>
+        cur.includes(id) ? cur : allLevels.filter((l) => cur.includes(l) || l === id),
+      ),
+    [allLevels],
+  );
+
+  const startWalk = useCallback(
+    (id: string | null) => {
+      setWalkLevel(id);
+      if (id !== null) revealLevel(id);
+    },
+    [revealLevel],
+  );
+
+  /** A stair walked to another level. Reveal it, for the same reason. */
+  const onWalkLevelChange = useCallback(
+    (id: string) => {
+      setWalkLevel(id);
+      revealLevel(id);
+    },
+    [revealLevel],
+  );
 
   const doUndo = useCallback(() => setHist(undo), []);
   const doRedo = useCallback(() => setHist(redo), []);
@@ -553,12 +600,19 @@ function Viewer({ model }: { model: HouseModel }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [doUndo, doRedo, walkLevel]);
 
+  /*
+   * At least one level stays visible.
+   *
+   * Both pills could be switched off, which left an empty grey window with no
+   * message and nothing to click but the pills themselves — indistinguishable
+   * from a crash. Turning off the only visible level now does nothing, and the
+   * pill is disabled so it does not look broken either.
+   */
   const toggleLevel = (id: string): void =>
-    setVisibleLevels((cur) =>
-      cur.includes(id)
-        ? cur.filter((l) => l !== id)
-        : [...allLevels].filter((l) => cur.includes(l) || l === id),
-    );
+    setVisibleLevels((cur) => {
+      if (!cur.includes(id)) return allLevels.filter((l) => cur.includes(l) || l === id);
+      return cur.length === 1 ? cur : cur.filter((l) => l !== id);
+    });
 
   // Esc is the one key everyone tries. Pointer lock owns it in walk mode, so
   // this only acts when the walkthrough is not running.
@@ -594,7 +648,7 @@ function Viewer({ model }: { model: HouseModel }) {
           reducedMotion={reducedMotion}
           debug={debug}
           view={view}
-          showRoof={showRoof}
+          showRoof={roofVisible}
           finishOf={scheme.finishOf}
           roofFinish={scheme.roofFinish}
           onPickWall={onPickWall}
@@ -642,7 +696,7 @@ function Viewer({ model }: { model: HouseModel }) {
           onToggleOpen={() => setControlsOpen((v) => !v)}
           visibleLevels={visibleLevels}
           onToggleLevel={toggleLevel}
-          showRoof={showRoof}
+          showRoof={roofVisible}
           onToggleRoof={() => setShowRoof((v) => !v)}
           sunAzimuth={sunAzimuth}
           sunElevation={sunElevation}
@@ -652,11 +706,7 @@ function Viewer({ model }: { model: HouseModel }) {
           onPlanLevel={setPlanLevel}
           walkSupported={walkSupported}
           walkLevel={walkLevel}
-          onWalkLevel={(id) => {
-            setWalkLevel(id);
-            // Inside the house the roof only blocks the light.
-            if (id !== null) setShowRoof(false);
-          }}
+          onWalkLevel={startWalk}
           showFinishes={showFinishes}
           onToggleFinishes={() => {
             setShowFinishes((v) => !v);
