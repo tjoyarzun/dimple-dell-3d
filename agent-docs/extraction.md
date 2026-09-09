@@ -471,12 +471,63 @@ merged regions were unchanged, still zero crossings, and rooms with no traced
 region stayed at 15 of 40. Those partitions have no orphan door to point at
 them, so nothing in the drawing flags where they should be.
 
-⚠️ **It also did not touch the envelope.** With every doorway sealed, a flood
-through the collision barriers from inside a room still covers 29,079 SF on L1
-and 30,569 SF on L2 against 1,755 and 1,245 SF conditioned, and still escapes
-outdoors — unchanged to the square foot. The walkthrough can be sealed at every
-door and still reach all 37 labelled rooms. That is the perimeter, and it is
-still the open problem.
+⚠️ **The envelope claim in an earlier revision of this document was FALSE, and
+the correction is the most useful thing in this section.**
+
+It said that with every doorway sealed a flood through the collision barriers
+covered 29,079 SF on L1 and 30,569 SF on L2 and escaped outdoors, so the
+walkthrough could leave the house through any wall. Measured properly, with
+doors sealed the flood covers **62 SF on L1** and reaches 1 of 20 rooms, and
+**534 SF on L2** reaching 3 of 17 — Entry 201, Living 202 and Kitchen 203,
+which is region 7's own 525 SF and is one open-plan space with no doors between
+its parts. Neither escapes. **The walls hold. They always did.**
+
+Two bugs, in the diagnostic rather than the app, and the second is worth
+knowing about because nothing warns you:
+
+1. The flood ran in PLAN coordinates while `buildBarriers` works in WORLD
+   coordinates — about 600 ft away, so the grid being flooded had no barriers
+   in it at all.
+2. It called `blocked(barriers, x, z, r)`. `blocked` is a **path** test with the
+   signature `(fromX, fromZ, toX, toZ, barriers, radius)`. The barrier array
+   arrived as `fromX`, so `Math.hypot` returned NaN, `steps` became NaN, the
+   loop `i <= NaN` never ran, and it returned **false for every point without a
+   word**. A wrong-arity call to a JS function plus NaN comparison semantics is
+   silent by construction.
+
+Both are the same failure this document keeps recording in other forms: the
+measurement looked plausible, the numbers were stable across runs, and they were
+describing nothing. `src/physics/reachability.test.ts` now asserts the invariant
+two-sidedly — sealed doors must confine you to your own region and keep you
+indoors, open doorways must reach every room and let you out — because either
+half alone is satisfiable by a mistake, and only real walls with real holes in
+them pass both.
+
+⚠️ **A perimeter envelope was built for that non-problem and then removed.**
+`tools/lib/envelope.ts` survives because two of its findings are worth keeping,
+even though nothing consumes it yet:
+
+- **A050, the footing plan, is the one sheet whose perimeter closes** — 2,144 SF
+  at a 0.25 ft raster, first try, no gap bridging. A foundation is continuous
+  because it has no doorways. Against that, `A-WALL` on A102 encloses 54 SF, and
+  adding `I-WALL`, `S-FNDN` and `A-GENM` reaches only 147 SF. So the four
+  failures recorded below are confirmed by a fifth measurement.
+- **Sheets can be registered exactly, from the structural grid.** A050 is drawn
+  605 ft away in X from A101, which is easy to miss because its coordinates look
+  plausible. All four sheets carry the same 24-segment `S-GRID`, and pairing
+  grid lines by bearing and perpendicular offset gives dx = -604.870, dy = 0,
+  over 19 lines, with a residual of **0.0000 ft**. That is a measurement, not a
+  fit to the building's own shape — which is exactly what
+  `registerRcp`-by-segment-voting cannot offer, and what the A201 elevation
+  registration still needs.
+
+And a third finding, which is why the envelope was rejected rather than shipped:
+the footing trace **excludes 5 of 20 L1 rooms** (102 COATS, 103 LAUNDRY, 106
+BATH, 117 ADU BATH, 120 ADU COATS — the same five that fall outside
+`Level.slab`). A footing plan carries no footings under interior partitions, so
+the trace hugs the foundation band and cuts off a wing. An envelope is a
+BARRIER, so one that excludes a room does not leave it leaking, it walls it out
+of the building. The build gate checked containment and refused it.
 
 ### Materials: what is derivable and what is not
 
