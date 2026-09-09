@@ -6,6 +6,7 @@
  * inches, which is how furniture is actually specified and measured — feet with
  * a decimal ("6.33 ft") is a unit nobody uses with a tape measure.
  */
+import { useState } from "react";
 import { CATALOGUE, CATEGORIES, CATALOGUE_BY_KIND } from "./catalogue";
 import type { FurniturePiece } from "../state/scheme";
 import { formatFeetInches } from "../model/format";
@@ -41,6 +42,18 @@ export function FurniturePanel({
 }: FurniturePanelProps) {
   const onLevel = pieces.filter((p) => p.level === level);
   const selected = onLevel.find((p) => p.id === selectedId) ?? null;
+
+  /*
+   * Which level's clear-all is armed, rather than a bare boolean.
+   *
+   * Storing the level makes the arming self-invalidating: switch the plan to
+   * the other floor and the half-pressed button disarms on its own, with no
+   * effect to keep in sync. Undo covers this action now, but a click that
+   * removes every piece on a floor is still worth a second one — the damage is
+   * invisible until you look for something that is gone.
+   */
+  const [armed, setArmed] = useState<string | null>(null);
+  const isArmed = armed === level;
 
   return (
     <div className="flex h-full flex-col text-sm">
@@ -180,14 +193,34 @@ export function FurniturePanel({
         </div>
 
         {onLevel.length > 0 && (
-          <div className="px-4 pb-4">
+          <div className="flex items-center gap-2 px-4 pb-4">
             <button
               type="button"
-              onClick={onClearLevel}
-              className="rounded px-2 py-1 text-xs text-red-800 hover:bg-red-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-700"
+              onClick={() => {
+                if (isArmed) {
+                  onClearLevel();
+                  setArmed(null);
+                } else {
+                  setArmed(level);
+                }
+              }}
+              className={`rounded px-2 py-1 text-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-red-700 ${
+                isArmed ? "bg-red-600 text-white" : "text-red-800 hover:bg-red-50"
+              }`}
             >
-              Remove all on {levelName}
+              {isArmed
+                ? `Remove ${onLevel.length} piece${onLevel.length === 1 ? "" : "s"}?`
+                : `Remove all on ${levelName}`}
             </button>
+            {isArmed && (
+              <button
+                type="button"
+                onClick={() => setArmed(null)}
+                className="rounded px-2 py-1 text-xs text-neutral-600 hover:bg-neutral-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900"
+              >
+                Keep them
+              </button>
+            )}
           </div>
         )}
       </div>

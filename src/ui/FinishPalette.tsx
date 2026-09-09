@@ -8,12 +8,8 @@
  * material names. So this is a decision to be made by hand, which is exactly
  * what the panel is for.
  */
-import {
-  FINISHES,
-  ROOF_FINISHES,
-  WALL_FINISHES,
-  WALL_FINISH_FAMILIES,
-} from "../scene/textures";
+import { useState } from "react";
+import { FINISHES, ROOF_FINISHES, WALL_FINISHES, WALL_FINISH_FAMILIES } from "../scene/textures";
 import { THEMES, type Theme } from "../scene/themes";
 import type { HouseModel } from "../model/schema";
 import { formatFeetInches } from "../model/format";
@@ -65,6 +61,10 @@ export function FinishPalette({
   const wall = model.walls.find((w) => w.id === selectedWall) ?? null;
   const current = wall ? (finishOf[wall.id] ?? null) : null;
   const painted = Object.keys(finishOf).length;
+  // One click used to unpaint every wall in the house with nothing to stop it
+  // and no way back. Undo covers it now; the second click is still cheaper
+  // than repainting 88 walls.
+  const [armed, setArmed] = useState(false);
 
   const lengthFt = wall ? Math.hypot(wall.end[0] - wall.start[0], wall.end[1] - wall.start[1]) : 0;
 
@@ -106,7 +106,10 @@ export function FinishPalette({
                 title="Paints every exterior wall; each stays paintable afterwards"
                 className="flex items-center gap-2 rounded-xl border border-black/10 bg-white/70 px-2 py-1.5 text-left transition hover:border-neutral-400 hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900"
               >
-                <span aria-hidden className="flex shrink-0 overflow-hidden rounded-lg border border-black/20">
+                <span
+                  aria-hidden
+                  className="flex shrink-0 overflow-hidden rounded-lg border border-black/20"
+                >
                   {[t.site, t.plinth, t.base, t.garage, t.accent].map((id) => (
                     <span
                       key={id}
@@ -235,10 +238,25 @@ export function FinishPalette({
         )}
 
         {painted > 0 && (
-          <div className="mt-4">
-            <Action tone="danger" onClick={onClearAll}>
-              Clear all finishes
-            </Action>
+          <div className="mt-4 flex flex-wrap items-center gap-1.5">
+            {armed ? (
+              <>
+                <Action
+                  tone="danger"
+                  onClick={() => {
+                    onClearAll();
+                    setArmed(false);
+                  }}
+                >
+                  Unpaint all {painted}?
+                </Action>
+                <Action onClick={() => setArmed(false)}>Keep them</Action>
+              </>
+            ) : (
+              <Action tone="danger" onClick={() => setArmed(true)}>
+                Clear all finishes
+              </Action>
+            )}
           </div>
         )}
       </div>

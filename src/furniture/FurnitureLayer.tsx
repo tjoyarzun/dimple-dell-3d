@@ -39,6 +39,15 @@ export interface FurnitureLayerProps {
   onSelect: (id: string | null) => void;
   onMove: (id: string, at: [number, number]) => void;
   onRotate: (id: string, deg: number) => void;
+  /**
+   * A drag has finished.
+   *
+   * `onMove` fires on every pointer move, so the undo stack collapses a run of
+   * them into one entry — and needs to be told when the run is over, or the
+   * next drag of the same piece would merge into the last one. Pointer-up is
+   * the only place that knows, which is why this exists rather than a timer.
+   */
+  onGestureEnd?: () => void;
 }
 
 /** How close a drag must come to a wall bearing before it snaps, degrees. */
@@ -51,11 +60,7 @@ function angleGap(a: number, b: number): number {
 }
 
 /** Snap to the nearest wall bearing, or leave the angle alone. */
-export function snapRotation(
-  deg: number,
-  targets: number[],
-  withinDeg = SNAP_WITHIN_DEG,
-): number {
+export function snapRotation(deg: number, targets: number[], withinDeg = SNAP_WITHIN_DEG): number {
   const norm = ((deg % 360) + 360) % 360;
   let best = norm;
   let bestGap = withinDeg;
@@ -97,6 +102,7 @@ export function FurnitureLayer({
   onSelect,
   onMove,
   onRotate,
+  onGestureEnd,
 }: FurnitureLayerProps) {
   const svgRef = useRef<SVGGElement | null>(null);
   // Where in the piece the grab started, so it does not jump to centre.
@@ -169,11 +175,18 @@ export function FurnitureLayer({
     [planAt, onMove, onRotate, snapAngles],
   );
 
-  const endDrag = useCallback((e: ReactPointerEvent) => {
-    grab.current = null;
-    spin.current = null;
-    (e.target as Element).releasePointerCapture?.(e.pointerId);
-  }, []);
+  const endDrag = useCallback(
+    (e: ReactPointerEvent) => {
+      // Only when a drag was actually running: a plain click on a piece fires
+      // pointer-up too, and reporting a gesture end there would be noise.
+      const dragged = grab.current !== null || spin.current !== null;
+      grab.current = null;
+      spin.current = null;
+      (e.target as Element).releasePointerCapture?.(e.pointerId);
+      if (dragged) onGestureEnd?.();
+    },
+    [onGestureEnd],
+  );
 
   const k = 1 / zoom;
 

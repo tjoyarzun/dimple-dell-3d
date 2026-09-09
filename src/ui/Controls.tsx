@@ -56,6 +56,11 @@ export interface ControlsProps {
   showRooms: boolean;
   onToggleRooms: () => void;
 
+  canUndo: boolean;
+  canRedo: boolean;
+  onUndo: () => void;
+  onRedo: () => void;
+
   onRecentre: () => void;
   onCopyLink: () => void;
   copied: string | null;
@@ -89,6 +94,10 @@ export function Controls(props: ControlsProps) {
     onToggleSaves,
     showRooms,
     onToggleRooms,
+    canUndo,
+    canRedo,
+    onUndo,
+    onRedo,
     onRecentre,
     onCopyLink,
     copied,
@@ -205,6 +214,25 @@ export function Controls(props: ControlsProps) {
             aria-label="Sun height above horizon in degrees"
             className="h-1 w-16 accent-neutral-900"
           />
+        </Group>
+
+        {/*
+          Undo sits with the actions rather than in a corner of its own,
+          because it belongs to the same set of things you do to an
+          arrangement. Both stay VISIBLE and go disabled at the ends of the
+          stack — a control that appears only when it will work leaves you
+          hunting for it, and the greyed pair is also how you learn the app has
+          an undo at all.
+        */}
+        <Group label="Edit">
+          <Segmented>
+            <Pill onClick={onUndo} disabled={!canUndo} title="Undo — ⌘Z / Ctrl+Z">
+              Undo
+            </Pill>
+            <Pill onClick={onRedo} disabled={!canRedo} title="Redo — ⇧⌘Z / Ctrl+Y">
+              Redo
+            </Pill>
+          </Segmented>
         </Group>
 
         <div className="flex flex-wrap items-center gap-1.5">

@@ -39,6 +39,17 @@ import {
   type SavedMeta,
 } from "./state/scheme";
 import {
+  initHistory,
+  commit,
+  endGesture,
+  undo,
+  redo,
+  canUndo,
+  canRedo,
+  reset,
+  type History,
+} from "./state/history";
+import {
   usePrefersReducedMotion,
   useWebGL2Support,
   useDebugFlag,
@@ -102,7 +113,33 @@ function Viewer({ model }: { model: HouseModel }) {
    */
   const [showPlanDims, setShowPlanDims] = useState(false);
   const [showDerived, setShowDerived] = useState(false);
-  const [scheme, setScheme] = useState<Scheme>(() => loadScheme(model));
+  /*
+   * The scheme, with its history.
+   *
+   * `scheme` is `hist.present` — every read is unchanged from when this was a
+   * plain `useState`. Writes go through `editScheme`, which snapshots the
+   * previous value, or `replaceScheme`, which throws the history away because
+   * loading a save is a deliberate switch and not something to undo across.
+   */
+  const [hist, setHist] = useState<History<Scheme>>(() => initHistory(loadScheme(model)));
+  const scheme = hist.present;
+
+  /**
+   * Change the scheme, recording an undo step.
+   *
+   * `key` names a continuous gesture so a drag becomes one entry instead of
+   * sixty — see `src/state/history.ts`. Omit it for a discrete action like
+   * painting a wall.
+   */
+  const editScheme = useCallback((next: (s: Scheme) => Scheme, key?: string) => {
+    setHist((h) => commit(h, next(h.present), { key, now: Date.now() }));
+  }, []);
+
+  /** Switch to a different arrangement outright, discarding the history. */
+  const replaceScheme = useCallback((next: Scheme) => setHist(reset(next, Date.now())), []);
+
+  /** Pointer-up: end the run of commits so the next edit is its own entry. */
+  const endSchemeGesture = useCallback(() => setHist(endGesture), []);
   const [showFinishes, setShowFinishes] = useState(false);
   const [selectedWall, setSelectedWall] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
@@ -148,7 +185,7 @@ function Viewer({ model }: { model: HouseModel }) {
           ]
         : [0, 0];
       const id = `${kind}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
-      setScheme((s2) => ({
+      editScheme((s2) => ({
         ...s2,
         furniture: [
           ...s2.furniture,
@@ -157,30 +194,49 @@ function Viewer({ model }: { model: HouseModel }) {
       }));
       setSelectedPiece(id);
     },
-    [model.levels, planLevel],
+    [model.levels, planLevel, editScheme],
   );
 
   const updatePiece = useCallback(
     (id: string, patch: Partial<(typeof scheme)["furniture"][number]>) => {
-      setScheme((s2) => ({
-        ...s2,
-        furniture: s2.furniture.map((p) => (p.id === id ? { ...p, ...patch } : p)),
-      }));
+      /*
+       * Keyed by piece AND by which fields changed, which is what separates a
+       * drag from typing in the size boxes without either knowing about the
+       * other: a drag only ever patches `at`, so it coalesces into one entry,
+       * while a size edit keyed `size` stays a separate step from the move
+       * that preceded it.
+       */
+      editScheme(
+        (s2) => ({
+          ...s2,
+          furniture: s2.furniture.map((p) => (p.id === id ? { ...p, ...patch } : p)),
+        }),
+        `edit:${id}:${Object.keys(patch).sort().join(",")}`,
+      );
     },
-    [],
+    [editScheme],
   );
 
-  const rotatePiece = useCallback((id: string, deg: number) => {
-    setScheme((s2) => ({
-      ...s2,
-      furniture: s2.furniture.map((p) => (p.id === id ? { ...p, rotationDeg: deg } : p)),
-    }));
-  }, []);
+  const rotatePiece = useCallback(
+    (id: string, deg: number) => {
+      editScheme(
+        (s2) => ({
+          ...s2,
+          furniture: s2.furniture.map((p) => (p.id === id ? { ...p, rotationDeg: deg } : p)),
+        }),
+        `rotate:${id}`,
+      );
+    },
+    [editScheme],
+  );
 
-  const removePiece = useCallback((id: string) => {
-    setScheme((s2) => ({ ...s2, furniture: s2.furniture.filter((p) => p.id !== id) }));
-    setSelectedPiece((cur) => (cur === id ? null : cur));
-  }, []);
+  const removePiece = useCallback(
+    (id: string) => {
+      editScheme((s2) => ({ ...s2, furniture: s2.furniture.filter((p) => p.id !== id) }));
+      setSelectedPiece((cur) => (cur === id ? null : cur));
+    },
+    [editScheme],
+  );
 
   // Autosave on every change: closing the tab should never lose an arrangement.
   useEffect(() => saveScheme(scheme), [scheme]);
@@ -190,14 +246,17 @@ function Viewer({ model }: { model: HouseModel }) {
     if (id) setShowFinishes(true);
   }, []);
 
-  const assignFinish = useCallback((wallId: string, finishId: string | null) => {
-    setScheme((s) => {
-      const finishOf = { ...s.finishOf };
-      if (finishId) finishOf[wallId] = finishId;
-      else delete finishOf[wallId];
-      return { ...s, finishOf };
-    });
-  }, []);
+  const assignFinish = useCallback(
+    (wallId: string, finishId: string | null) => {
+      editScheme((s) => {
+        const finishOf = { ...s.finishOf };
+        if (finishId) finishOf[wallId] = finishId;
+        else delete finishOf[wallId];
+        return { ...s, finishOf };
+      });
+    },
+    [editScheme],
+  );
 
   /*
    * A theme REPLACES the exterior rather than merging into it.
@@ -210,14 +269,14 @@ function Viewer({ model }: { model: HouseModel }) {
   const applyTheme = useCallback(
     (theme: Theme) => {
       // The roof comes with the theme, like every wall finish does.
-      setScheme((s) => ({ ...s, finishOf: themeFinishes(model, theme), roofFinish: theme.roof }));
+      editScheme((s) => ({ ...s, finishOf: themeFinishes(model, theme), roofFinish: theme.roof }));
     },
-    [model],
+    [model, editScheme],
   );
 
   const assignKind = useCallback(
     (kind: string, finishId: string | null) => {
-      setScheme((s) => {
+      editScheme((s) => {
         const finishOf = { ...s.finishOf };
         for (const w of model.walls) {
           if (w.kind !== kind) continue;
@@ -227,9 +286,8 @@ function Viewer({ model }: { model: HouseModel }) {
         return { ...s, finishOf };
       });
     },
-    [model.walls],
+    [model.walls, editScheme],
   );
-
 
   /*
    * Saving, loading and deleting a named scheme.
@@ -261,7 +319,7 @@ function Viewer({ model }: { model: HouseModel }) {
         setSaveNotice({ ok: false, text: "That save is gone — another tab may have deleted it." });
         return;
       }
-      setScheme(loaded);
+      replaceScheme(loaded);
       setSelectedPiece(null);
       setSelectedWall(null);
       // Otherwise a viewer who arrived by shared link gets the LINK back on
@@ -271,7 +329,7 @@ function Viewer({ model }: { model: HouseModel }) {
       if (meta) setSchemeName(meta.name);
       setSaveNotice({ ok: true, text: `Loaded “${meta?.name ?? "scheme"}”.` });
     },
-    [model, saves],
+    [model, saves, replaceScheme],
   );
 
   const doDelete = useCallback((id: string) => {
@@ -302,10 +360,7 @@ function Viewer({ model }: { model: HouseModel }) {
   }, []);
 
   /** Whatever is on screen now. */
-  const doDownload = useCallback(
-    (name: string) => writeFile(name, scheme),
-    [scheme, writeFile],
-  );
+  const doDownload = useCallback((name: string) => writeFile(name, scheme), [scheme, writeFile]);
 
   /*
    * One named save, without loading it first.
@@ -336,7 +391,7 @@ function Viewer({ model }: { model: HouseModel }) {
         return;
       }
       const { name, scheme: next } = read;
-      setScheme(next);
+      replaceScheme(next);
       setSelectedPiece(null);
       setSelectedWall(null);
       clearUrlScheme();
@@ -358,7 +413,7 @@ function Viewer({ model }: { model: HouseModel }) {
             },
       );
     },
-    [model],
+    [model, replaceScheme],
   );
 
   const doImportFile = useCallback(
@@ -437,19 +492,66 @@ function Viewer({ model }: { model: HouseModel }) {
    */
   const setRoofFinish = useCallback(
     (finishId: string | undefined) =>
-      setScheme((s) => {
+      editScheme((s) => {
         const next = { ...s };
         if (finishId === undefined) delete next.roofFinish;
         else next.roofFinish = finishId;
         return next;
       }),
-    [],
+    [editScheme],
   );
 
   const onStats = useCallback((s: { wallCount: number; meshCount: number }) => setStats(s), []);
   const onExitWalk = useCallback(() => setWalkLevel(null), []);
   const onWalkLevelChange = useCallback((id: string) => setWalkLevel(id), []);
   const onRoomChange = useCallback((r: string | null) => setCurrentRoom(r), []);
+
+  const doUndo = useCallback(() => setHist(undo), []);
+  const doRedo = useCallback(() => setHist(redo), []);
+
+  /*
+   * Drop a selection whose piece has gone.
+   *
+   * Undoing an *add* removes the piece the furniture panel is showing size
+   * boxes for. Derived from the scheme rather than cleared inside the undo
+   * handler, because it is true of any route by which a piece disappears — and
+   * because a `setState` inside another updater is a side effect in a function
+   * React is free to call twice.
+   *
+   * Only when the piece is actually gone: undoing a *move* should leave the
+   * sofa selected so you can carry on nudging it.
+   */
+  useEffect(() => {
+    setSelectedPiece((cur) =>
+      cur !== null && !scheme.furniture.some((p) => p.id === cur) ? null : cur,
+    );
+  }, [scheme.furniture]);
+
+  /*
+   * Cmd/Ctrl+Z, and Shift for redo — plus Ctrl+Y, which is what Windows hands
+   * reach for. Skipped while typing, so undo in the save-name box stays the
+   * browser's own text undo rather than reverting the whole arrangement, and
+   * skipped in walk mode, where the keyboard is driving the walkthrough.
+   */
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (!(e.metaKey || e.ctrlKey) || walkLevel !== null) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+
+      const key = e.key.toLowerCase();
+      if (key === "z") {
+        e.preventDefault();
+        if (e.shiftKey) doRedo();
+        else doUndo();
+      } else if (key === "y") {
+        e.preventDefault();
+        doRedo();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [doUndo, doRedo, walkLevel]);
 
   const toggleLevel = (id: string): void =>
     setVisibleLevels((cur) =>
@@ -571,6 +673,10 @@ function Viewer({ model }: { model: HouseModel }) {
           }}
           showRooms={showRooms}
           onToggleRooms={() => setShowRooms((v) => !v)}
+          canUndo={canUndo(hist)}
+          canRedo={canRedo(hist)}
+          onUndo={doUndo}
+          onRedo={doRedo}
           onRecentre={recentre}
           onCopyLink={onCopyLink}
           copied={copied}
@@ -586,8 +692,8 @@ function Viewer({ model }: { model: HouseModel }) {
             <div className="font-medium">{currentRoom ?? "—"}</div>
             <div className="text-xs text-neutral-300">
               {/* Derived. Hardcoded, this read "21 of 37" and was wrong twice over. */}
-              {roomCoverage.traced} of {roomCoverage.total} rooms have a traced area; elsewhere
-              this is the nearest label
+              {roomCoverage.traced} of {roomCoverage.total} rooms have a traced area; elsewhere this
+              is the nearest label
             </div>
           </div>
           <div className="rounded bg-white/85 px-3 py-1 text-xs text-neutral-700">
@@ -668,6 +774,7 @@ function Viewer({ model }: { model: HouseModel }) {
                   onSelect={setSelectedPiece}
                   onMove={(id, at) => updatePiece(id, { at })}
                   onRotate={rotatePiece}
+                  onGestureEnd={endSchemeGesture}
                 />
               )}
             </PlanView>
@@ -689,7 +796,7 @@ function Viewer({ model }: { model: HouseModel }) {
                   onUpdate={updatePiece}
                   onRemove={removePiece}
                   onClearLevel={() =>
-                    setScheme((s2) => ({
+                    editScheme((s2) => ({
                       ...s2,
                       furniture: s2.furniture.filter((p) => p.level !== planLevel),
                     }))
@@ -754,7 +861,7 @@ function Viewer({ model }: { model: HouseModel }) {
           finishOf={scheme.finishOf}
           onAssign={assignFinish}
           onAssignKind={assignKind}
-          onClearAll={() => setScheme((s) => ({ ...s, finishOf: {} }))}
+          onClearAll={() => editScheme((s) => ({ ...s, finishOf: {} }))}
           onApplyTheme={applyTheme}
           roofFinish={scheme.roofFinish}
           onRoofFinish={setRoofFinish}
