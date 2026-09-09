@@ -120,7 +120,7 @@ export const CLERESTORY: ClerestoryPlacement[] = [
     because: "The second of the pair — see the first mark L entry above.",
   },
   {
-    wallId: "W-L2-018",
+    wallId: "W-L2-529x278-160",
     mark: "B",
     widthFt: 10.75,
     heightFt: 5,

@@ -10,7 +10,7 @@
  *   brew install libredwg
  *   pnpm dxf:convert
  */
-import { writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { writeFileSync, existsSync, mkdirSync, readFileSync} from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readDxf, segmentsOnLayers, clipToExtent, extentOf, toFeet, type Seg } from "./lib/dxf.ts";
@@ -34,6 +34,7 @@ import {
   remeshRects,
   type SlabRect,
 } from "./lib/slab.ts";
+import { assignWallIds, assertPlanIsWest, isLegacyWallId } from "../src/model/wallId.ts";
 import {
   readPlacements,
   attachOpenings,
@@ -790,6 +791,36 @@ const walls = loaded.flatMap(({ segs, level, ents }) => {
         `${deepened} run${deepened === 1 ? "" : "s"} taken down to the lower floor`,
     );
   }
+}
+
+/*
+ * Wall ids, assigned from WHERE EACH WALL IS rather than from its position in
+ * this array.
+ *
+ * This is the last point the wall set changes, so it is where the ids can be
+ * derived. They used to be `W-<level>-<index>`, which made every id a function
+ * of every wall detected before it — so any improvement to detection renumbered
+ * the tail of the list, and wall ids are the keys saved user schemes store
+ * finishes against. That is why this script refused to regenerate at all.
+ *
+ * See src/model/wallId.ts for the format and for what it buys. The pairing with
+ * the old numbering is recorded once in src/model/wallIdMigration.ts.
+ */
+{
+  assertPlanIsWest(walls, frames);
+  const ids = assignWallIds(walls, frames);
+  const before = walls.map((w) => w.id);
+  walls.forEach((w, i) => {
+    const next = ids[i];
+    if (next == null) throw new Error(`no id for wall ${w.id}: its frame ${w.frame} is missing`);
+    w.id = next;
+  });
+  const suffixed = ids.filter((i) => i !== null && /-[a-z]$/.test(i)).length;
+  console.log(
+    `\n   wall ids: ${walls.length} placed` +
+      (suffixed > 0 ? `, ${suffixed} suffixed for sharing a foot and a bearing` : "") +
+      `  (e.g. ${before[0]} -> ${walls[0]?.id})`,
+  );
 }
 
 /*
@@ -1695,10 +1726,49 @@ const model = {
   stairConnections,
 };
 
-if (existsSync(MODEL_PATH) && !force) {
-  console.error(`Refusing to overwrite ${MODEL_PATH} — it is hand-corrected.`);
-  console.error(`Pass --force if you really mean to regenerate it.`);
-  process.exit(1);
+/*
+ * The guard, and what it is actually guarding.
+ *
+ * It used to say the model "is hand-corrected". That was not true — every
+ * commit to house.model.json is a change to this script — and a false reason is
+ * worse than no guard, because it made regenerating look destructive and pushed
+ * at least one geometry fix into the renderer instead.
+ *
+ * What a rebuild really costs is wall IDS: they are the keys saved user schemes
+ * store finishes against. Since ids are now derived from where each wall is
+ * (src/model/wallId.ts) that cost is small and, more importantly, VISIBLE — so
+ * the guard prints the diff and only refuses when the id set would move.
+ */
+if (existsSync(MODEL_PATH)) {
+  const prev = JSON.parse(readFileSync(MODEL_PATH, "utf8")) as { walls: { id: string }[] };
+  const was = new Set(prev.walls.map((w) => w.id));
+  const now = new Set(walls.map((w) => w.id));
+  const gone = [...was].filter((i) => !now.has(i));
+  const added = [...now].filter((i) => !was.has(i));
+
+  if (gone.length > 0 || added.length > 0) {
+    const legacy = gone.filter((i) => isLegacyWallId(i)).length;
+    console.log(`\n   wall id diff vs the committed model:`);
+    console.log(`     ${was.size - gone.length} unchanged, ${gone.length} gone, ${added.length} new`);
+    if (legacy > 0) {
+      console.log(
+        `     ${legacy} of the departing ids are the old index form — src/model/wallIdMigration.ts`,
+      );
+      console.log(`     carries their mapping, so saved schemes still load. Do not delete it.`);
+    }
+    for (const id of gone.slice(0, 6)) console.log(`       - ${id}`);
+    for (const id of added.slice(0, 6)) console.log(`       + ${id}`);
+    if (!force) {
+      console.error(`\nRefusing to overwrite ${MODEL_PATH}: ${gone.length} wall id(s) would change.`);
+      console.error(`Saved schemes key finishes on wall ids. Anything not covered by`);
+      console.error(`src/model/wallIdMigration.ts is re-resolved by measurement on load, and`);
+      console.error(`whatever is left over is dropped and reported to the viewer.`);
+      console.error(`Pass --force once you have read the diff above and accept it.`);
+      process.exit(1);
+    }
+  } else if (!force) {
+    console.log(`\n   wall ids unchanged (${now.size}) — rewriting is safe.`);
+  }
 }
 
 mkdirSync(MODEL_DIR, { recursive: true });

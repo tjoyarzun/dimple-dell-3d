@@ -20,6 +20,8 @@
  * not silently merge it into whatever the recipient had lying around.
  */
 import type { HouseModel } from "../model/schema";
+import { isLegacyWallId, resolveWallId, type IdFrame, type IdWall } from "../model/wallId";
+import { LEGACY_WALL_IDS } from "../model/wallIdMigration";
 
 export interface FurniturePiece {
   /** Stable id, unique within a scheme. */
@@ -175,7 +177,62 @@ export function decode(payload: string, model: HouseModel): Scheme {
  * carried, so a scheme referring to geometry that no longer exists degrades
  * quietly instead of throwing the viewer away.
  */
-export function fromWire(parsed: unknown, model: HouseModel): Scheme {
+/** What happened to the wall ids a scheme arrived with. */
+export interface WallIdReport {
+  /** Matched the model exactly. */
+  exact: number;
+  /** Recovered — through the legacy map or by measurement. */
+  remapped: number;
+  /** Could not be placed, and were dropped. */
+  dropped: number;
+}
+
+/**
+ * The wall a saved finish meant, in this model.
+ *
+ * Wall ids changed shape once: they used to be array indices and are now
+ * measurements of where the wall is (see `src/model/wallId.ts`). A saved scheme
+ * can therefore arrive with an id in either form, from a model older than this
+ * one, and a scheme whose ids all miss loads as an unpainted house — which is
+ * how someone loses an afternoon's work without being told.
+ *
+ * Four steps, most trustworthy first:
+ *
+ *   1. an exact match, which is the overwhelmingly common case;
+ *   2. the legacy map, for ids from before the change — the only record of
+ *      what an index-based id meant, captured by `tools/12-idmap.ts`;
+ *   3. measurement, for an id whose wall has since moved slightly — the whole
+ *      reason the new form encodes position and bearing;
+ *   4. give up, and be counted rather than swallowed.
+ *
+ * Step 3 is deliberately narrow (2 ft, 15 degrees, same level). A finish on the
+ * WRONG wall is worse than a finish that did not load: the first is a lie about
+ * the house and the second is visible the moment you look.
+ */
+function resolveFinishWall(
+  wallId: string,
+  model: HouseModel,
+  known: Set<string>,
+): { id: string; exact: boolean } | null {
+  if (known.has(wallId)) return { id: wallId, exact: true };
+
+  if (isLegacyWallId(wallId)) {
+    const mapped = LEGACY_WALL_IDS[wallId];
+    if (mapped !== undefined && known.has(mapped)) return { id: mapped, exact: false };
+    // An index-based id carries no geometry, so there is nothing to measure
+    // against. If it is not in the map it cannot be recovered.
+    return null;
+  }
+
+  const geometric = resolveWallId(
+    wallId,
+    model.walls as unknown as (IdWall & { id: string })[],
+    model.frames as unknown as IdFrame[],
+  );
+  return geometric !== null && known.has(geometric) ? { id: geometric, exact: false } : null;
+}
+
+export function fromWire(parsed: unknown, model: HouseModel, report?: WallIdReport): Scheme {
   // JSON.parse happily returns a number, a string or an array. Each field has
   // to be shape-checked on its own before it is walked, or `{"p":3}` throws on
   // the for-of below.
@@ -186,21 +243,35 @@ export function fromWire(parsed: unknown, model: HouseModel): Scheme {
   const levelIds = new Set(model.levels.map((l) => l.id));
 
   const finishOf: Record<string, string> = {};
+  const tally: WallIdReport = { exact: 0, remapped: 0, dropped: 0 };
+  const paint = (wallId: unknown, finish: unknown): void => {
+    if (typeof wallId !== "string" || typeof finish !== "string") return;
+    const hit = resolveFinishWall(wallId, model, wallIds);
+    if (!hit) {
+      tally.dropped++;
+      return;
+    }
+    if (hit.exact) tally.exact++;
+    else tally.remapped++;
+    finishOf[hit.id] = finish;
+  };
+
   // Legacy shape first, so a link made before the inversion still opens.
   const legacy = wire.f;
   if (typeof legacy === "object" && legacy !== null && !Array.isArray(legacy)) {
-    for (const [wallId, finish] of Object.entries(legacy)) {
-      if (wallIds.has(wallId) && typeof finish === "string") finishOf[wallId] = finish;
-    }
+    for (const [wallId, finish] of Object.entries(legacy)) paint(wallId, finish);
   }
   const inverted = wire.fi;
   if (typeof inverted === "object" && inverted !== null && !Array.isArray(inverted)) {
     for (const [finish, list] of Object.entries(inverted)) {
       if (!Array.isArray(list)) continue;
-      for (const wallId of list) {
-        if (typeof wallId === "string" && wallIds.has(wallId)) finishOf[wallId] = finish;
-      }
+      for (const wallId of list) paint(wallId, finish);
     }
+  }
+  if (report) {
+    report.exact = tally.exact;
+    report.remapped = tally.remapped;
+    report.dropped = tally.dropped;
   }
 
   const furniture: FurniturePiece[] = [];
@@ -210,7 +281,8 @@ export function fromWire(parsed: unknown, model: HouseModel): Scheme {
     const [id, kind, level, x, y, w, h, tall, rot, label] = row as PieceRow;
     if (typeof id !== "string" || typeof kind !== "string") continue;
     if (!levelIds.has(level)) continue;
-    if (![x, y, w, h, tall, rot].every((n) => typeof n === "number" && Number.isFinite(n))) continue;
+    if (![x, y, w, h, tall, rot].every((n) => typeof n === "number" && Number.isFinite(n)))
+      continue;
     // A non-positive footprint renders as nothing and cannot be grabbed to fix.
     if (w <= 0 || h <= 0 || tall <= 0) continue;
     // Duplicate ids would make selection ambiguous and React keys collide.

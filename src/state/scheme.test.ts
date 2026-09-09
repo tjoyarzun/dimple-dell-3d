@@ -16,9 +16,13 @@ import {
   loadSaved,
   deleteSaved,
   clearUrlScheme,
+  fromWire,
   type Scheme,
 } from "./scheme";
 import { loadModel } from "../model/loadModel";
+import { assignWallIds, parseWallId } from "../model/wallId";
+import { LEGACY_WALL_IDS } from "../model/wallIdMigration";
+import type { HouseModel } from "../model/schema";
 
 const model = loadModel();
 const wallId = model.walls[0]!.id;
@@ -126,8 +130,40 @@ describe("scheme encode/decode", () => {
       furniture: [],
     };
     const payload = encode(everyWall)!;
-    expect(payload.length).toBeLessThan(2500);
+    /*
+     * 3.4 KB, up from 1.8 KB: placed wall ids (`W-L2-529x278-160`) are about
+     * seven characters longer than the index form they replaced, times 131
+     * walls. That is the price of a rebuild no longer emptying saved schemes,
+     * and it is worth paying — but it halved the headroom, so the claim that
+     * actually matters is asserted separately below rather than inferred.
+     */
+    expect(payload.length).toBeLessThan(3600);
     expect(decode(payload, model)).toEqual(everyWall);
+  });
+
+  it("still fits a painted house PLUS thirty pieces of furniture in a link", () => {
+    /*
+     * The README's claim, and the one the id change put at risk. Asserted
+     * end-to-end rather than reasoned about from the two sizes, because the
+     * budget is a hard refusal (`encode` returns null) and a scheme that
+     * cannot be shared is the failure the inversion was done to prevent.
+     */
+    const level = model.levels[0]!.id;
+    const loaded: Scheme = {
+      finishOf: Object.fromEntries(model.walls.map((w) => [w.id, "painted-shiplap-fog"])),
+      furniture: Array.from({ length: 30 }, (_, i) => ({
+        id: `p${i}`,
+        kind: "bed-king",
+        level,
+        at: [-540.25 + i, 300.5] as [number, number],
+        size: [6.33, 6.67] as [number, number],
+        heightFt: 2,
+        rotationDeg: 90,
+      })),
+    };
+    const payload = encode(loaded);
+    expect(payload, "a painted house plus 30 pieces no longer fits in a link").not.toBeNull();
+    expect(decode(payload!, model)).toEqual(loaded);
   });
 
   it("refuses to build a link too long to survive a paste", () => {
@@ -317,5 +353,86 @@ describe("clearUrlScheme", () => {
     const href = (globalThis as { window?: { location: { href: string } } }).window!.location.href;
     expect(href).not.toContain("s=abc");
     expect(href).toContain("view=iso");
+  });
+});
+
+describe("surviving a model rebuild", () => {
+  /*
+   * The reason any of this exists. Wall ids changed from array indices to
+   * measurements of where the wall is, and a rebuild renumbers walls — so
+   * without a migration a saved scheme loads as an unpainted house and the
+   * viewer is told nothing. These tests simulate the post-rebuild world by
+   * building a model whose walls carry the NEW ids and feeding it wire data
+   * carrying the OLD ones.
+   */
+  const rebuilt: HouseModel = {
+    ...model,
+    walls: model.walls.map((w, i) => ({ ...w, id: assignWallIds(model.walls, model.frames)[i]! })),
+  };
+  const legacyPairs = Object.entries(LEGACY_WALL_IDS);
+
+  it("maps every legacy id in the map onto a wall of the rebuilt model", () => {
+    const ids = new Set(rebuilt.walls.map((w) => w.id));
+    const missing = legacyPairs.filter(([, next]) => !ids.has(next));
+    expect(missing.map(([o, n]) => `${o}->${n}`)).toEqual([]);
+    expect(legacyPairs.length).toBe(model.walls.length);
+  });
+
+  it("loads a pre-rebuild scheme onto the right walls, and says so", () => {
+    const [oldId, newId] = legacyPairs[7]!;
+    const report = { exact: 0, remapped: 0, dropped: 0 };
+    const scheme = fromWire({ fi: { "charred-timber": [oldId] }, p: [] }, rebuilt, report);
+    expect(scheme.finishOf[newId]).toBe("charred-timber");
+    expect(report).toEqual({ exact: 0, remapped: 1, dropped: 0 });
+  });
+
+  it("recovers a whole painted house rather than a fraction of it", () => {
+    // The case that matters: several saves, every wall painted, then a rebuild.
+    const fi: Record<string, string[]> = { "pale-limestone": legacyPairs.map(([o]) => o) };
+    const report = { exact: 0, remapped: 0, dropped: 0 };
+    const scheme = fromWire({ fi, p: [] }, rebuilt, report);
+    expect(report.dropped).toBe(0);
+    /*
+     * A literal, not `legacyPairs.length`. Deriving the expectation from the
+     * same map under test made this pass with the map EMPTY — nothing in,
+     * nothing out, zero equals zero. The count is the model's wall count and
+     * the point is that every one of them survives.
+     */
+    expect(Object.keys(scheme.finishOf).length).toBe(131);
+    expect(model.walls.length).toBe(131);
+  });
+
+  it("re-resolves a placed id whose wall has shifted a foot", () => {
+    // A re-detected wall can move slightly; the id is a measurement, so this
+    // is the case the new format was chosen for.
+    const target = rebuilt.walls[12]!;
+    const parts = parseWallId(target.id)!;
+    const nudged = `W-${parts.level}-${Math.abs(parts.x)}x${parts.y + 1}-${String(parts.bearingDeg).padStart(3, "0")}`;
+    const report = { exact: 0, remapped: 0, dropped: 0 };
+    const scheme = fromWire({ fi: { "light-zinc": [nudged] }, p: [] }, rebuilt, report);
+    expect(scheme.finishOf[target.id]).toBe("light-zinc");
+    expect(report.remapped).toBe(1);
+  });
+
+  it("drops what it cannot place, and counts it instead of swallowing it", () => {
+    const report = { exact: 0, remapped: 0, dropped: 0 };
+    const scheme = fromWire(
+      { fi: { "falu-red": ["W-L9-999", "W-L1-999x999-070", "not-an-id"] }, p: [] },
+      rebuilt,
+      report,
+    );
+    expect(scheme.finishOf).toEqual({});
+    expect(report.dropped).toBe(3);
+  });
+
+  it("still fits a fully painted house in a link after the ids grew", () => {
+    // Placed ids are ~7 characters longer than indices, over ~100 painted
+    // walls. The 6 KB ceiling is the constraint; assert the headroom survived.
+    const fi = rebuilt.walls.map((w) => w.id);
+    const link = encode({
+      finishOf: Object.fromEntries(fi.map((id) => [id, "charred-timber"])),
+      furniture: [],
+    });
+    expect(link, "a fully painted house no longer fits in a link").not.toBeNull();
   });
 });
