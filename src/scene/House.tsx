@@ -23,6 +23,8 @@ export interface HouseProps {
   onStats?: (stats: { wallCount: number; meshCount: number }) => void;
   /** Wall id -> finish id, for walls the viewer has painted. */
   finishOf?: Readonly<Record<string, string>>;
+  /** Roof covering, or undefined for the model's default light zinc. */
+  roofFinish?: string;
   /** Called with the wall under the pointer, or null when nothing was hit. */
   onPickWall?: (wallId: string | null) => void;
 }
@@ -33,11 +35,21 @@ export function House({
   showRoof = true,
   onStats,
   finishOf,
+  roofFinish,
   onPickWall,
 }: HouseProps) {
   // Re-merging on every paint is cheap; re-extruding 123 walls would not be, so
   // the assignment map is the only thing that invalidates this.
   const built = useMemo(() => buildWalls(model, undefined, finishOf ?? {}), [model, finishOf]);
+  /*
+   * The roof is one merged mesh over all six planes, so one material. Falls
+   * back to the module default rather than to nothing when the chosen finish
+   * is gone — a roof with no material renders black.
+   */
+  const roofMaterial = useMemo(
+    () => (roofFinish ? finishMaterialFor(roofFinish) : null) ?? materials.roof,
+    [roofFinish],
+  );
   const floors = useMemo(() => buildFloors(model), [model]);
   const features = useMemo(() => buildFeatures(model), [model]);
   const glazing = useMemo(() => buildGlazing(model), [model]);
@@ -258,7 +270,7 @@ export function House({
         <mesh geometry={features.footings} material={materials.foundation} receiveShadow />
       )}
       {showRoof && features.roof && (
-        <mesh geometry={features.roof} material={materials.roof} castShadow receiveShadow />
+        <mesh geometry={features.roof} material={roofMaterial} castShadow receiveShadow />
       )}
       {/* Site paving and the fill beneath it, shown with the level it meets. */}
       {visible.includes(features.drivewayLevel) && features.grade && (

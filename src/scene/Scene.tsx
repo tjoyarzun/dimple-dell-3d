@@ -35,6 +35,7 @@ export interface SceneProps {
   onStats?: (s: { wallCount: number; meshCount: number }) => void;
   /** Wall id -> finish id. */
   finishOf?: Readonly<Record<string, string>>;
+  roofFinish?: string;
   /** Clicking a wall in the 3D view reports it here, for the finish palette. */
   onPickWall?: (wallId: string | null) => void;
   /** Bump to snap the camera back to the overview. */
@@ -174,6 +175,7 @@ export function Scene({
   onRoomChange,
   onStats,
   finishOf,
+  roofFinish,
   onPickWall,
   recentreNonce = 0,
   furniture = [],
@@ -231,6 +233,7 @@ export function Scene({
         showRoof={showRoof}
         onStats={onStats}
         finishOf={finishOf}
+        roofFinish={roofFinish}
         onPickWall={onPickWall}
       />
 

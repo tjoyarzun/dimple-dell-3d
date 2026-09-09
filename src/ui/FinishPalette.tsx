@@ -8,7 +8,12 @@
  * material names. So this is a decision to be made by hand, which is exactly
  * what the panel is for.
  */
-import { FINISHES, FINISH_FAMILIES } from "../scene/textures";
+import {
+  FINISHES,
+  ROOF_FINISHES,
+  WALL_FINISHES,
+  WALL_FINISH_FAMILIES,
+} from "../scene/textures";
 import { THEMES, type Theme } from "../scene/themes";
 import type { HouseModel } from "../model/schema";
 import { formatFeetInches } from "../model/format";
@@ -22,10 +27,27 @@ export interface FinishPaletteProps {
   onAssign: (wallId: string, finishId: string | null) => void;
   /** Apply to every wall of the selected wall's kind at once. */
   onAssignKind: (kind: string, finishId: string | null) => void;
+  /** The chosen roof covering, or undefined for the default. */
+  roofFinish?: string;
+  onRoofFinish: (finishId: string | undefined) => void;
   onClearAll: () => void;
   /** Paint the whole exterior from a pre-set scheme. */
   onApplyTheme: (theme: Theme) => void;
   onClose: () => void;
+}
+
+/**
+ * One swatch button's classes, shared by the wall grid and the roof grid so the
+ * two cannot drift apart visually.
+ */
+function swatchClass(active: boolean): string {
+  return (
+    "flex items-center gap-2 rounded-xl border px-1.5 py-1.5 text-left text-xs transition " +
+    "focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 " +
+    (active
+      ? "border-neutral-900 bg-neutral-900 text-white shadow-sm"
+      : "border-black/10 bg-white/70 text-neutral-800 hover:border-neutral-400 hover:bg-white")
+  );
 }
 
 export function FinishPalette({
@@ -34,6 +56,8 @@ export function FinishPalette({
   finishOf,
   onAssign,
   onAssignKind,
+  roofFinish,
+  onRoofFinish,
   onClearAll,
   onApplyTheme,
   onClose,
@@ -100,6 +124,52 @@ export function FinishPalette({
           </div>
         </div>
 
+        {/*
+          The roof, which needs no wall selected.
+          
+          Its own control rather than a click target in the 3D view: the roof is
+          one merged mesh across all six planes and takes one covering, so there
+          is nothing to select. A103 calls for standing seam throughout, and
+          five of the six planes fall at 1:12 — which is why the list is seams
+          and membranes, and no shingle.
+        */}
+        <div className="mb-3">
+          <div className="mb-1 text-[10px] font-medium uppercase tracking-wide text-neutral-500">
+            Roof
+          </div>
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() => onRoofFinish(undefined)}
+              aria-pressed={roofFinish === undefined}
+              className={swatchClass(roofFinish === undefined)}
+            >
+              <span
+                aria-hidden
+                className="h-4 w-4 shrink-0 rounded border border-black/10"
+                style={{ background: "#8f979b" }}
+              />
+              <span className="truncate">Light zinc (default)</span>
+            </button>
+            {ROOF_FINISHES.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => onRoofFinish(f.id)}
+                aria-pressed={roofFinish === f.id}
+                className={swatchClass(roofFinish === f.id)}
+              >
+                <span
+                  aria-hidden
+                  className="h-4 w-4 shrink-0 rounded border border-black/10"
+                  style={{ background: f.swatch }}
+                />
+                <span className="truncate">{f.label.replace("Standing seam, ", "Seam · ")}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
         {wall === null ? (
           <p className="rounded-xl border border-dashed border-neutral-300 p-3 text-sm text-neutral-600">
             Or click a wall in the 3D view to select it, then choose a finish.
@@ -118,27 +188,25 @@ export function FinishPalette({
               </div>
             </div>
 
-            {/* Grouped by family. Twenty-six swatches in one grid is a wall of
+            {/* Grouped by family. Fifty-four swatches in one grid is a wall of
                 colour with no way in; by family you scan to Painted timber or
-                Render and compare within it. */}
-            {FINISH_FAMILIES.map((family) => (
+                Render and compare within it. Roofing is excluded — it has its
+                own control above, because a standing seam is not a wall
+                finish and the wall finishes would not shed water. */}
+            {WALL_FINISH_FAMILIES.map((family) => (
               <div key={family} className="mb-3">
                 <div className="mb-1 text-[10px] font-medium uppercase tracking-wide text-neutral-500">
                   {family}
                 </div>
                 <div className="grid grid-cols-2 gap-1.5">
-                  {FINISHES.filter((f) => f.family === family).map((f) => (
+                  {WALL_FINISHES.filter((f) => f.family === family).map((f) => (
                     <button
                       key={f.id}
                       type="button"
                       onClick={() => onAssign(wall.id, f.id)}
                       aria-pressed={current === f.id}
                       title={`${formatFeetInches(f.tileFt[0])} × ${formatFeetInches(f.tileFt[1])} tile, drawn at true scale`}
-                      className={`flex items-center gap-2 rounded-xl border px-1.5 py-1.5 text-left text-xs transition focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 ${
-                        current === f.id
-                          ? "border-neutral-900 bg-neutral-900 text-white shadow-sm"
-                          : "border-black/10 bg-white/70 text-neutral-800 hover:border-neutral-400 hover:bg-white"
-                      }`}
+                      className={swatchClass(current === f.id)}
                     >
                       <span
                         aria-hidden

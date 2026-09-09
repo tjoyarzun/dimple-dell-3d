@@ -7,7 +7,7 @@
  */
 import { describe, it, expect } from "vitest";
 import { THEMES, themeFinishes, wallRoles } from "./themes";
-import { FINISH_BY_ID } from "./textures";
+import { FINISH_BY_ID, ROOF_FINISH_IDS} from "./textures";
 import { paintableWalls } from "../geometry/buildWalls";
 import { loadModel } from "../model/loadModel";
 
@@ -120,5 +120,28 @@ describe("themes", () => {
     // The garage is a real mass — 42% of the main storey by wall length — and
     // must not collapse back into the base.
     expect(roles.filter((r) => r === "garage").length).toBeGreaterThan(4);
+  });
+});
+
+describe("every theme's roof", () => {
+  it("names a finish that exists, and one meant for a roof", () => {
+    /*
+     * The same guard the wall roles get. A renamed finish must break the build
+     * rather than leave the roof falling back to the default while the palette
+     * shows the theme as applied — and it must be ROOFING: five of the six
+     * planes fall at 1:12, so a wall finish there would not shed water.
+     */
+    for (const theme of THEMES) {
+      expect(FINISH_BY_ID.has(theme.roof), `${theme.id}: ${theme.roof} is not a finish`).toBe(true);
+      expect(ROOF_FINISH_IDS.has(theme.roof), `${theme.id}: ${theme.roof} is not roofing`).toBe(
+        true,
+      );
+    }
+  });
+
+  it("keeps the roof out of the wall roles, so a theme cannot paint a wall with it", () => {
+    const model = loadModel();
+    const painted = new Set(Object.values(themeFinishes(model, THEMES[0]!)));
+    for (const id of painted) expect(ROOF_FINISH_IDS.has(id)).toBe(false);
   });
 });

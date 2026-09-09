@@ -193,10 +193,19 @@ export interface Theme {
   base: string;
   garage: string;
   accent: string;
+  /**
+   * The roof covering.
+   *
+   * A theme replaces every wall finish wholesale, so it replaces the roof too
+   * — a theme is "the whole exterior in one click", and a graphite facade under
+   * a light zinc roof is not a scheme anyone chose. It is still an independent
+   * control in the palette, so a roof picked afterwards survives.
+   */
+  roof: string;
 }
 
 /**
- * Six, each FOUR finishes and each a combination that is actually built.
+ * Six, each SIX finishes and each a combination that is actually built.
  *
  * The fourth is `site`. It was added because the terraces and the house were
  * wearing the same material, so the retaining walls read as part of the
@@ -221,6 +230,7 @@ export const THEMES: Theme[] = [
     base: "timber-larch",
     garage: "render-greige",
     accent: "stone-basalt",
+    roof: "roof-charcoal",
   },
   {
     id: "wasatch",
@@ -231,6 +241,7 @@ export const THEMES: Theme[] = [
     base: "stone-ledge",
     garage: "render-greige",
     accent: "timber-walnut",
+    roof: "roof-black",
   },
   {
     id: "desert",
@@ -241,6 +252,7 @@ export const THEMES: Theme[] = [
     base: "render-sand",
     garage: "panel-warm-grey",
     accent: "timber-ash",
+    roof: "roof-bronze",
   },
   {
     id: "nordic",
@@ -251,6 +263,7 @@ export const THEMES: Theme[] = [
     base: "paint-offwhite",
     garage: "paint-fog",
     accent: "timber-charred",
+    roof: "roof-zinc",
   },
   {
     id: "corten",
@@ -261,6 +274,7 @@ export const THEMES: Theme[] = [
     base: "timber-bleached-oak",
     garage: "render-taupe",
     accent: "metal-corten",
+    roof: "roof-bronze",
   },
   {
     id: "graphite",
@@ -271,6 +285,7 @@ export const THEMES: Theme[] = [
     base: "render-charcoal",
     garage: "panel-graphite",
     accent: "metal-ribbed-silver",
+    roof: "roof-black",
   },
 ];
 

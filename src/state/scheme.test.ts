@@ -23,6 +23,8 @@ import { loadModel } from "../model/loadModel";
 import { assignWallIds, parseWallId } from "../model/wallId";
 import { LEGACY_WALL_IDS } from "../model/wallIdMigration";
 import type { HouseModel } from "../model/schema";
+import DEFAULT_SCHEME_WIRE from "./defaultScheme.json";
+import { FINISH_BY_ID, ROOF_FINISH_IDS } from "../scene/textures";
 import { paintableWalls } from "../geometry/buildWalls";
 
 const model = loadModel();
@@ -461,5 +463,64 @@ describe("surviving a model rebuild", () => {
       furniture: [],
     });
     expect(link, "a fully painted house no longer fits in a link").not.toBeNull();
+  });
+});
+
+describe("the shipped default scheme", () => {
+  /*
+   * A first-time visitor used to get a bare shell — no finishes, no furniture —
+   * which shows none of what the app does. The default is now Tommy's own
+   * "Home decor" arrangement, exported from the Saves panel and committed.
+   *
+   * It is the one scheme that cannot be fixed by the viewer, so it gets the
+   * strictest checks: it must load whole against the CURRENT model, and it must
+   * go through the same validation as anything arriving from a URL.
+   */
+  it("loads whole, with nothing dropped", () => {
+    const report = { exact: 0, remapped: 0, dropped: 0 };
+    const scheme = fromWire(DEFAULT_SCHEME_WIRE, model, report);
+    expect(report.dropped, "the shipped default names walls this model does not have").toBe(0);
+    expect(Object.keys(scheme.finishOf).length).toBe(88);
+    expect(scheme.furniture).toHaveLength(46);
+  });
+
+  it("puts furniture on both levels, so either level shows something", () => {
+    const scheme = fromWire(DEFAULT_SCHEME_WIRE, model);
+    const levels = new Set(scheme.furniture.map((p) => p.level));
+    expect([...levels].sort()).toEqual(["L1", "L2"]);
+  });
+
+  it("names only finishes that exist", () => {
+    const scheme = fromWire(DEFAULT_SCHEME_WIRE, model);
+    for (const id of new Set(Object.values(scheme.finishOf))) {
+      expect(FINISH_BY_ID.has(id), `${id} is not a finish`).toBe(true);
+    }
+    if (scheme.roofFinish) expect(ROOF_FINISH_IDS.has(scheme.roofFinish)).toBe(true);
+  });
+
+  it("paints only walls the palette actually offers", () => {
+    // A default that painted an interior partition would put a finish somewhere
+    // the viewer can never select or undo.
+    const scheme = fromWire(DEFAULT_SCHEME_WIRE, model);
+    const paintable = paintableWalls(model);
+    const stray = Object.keys(scheme.finishOf).filter((id) => !paintable.has(id));
+    expect(stray, `not paintable: ${stray.join(", ")}`).toEqual([]);
+  });
+
+  it("is too large for a share link, and that is a deliberate trade", () => {
+    /*
+     * 88 painted walls plus 46 pieces of furniture does not fit the 6 KB URL
+     * ceiling; 30 pieces would, at 5,207 characters. The alternative was to
+     * trim the arrangement until it fitted, which means deleting work someone
+     * did — so the furniture stays and "Copy link" degrades the way it already
+     * does, with a message pointing at Saves and a downloadable file.
+     *
+     * Asserted rather than left implicit so that if the format ever gets
+     * cheaper this is revisited on purpose.
+     */
+    const scheme = fromWire(DEFAULT_SCHEME_WIRE, model);
+    expect(encode(scheme)).toBeNull();
+    // The inversion still earns its keep: the same house with 30 pieces fits.
+    expect(encode({ ...scheme, furniture: scheme.furniture.slice(0, 30) })).not.toBeNull();
   });
 });

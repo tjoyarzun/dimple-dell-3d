@@ -229,7 +229,14 @@ export function Controls(props: ControlsProps) {
 
         <div className="ml-auto flex items-center gap-3">
           <span className="hidden text-[10px] text-neutral-400 sm:inline">
-            {stats.wallCount} walls · {stats.meshCount} draw calls
+            {/*
+              MESHES, not draw calls. The tally is House's own mesh count; the
+              renderer reports about three times as many calls because the
+              shadow pass draws the scene again, and the backdrop and furniture
+              are outside this count. Labelling it "draw calls" made a real
+              number describe the wrong thing.
+            */}
+            {stats.wallCount} walls · {stats.meshCount} meshes
             {reducedMotion && " · reduced motion"}
           </span>
           <IconButton onClick={onToggleOpen} title="Hide the controls">

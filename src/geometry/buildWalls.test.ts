@@ -10,8 +10,10 @@
  */
 import { describe, it, expect } from "vitest";
 import * as THREE from "three";
-import { buildWalls, paintableWalls, wallFaces, wallJoints } from "./buildWalls";
+import { buildWalls, paintableWalls, wallFaces, wallJoints, topProfile} from "./buildWalls";
 import { planOffset, frameToWorldXZ } from "./coords";
+import { roofUndersideAt } from "./roofHeight";
+import { frameToPage } from "./coords";
 import { loadModel, parseModel } from "../model/loadModel";
 
 /** Two walls: one fixed, one perpendicular whose foot is `gap` ft from its end. */
@@ -363,5 +365,61 @@ describe("interior surfaces", () => {
      * floor, so a regression that stops the probe working is caught.
      */
     expect(decided, `only ${decided} of ${model.walls.length} walls placed`).toBeGreaterThan(90);
+  });
+});
+
+describe("a wall is never taller than the roof over it", () => {
+  /*
+   * Tommy spotted the west garage wall standing proud of its own roof.
+   *
+   * `topProfile` took `Math.max(floorHeight, soffit)`, guarding against a low
+   * soffit "shortening the wall and opening a gap at the ceiling line". There
+   * is no ceiling geometry in this model, so that gap cannot exist — and the
+   * guard instead pushed seven walls through the roof, worst by 1.83 ft,
+   * wherever a roof plane sits below the level's default ceiling. Over the
+   * garage the sources genuinely disagree: A402 does not tag it so it inherits
+   * 11 ft, while A103 and the elevations put the soffit at 9.17 ft.
+   */
+  it("keeps every raked wall at or under the soffit above it", () => {
+    const model = loadModel();
+    const ceiling = new Map(model.levels.map((l) => [l.id, l.defaultCeilingHeight ?? 9]));
+    const over: string[] = [];
+    let worst = 0;
+
+    for (const wall of model.walls) {
+      if (!wall.risesToRoof) continue;
+      const frame = model.frames.find((f) => f.id === wall.frame)!;
+      const a = frameToPage(wall.start, frame);
+      const b = frameToPage(wall.end, frame);
+      const floorHeight = wall.height ?? ceiling.get(wall.level)!;
+      for (const [t, h] of topProfile(model, wall, floorHeight)) {
+        const at: [number, number] = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+        const soffit = roofUndersideAt(model, wall.level, at);
+        if (soffit === null) continue;
+        /*
+         * 0.1 ft of slack, and it is not arbitrary. `topProfile` bisects the
+         * span at soffit discontinuities and joins the samples with straight
+         * lines, so at a roof STEP one interpolated point can sit a fraction
+         * above the lower plane. The residual measures 0.041 ft — half an inch.
+         * Anything approaching a foot is the old bug returning.
+         */
+        if (h > soffit + 0.1) {
+          over.push(`${wall.id} at t=${t.toFixed(2)}: ${h.toFixed(2)} vs soffit ${soffit.toFixed(2)}`);
+          worst = Math.max(worst, h - soffit);
+        }
+      }
+    }
+    expect(over, `worst overshoot ${worst.toFixed(2)} ft — ${over.slice(0, 5).join("; ")}`).toEqual(
+      [],
+    );
+  });
+
+  it("still uses the storey height where no roof covers the wall", () => {
+    // The one case Math.max was ever right for, and the reason the fallback
+    // stays: a wall outside every roof plane has no soffit to follow.
+    const model = loadModel();
+    const wall = model.walls.find((w) => w.risesToRoof)!;
+    const far = { ...wall, start: [9000, 9000] as [number, number], end: [9020, 9000] as [number, number] };
+    for (const [, h] of topProfile(model, far, 9)) expect(h).toBeCloseTo(9, 6);
   });
 });

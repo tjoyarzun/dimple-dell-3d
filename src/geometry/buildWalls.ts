@@ -106,10 +106,27 @@ function wallHeight(model: HouseModel, wall: Wall): number {
  * does neither. Under the tower the difference is the whole storey between an
  * 11 ft wall and a 22 ft soffit.
  *
- * Never returns below `floorHeight`: a roof soffit lower than the ceiling would
- * otherwise SHORTEN the wall and open a gap at the ceiling line instead.
+ * Where a roof covers the point, the SOFFIT is the answer — not the greater of
+ * the soffit and the storey height.
+ *
+ * ⚠️ It used to be `Math.max(floorHeight, soffit)`, guarding against a soffit
+ * below the ceiling "shortening the wall and opening a gap at the ceiling
+ * line". That gap cannot exist: this model has no ceiling geometry at all, so
+ * there is no ceiling line to open a gap at. What the guard actually did was
+ * push a wall THROUGH the roof above it wherever the roof sits lower than the
+ * level's default ceiling — which is exactly what a 10 ft shed roof over a
+ * garage does against an 11 ft storey.
+ *
+ * Seven walls did that, worst 1.83 ft, and the west garage wall was visible
+ * standing proud of its own roof. The two sources genuinely disagree there:
+ * A402 does not tag the garage, so it inherits the level's 11 ft, while A103
+ * and the elevations put that roof plane's underside at 9.17 ft. The roof wins,
+ * because a wall cannot be taller than the roof over it.
+ *
+ * `floorHeight` remains the fallback for a point NO roof plane covers, which is
+ * the only case it was ever right for.
  */
-function topProfile(
+export function topProfile(
   model: HouseModel,
   wall: Wall,
   floorHeight: number,
@@ -136,7 +153,7 @@ function topProfile(
   const heightAt = (t: number): number => {
     const at: [number, number] = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
     const soffit = roofUndersideAt(model, wall.level, at);
-    return soffit === null ? floorHeight : Math.max(floorHeight, soffit);
+    return soffit === null ? floorHeight : soffit;
   };
 
   const raw: TopPoint[] = [];

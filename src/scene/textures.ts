@@ -667,6 +667,85 @@ function mottle(
   ctx.globalAlpha = 1;
 }
 
+/**
+ * A standing-seam metal roof: flat pans with a raised seam between them.
+ *
+ * Different from `ribbedMetal`, which corrugates continuously. A standing seam
+ * is mostly FLAT — a 16" pan with a single upstand at each edge — and that is
+ * the whole character of it: the pan takes the sky evenly and the seams draw
+ * two bright lines as the sun crosses. Corrugating it instead reads as an
+ * agricultural shed.
+ *
+ * Seams run up the slope, so the tile is one pan wide and long up the roof.
+ */
+function standingSeam(
+  id: string,
+  label: string,
+  colour: string,
+  swatch: string,
+  panFt = 16 / 12,
+): Finish {
+  return {
+    id,
+    label,
+    family: "Roofing",
+    tileFt: [panFt, 6],
+    roughness: 0.42,
+    metalness: 0.5,
+    swatch,
+    relief: 0.85,
+    draw: (ctx, w, h) => {
+      ctx.fillStyle = colour;
+      ctx.fillRect(0, 0, w, h);
+      // The pan: a wide, very shallow crown, so it is not a flat colour.
+      const pan = ctx.createLinearGradient(0, 0, w, 0);
+      pan.addColorStop(0, "rgba(0,0,0,0.16)");
+      pan.addColorStop(0.5, "rgba(255,255,255,0.07)");
+      pan.addColorStop(1, "rgba(0,0,0,0.16)");
+      ctx.fillStyle = pan;
+      ctx.fillRect(0, 0, w, h);
+      // The seam, at the tile edge so adjacent tiles share one upstand.
+      const seam = Math.max(1, w * 0.055);
+      const rib = ctx.createLinearGradient(0, 0, seam, 0);
+      rib.addColorStop(0, "rgba(255,255,255,0.30)");
+      rib.addColorStop(0.55, "rgba(255,255,255,0.10)");
+      rib.addColorStop(1, "rgba(0,0,0,0.34)");
+      ctx.fillStyle = rib;
+      ctx.fillRect(0, 0, seam, h);
+    },
+  };
+}
+
+/**
+ * A single-ply membrane: what a nearly flat roof is actually covered in.
+ *
+ * Almost no relief — a lap seam every few feet and nothing else. Included
+ * because five of this roof's six planes fall at 1:12, which is membrane
+ * territory, and a standing seam is the only metal that belongs at that pitch.
+ */
+function membrane(id: string, label: string, colour: string, swatch: string): Finish {
+  return {
+    id,
+    label,
+    family: "Roofing",
+    tileFt: [6, 6],
+    roughness: 0.78,
+    metalness: 0.05,
+    swatch,
+    relief: 0.25,
+    draw: (ctx, w, h) => {
+      ctx.fillStyle = colour;
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = "rgba(0,0,0,0.16)";
+      ctx.lineWidth = Math.max(1, h * 0.012);
+      ctx.beginPath();
+      ctx.moveTo(0, h - ctx.lineWidth);
+      ctx.lineTo(w, h - ctx.lineWidth);
+      ctx.stroke();
+    },
+  };
+}
+
 export const FINISHES: Finish[] = [
   {
     id: "siding-lap",
@@ -1279,12 +1358,44 @@ export const FINISHES: Finish[] = [
   paintedShiplap("paint-cream", "Cream", "#f0e7d4", 127),
   paintedShiplap("paint-fog", "Fog grey", "#b4b3ad", 129),
   paintedShiplap("paint-bronze", "Bronze brown", "#6b5a48", 131),
+
+  /*
+   * Roofing.
+   *
+   * Deliberately no asphalt shingle. Five of this roof's six planes fall at
+   * 1:12 and shingle wants 4:12 at the very least, so offering it would let the
+   * viewer put a covering on the house that could not be built — the same class
+   * of mistake as a wrong dimension, and this app exists to avoid those.
+   */
+  standingSeam("roof-zinc", "Standing seam, light zinc", "#8f979b", "#8f979b"),
+  standingSeam("roof-charcoal", "Standing seam, charcoal", "#4a4e52", "#4a4e52"),
+  standingSeam("roof-black", "Standing seam, soft black", "#33363a", "#33363a"),
+  standingSeam("roof-bronze", "Standing seam, dark bronze", "#5b4f43", "#5b4f43"),
+  standingSeam("roof-copper", "Standing seam, weathered copper", "#7d8f7e", "#7d8f7e"),
+  standingSeam("roof-galv", "Standing seam, galvanised", "#a8adaa", "#a8adaa", 12 / 12),
+  membrane("roof-membrane-grey", "Membrane, light grey", "#b9bcb8", "#b9bcb8"),
+  membrane("roof-membrane-white", "Membrane, white", "#dcdcd6", "#dcdcd6"),
 ];
 
 export const FINISH_BY_ID = new Map(FINISHES.map((f) => [f.id, f]));
 
 /** Families in the order they are declared, so the picker is stable. */
 export const FINISH_FAMILIES = [...new Set(FINISHES.map((f) => f.family))];
+
+/** The family that covers a roof rather than a wall. */
+export const ROOF_FAMILY = "Roofing";
+export const ROOF_FINISHES = FINISHES.filter((f) => f.family === ROOF_FAMILY);
+export const ROOF_FINISH_IDS = new Set(ROOF_FINISHES.map((f) => f.id));
+/**
+ * Finishes offered for WALLS — everything that is not roofing.
+ *
+ * Separated because a standing seam on a wall would be wrong here (the
+ * elevations call for siding, render and stone) and a wall finish on a 1:12
+ * roof would not shed water. Two lists, so neither picker can offer the other's
+ * materials.
+ */
+export const WALL_FINISHES = FINISHES.filter((f) => f.family !== ROOF_FAMILY);
+export const WALL_FINISH_FAMILIES = [...new Set(WALL_FINISHES.map((f) => f.family))];
 
 /**
  * Render a finish to a repeating texture.

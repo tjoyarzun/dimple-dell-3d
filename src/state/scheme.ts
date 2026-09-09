@@ -22,6 +22,8 @@
 import type { HouseModel } from "../model/schema";
 import { isLegacyWallId, resolveWallId, type IdFrame, type IdWall } from "../model/wallId";
 import { LEGACY_WALL_IDS } from "../model/wallIdMigration";
+import { ROOF_FINISH_IDS } from "../scene/textures";
+import DEFAULT_SCHEME_WIRE from "./defaultScheme.json";
 
 export interface FurniturePiece {
   /** Stable id, unique within a scheme. */
@@ -45,6 +47,15 @@ export interface Scheme {
   /** Wall id -> finish id. Absent means the wall keeps its default group. */
   finishOf: Record<string, string>;
   furniture: FurniturePiece[];
+  /**
+   * The roof covering, or absent for the model's default light zinc.
+   *
+   * One value, not a map: the roof is a single merged mesh across all six
+   * planes, and there is no drawing that says any plane is covered differently
+   * from the others — A103's notes call for standing seam throughout. Offering
+   * a finish per plane would invent a distinction the building does not have.
+   */
+  roofFinish?: string;
 }
 
 export const EMPTY_SCHEME: Scheme = { finishOf: {}, furniture: [] };
@@ -105,6 +116,8 @@ interface Wire {
   /** Legacy wall -> finish map. Still read, no longer written. */
   f?: Record<string, string>;
   p?: PieceRow[];
+  /** Roof finish id. Absent means the default. */
+  rf?: string;
 }
 
 /** Sub-inch precision is wasted bytes in a shared link. */
@@ -135,6 +148,7 @@ function toWire(s: Scheme): Wire {
       return row;
     });
   }
+  if (s.roofFinish) w.rf = s.roofFinish;
   return w;
 }
 
@@ -271,6 +285,14 @@ export function fromWire(parsed: unknown, model: HouseModel, report?: WallIdRepo
       for (const wallId of list) paint(wallId, finish);
     }
   }
+  /*
+   * Validated against the finish list, like every other id that arrives from
+   * outside. An unknown roof finish falls back to the default rather than
+   * leaving the roof with no material at all.
+   */
+  const roofFinish =
+    typeof wire.rf === "string" && ROOF_FINISH_IDS.has(wire.rf) ? wire.rf : undefined;
+
   if (report) {
     report.exact = tally.exact;
     report.remapped = tally.remapped;
@@ -303,7 +325,7 @@ export function fromWire(parsed: unknown, model: HouseModel, report?: WallIdRepo
     });
   }
 
-  return { finishOf, furniture };
+  return roofFinish ? { finishOf, furniture, roofFinish } : { finishOf, furniture };
 }
 
 /** The URL's scheme if it carries one, else whatever this browser saved. */
@@ -316,11 +338,36 @@ export function loadScheme(model: HouseModel): Scheme {
 
   try {
     const saved = window.localStorage.getItem(STORAGE_KEY);
-    if (saved) return decode(saved, model);
+    /*
+     * Any autosave wins, INCLUDING an empty one.
+     *
+     * The presence of the key is what says "this viewer has been here and this
+     * is their state". Someone who cleared every finish and reloaded must get
+     * their empty house back, not the shipped scheme reappearing as though the
+     * clear had not worked.
+     */
+    if (saved !== null) return decode(saved, model);
   } catch {
     // Private windows and blocked site data both throw here. Not an error.
   }
-  return EMPTY_SCHEME;
+  return defaultScheme(model);
+}
+
+/**
+ * What a first-time visitor sees: Tommy's own arrangement, not a bare shell.
+ *
+ * An unpainted house with no furniture is the worst possible first frame — it
+ * shows none of what the app does, and the finishes and the furniture are most
+ * of the point. So the default is a real scheme, exported from the Saves panel
+ * and committed as `defaultScheme.json`.
+ *
+ * It goes through `fromWire` like every other route in, so it is validated
+ * against the model rather than trusted. If a future rebuild moves a wall the
+ * default names, that finish is re-resolved or dropped exactly as a viewer's
+ * own save would be — the default cannot be the one path that breaks the app.
+ */
+export function defaultScheme(model: HouseModel): Scheme {
+  return fromWire(DEFAULT_SCHEME_WIRE, model);
 }
 
 export function saveScheme(scheme: Scheme): void {

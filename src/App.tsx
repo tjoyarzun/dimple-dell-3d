@@ -209,7 +209,8 @@ function Viewer({ model }: { model: HouseModel }) {
    */
   const applyTheme = useCallback(
     (theme: Theme) => {
-      setScheme((s) => ({ ...s, finishOf: themeFinishes(model, theme) }));
+      // The roof comes with the theme, like every wall finish does.
+      setScheme((s) => ({ ...s, finishOf: themeFinishes(model, theme), roofFinish: theme.roof }));
     },
     [model],
   );
@@ -430,6 +431,21 @@ function Viewer({ model }: { model: HouseModel }) {
     setRecentreNonce((n) => n + 1);
   }, []);
 
+  /*
+   * The roof takes one covering for the whole mesh, so this is a single value
+   * rather than an entry in `finishOf`. Undefined means the model's default.
+   */
+  const setRoofFinish = useCallback(
+    (finishId: string | undefined) =>
+      setScheme((s) => {
+        const next = { ...s };
+        if (finishId === undefined) delete next.roofFinish;
+        else next.roofFinish = finishId;
+        return next;
+      }),
+    [],
+  );
+
   const onStats = useCallback((s: { wallCount: number; meshCount: number }) => setStats(s), []);
   const onExitWalk = useCallback(() => setWalkLevel(null), []);
   const onWalkLevelChange = useCallback((id: string) => setWalkLevel(id), []);
@@ -478,6 +494,7 @@ function Viewer({ model }: { model: HouseModel }) {
           view={view}
           showRoof={showRoof}
           finishOf={scheme.finishOf}
+          roofFinish={scheme.roofFinish}
           onPickWall={onPickWall}
           recentreNonce={recentreNonce}
           furniture={scheme.furniture}
@@ -739,6 +756,8 @@ function Viewer({ model }: { model: HouseModel }) {
           onAssignKind={assignKind}
           onClearAll={() => setScheme((s) => ({ ...s, finishOf: {} }))}
           onApplyTheme={applyTheme}
+          roofFinish={scheme.roofFinish}
+          onRoofFinish={setRoofFinish}
           onClose={() => setShowFinishes(false)}
         />
       )}
