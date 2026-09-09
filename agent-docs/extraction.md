@@ -769,6 +769,34 @@ without `--force` precisely because it is hand-corrected, and a rebuild would
 also risk renumbering walls, which are the keys saved schemes are stored
 against.
 
+## Furniture: assembled shapes, procedurally
+
+`src/furniture/shapes.ts` holds ~30 recipe builders mapped onto the catalogue's
+72 kinds — a sofa is a plinth, cushions, a back and two arms; a bed is a frame,
+mattress, headboard and pillows. Procedural for the same reasons the wall
+finishes are, plus one specific to furniture: **every part is a FRACTION of the
+piece's own footprint**, so one recipe fits a king bed and a twin, and any
+piece can still be resized. A downloaded model has its proportions baked in and
+would have to be fought on every resize.
+
+⚠️ **Nothing may leave the unit box** — x and z in [-0.5, 0.5], y in [0, 1].
+The whole point of furniture here is "does a king bed fit, with room to walk
+round it", and that answer is worthless if a piece is not the size the
+catalogue declares. `shapes.test.ts` asserts it per part AND on the built
+geometry's bounds, for every kind. It earned its keep immediately: the first
+run found **17 overhangs** in these recipes — fridge doors, handles, sauna
+slats, a treadmill console through its own ceiling.
+
+⚠️ **One mesh and one material per piece, still.** The shading that separates a
+cushion from a leg is baked into VERTEX COLOURS, not carried by extra
+materials — a material per part would have cost more draw calls for thirty
+pieces of furniture than the entire rest of the house. The material's `color`
+must stay white, because three MULTIPLIES it by the vertex colour.
+
+Convention: **the back of a piece is at -z.** A headboard, a sofa back and a
+cistern all sit there, so a piece dropped at rotation 0 has its back to plan
+north. Asserted, because it is what "rotation 0" means.
+
 ## Rendering pitfalls that cost real time
 
 Recorded because none of them announced itself, and all three looked like
