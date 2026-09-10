@@ -1204,6 +1204,47 @@ stands between the camera and the stair, flush with the guard rail at the foot o
 geometry is defensible and no defect has been substantiated.** From the west you see a tall raked
 concrete wall with a rail above it and no stair, which reads as a floating rail and is not one.
 
+### Resolved, from Tommy's own reading of the drawing
+
+He supplied it: *"the wall should fill up to the railing until the 90 degree turn around the
+foundation of the driveway down to the ADU. The corner is what starts the angle down of the wall."*
+
+That is a statement about which grade the wall retains, and it makes `stairwellProfile` wrong in a
+way no amount of staring at the render would have found. The function made a wall follow the stair
+beside it for the wall's whole length. But **a stair is what happens inside a cut, and the wall is
+what holds the earth outside it.** Where the far side is the driveway, and the driveway is flat —
+the schema says so: "no spot elevations, so the driveway is flat rather than sloped" — the wall has
+to stand its full height however far the stair has descended alongside.
+
+The west run is an L, and the corner is where the answer changes:
+
+| leg | wall | bearing | was | now |
+|---|---|---|---|---|
+| west | `W-L1-570x259-170` | 260° | 13.52 → 7.30 | 14.00 flat |
+| west | `W-L1-579x261-170` | 260° | 7.30 → 7.30 | 14.00 flat |
+| **corner** at (−583.0, 261.3) | | 260°→170° | | |
+| north | `W-L1-582x266-080` | 170° | 6.35 → 4.91 | unchanged |
+| north | `W-L1-580x278-080` | 170° | 4.91 → 3.48 | unchanged |
+
+`retainsUpperLevel` in `buildWalls.ts` decides it by probing 2 ft off the centreline for a surface
+belonging to a higher level — L2 deck, L2 slab, or the driveway. Derived from the drawing rather
+than typed in, and asked of the **run** rather than the wall: the L2 deck raster stops about 4 ft
+short of the corner, so the last stretch has nothing beside it and would rake alone, stepping a
+straight wall down six feet in its own middle. `collinearRun` gathers walls through shared
+endpoints while the bearing holds, which is what makes the 90° corner the boundary.
+
+⚠️ **Still open: whether the wall should stop at the rail or pass it.** Holding the full 14 ft puts
+the wall 2.9–6.2 ft above the guard rail's top along that leg, so the rail is buried in it. "Fill up
+to the railing" could equally mean the top should land at the rail's foot. Not guessed — asked.
+
+⚠️ **A second candidate on the stair's other side.** `W-L1-569x263-170-a` and `-b` flank the stair
+at plan Y ≈ 263 with `height: null` → a flat 9 ft, `stairwell: false`, and `risesToRoof: true`
+(which does nothing on L1, per above). Rails #22/#23 run alongside with their tops going 7.78 →
+10.65, so against a flat 9 ft wall the rail is buried at the low end and stands 1.65 ft clear at
+the high end, **crossing the wall's top edge partway along** — which is what a rail emerging from a
+wall looks like. If they raked with S3 they would go 9.00 → 7.30. Unresolved which of the two this
+report was about.
+
 **Two process notes, which are the real output here.**
 
 1. Every mesh was `(unnamed)` until this investigation. `pick` reported a height and nothing else,

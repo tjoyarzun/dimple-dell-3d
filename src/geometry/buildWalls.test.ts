@@ -10,11 +10,20 @@
  */
 import { describe, it, expect } from "vitest";
 import * as THREE from "three";
-import { buildWalls, paintableWalls, wallFaces, wallJoints, topProfile} from "./buildWalls";
+import {
+  buildWalls,
+  paintableWalls,
+  wallFaces,
+  wallJoints,
+  topProfile,
+  retainsUpperLevel,
+  collinearRun,
+} from "./buildWalls";
 import { planOffset, frameToWorldXZ } from "./coords";
 import { roofUndersideAt } from "./roofHeight";
 import { frameToPage } from "./coords";
 import { loadModel, parseModel } from "../model/loadModel";
+import type { HouseModel } from "../model/schema";
 
 /** Two walls: one fixed, one perpendicular whose foot is `gap` ft from its end. */
 function corner(gap: number) {
@@ -421,5 +430,96 @@ describe("a wall is never taller than the roof over it", () => {
     const wall = model.walls.find((w) => w.risesToRoof)!;
     const far = { ...wall, start: [9000, 9000] as [number, number], end: [9020, 9000] as [number, number] };
     for (const [, h] of topProfile(model, far, 9)) expect(h).toBeCloseTo(9, 6);
+  });
+});
+
+/**
+ * The west (ADU) stairwell: a retaining wall follows the GRADE, not the stair.
+ *
+ * Reported as "the external stairwell on the west side has a floating railing
+ * and the wall is incorrectly rendered", and the railing turned out to be
+ * innocent — its feet sit exactly on the tread tops. What was wrong is that
+ * `stairwellProfile` made the wall follow the stair beside it for the wall's
+ * whole length, so the wall fell away westward while the driveway it holds back
+ * stayed flat. The guard rail, correctly on the stair, was left standing over
+ * a wall that had already dropped six feet, which reads as a rail in mid-air.
+ *
+ * The building, per Tommy: the wall stands full height up to the 90 degree turn
+ * around the driveway foundation, and the corner is what starts the angle down
+ * toward the ADU.
+ */
+describe("a site wall holds back the grade, not the stair", () => {
+  const runOf = (model: HouseModel, id: string) =>
+    collinearRun(model, model.walls.find((w) => w.id === id)!)
+      .map((w) => w.id)
+      .sort();
+
+  it("splits the west L into two runs at the corner", () => {
+    /*
+     * The run is (-563.9,258.0) -> (-575.6,260.0) -> (-583.0,261.3), a 90
+     * degree turn, then north to (-578.9,284.3). The extraction splits each
+     * leg in two where the linework breaks, so the property has to be gathered
+     * across a run rather than asked of one wall.
+     */
+    const model = loadModel();
+    const west = ["W-L1-570x259-170", "W-L1-579x261-170"].sort();
+    const north = ["W-L1-580x278-080", "W-L1-582x266-080"].sort();
+
+    expect(runOf(model, "W-L1-570x259-170")).toEqual(west);
+    expect(runOf(model, "W-L1-579x261-170")).toEqual(west);
+    expect(runOf(model, "W-L1-582x266-080")).toEqual(north);
+    expect(runOf(model, "W-L1-580x278-080")).toEqual(north);
+  });
+
+  it("holds the leg beside the driveway at full height, and rakes past the corner", () => {
+    const model = loadModel();
+    // The reported defect, as an assertion.
+    for (const id of ["W-L1-570x259-170", "W-L1-579x261-170"]) {
+      const wall = model.walls.find((w) => w.id === id)!;
+      expect(retainsUpperLevel(model, wall), `${id} should hold full height`).toBe(true);
+    }
+    // And two-sided: past the corner nothing upper remains, so the fall with
+    // the stair has to survive. Without this the fix would just flatten every
+    // site wall in the model, which is a different wrong answer.
+    for (const id of ["W-L1-582x266-080", "W-L1-580x278-080"]) {
+      const wall = model.walls.find((w) => w.id === id)!;
+      expect(retainsUpperLevel(model, wall), `${id} should still rake`).toBe(false);
+    }
+  });
+
+  it("only reaches the far leg through the corner, which it must not", () => {
+    // Guards the bearing gate in `collinearRun`. Drop it and the whole L
+    // becomes one run, both legs hold full height, and the angle down to the
+    // ADU disappears.
+    const model = loadModel();
+    expect(runOf(model, "W-L1-570x259-170")).not.toContain("W-L1-582x266-080");
+    expect(runOf(model, "W-L1-582x266-080")).not.toContain("W-L1-570x259-170");
+  });
+
+  it("needs the run to carry it: the last stretch before the corner has nothing beside it", () => {
+    /*
+     * `W-L1-579x261-170` is the 7.5 ft stretch that meets the corner, and the
+     * L2 deck raster stops about 4 ft short of it — probed on its own it finds
+     * no upper surface at any of five samples on either side. It holds full
+     * height only because it shares a run with `W-L1-570x259-170`, which does.
+     * Without that, a straight wall would step down 6 ft in its own middle.
+     */
+    const model = loadModel();
+    const alone = model.walls.find((w) => w.id === "W-L1-579x261-170")!;
+    expect(collinearRun(model, alone).map((w) => w.id)).toContain("W-L1-570x259-170");
+    expect(retainsUpperLevel(model, alone)).toBe(true);
+  });
+
+  it("says no for a wall standing nowhere near an upper surface", () => {
+    // The predicate must be capable of returning false, on a wall moved well
+    // off the site rather than on one chosen to suit the answer.
+    const model = loadModel();
+    const wall = model.walls.find((w) => w.stairwell)!;
+    const far = {
+      ...wall,
+      start: [9000, 9000] as [number, number],
+      end: [9020, 9000] as [number, number],
+    };
+    expect(retainsUpperLevel(model, far)).toBe(false);
   });
 });
