@@ -1204,48 +1204,32 @@ stands between the camera and the stair, flush with the guard rail at the foot o
 geometry is defensible and no defect has been substantiated.** From the west you see a tall raked
 concrete wall with a rail above it and no stair, which reads as a floating rail and is not one.
 
-### Resolved, from Tommy's own reading of the drawing
+### Resolved: the rail follows the WALL, not the stair
 
-He supplied it: *"the wall should fill up to the railing until the 90 degree turn around the
-foundation of the driveway down to the ADU. The corner is what starts the angle down of the wall."*
+Tommy read it off A201/A202 and it is unambiguous there: the concrete cheek wall descends with the
+stair, and the guard rail (`E-15`) sits **on top of** the concrete (`E-19`), both at the same angle.
+His first reading — that the wall should fill up to the rail — he corrected himself: the wall's
+descent was already right. It was the rail that was in the wrong place.
 
-That is a statement about which grade the wall retains, and it makes `stairwellProfile` wrong in a
-way no amount of staring at the render would have found. The function made a wall follow the stair
-beside it for the wall's whole length. But **a stair is what happens inside a cut, and the wall is
-what holds the earth outside it.** Where the far side is the driveway, and the driveway is flat —
-the schema says so: "no spot elevations, so the driveway is flat rather than sloped" — the wall has
-to stand its full height however far the stair has descended alongside.
+`stairwellProfile` puts a stairwell wall's top at `stair + STAIRWELL_GUARD_FT`, deliberately: the
+concrete IS the barrier. `buildFeatures` was putting the rail's foot at the stair's own surface, so
+the rail sat **exactly 3 ft low**, buried in the wall with only its top edge grazing the coping.
+Measured on all four rails that stand on a raked wall, the offset was 3.00, 3.00, 3.30, 3.30 ft.
+What showed was the last inch of a rail and nothing holding it up.
 
-The west run is an L, and the corner is where the answer changes:
+`railOnWall` in `buildFeatures.ts` now finds the wall carrying a rail — within half its thickness
+plus 0.4 ft, for 60% of the run — and takes that wall's top as the rail's foot, via `wallTopAt`
+exported from `buildWalls.ts`. Gated on `wall.stairwell`, so only a wall whose top actually rakes
+counts: reading a flat wall's top there would lift every terrace rail onto its parapet by a whole
+storey. Four of forty rails change, all on the west stair, which is also every `stairwell` wall in
+the model.
 
-| leg | wall | bearing | was | now |
-|---|---|---|---|---|
-| west | `W-L1-570x259-170` | 260° | 13.52 → 7.30 | 14.00 flat |
-| west | `W-L1-579x261-170` | 260° | 7.30 → 7.30 | 14.00 flat |
-| **corner** at (−583.0, 261.3) | | 260°→170° | | |
-| north | `W-L1-582x266-080` | 170° | 6.35 → 4.91 | unchanged |
-| north | `W-L1-580x278-080` | 170° | 4.91 → 3.48 | unchanged |
+⚠️ **The two elevations also confirm the level datums** independently of the header parse:
+`SECOND LEVEL 0'-0"`, `FIRST LEVEL -11'-0"`, `T.O. FOOTING -12'-4"`, and `34'-8 7/8"` /
+`28'-8 7/8"` overall building height against a `35'-0"` maximum. The model already uses the first
+three. The overall height is a fourth number nothing reads, and it bounds the roof question above.
 
-`retainsUpperLevel` in `buildWalls.ts` decides it by probing 2 ft off the centreline for a surface
-belonging to a higher level — L2 deck, L2 slab, or the driveway. Derived from the drawing rather
-than typed in, and asked of the **run** rather than the wall: the L2 deck raster stops about 4 ft
-short of the corner, so the last stretch has nothing beside it and would rake alone, stepping a
-straight wall down six feet in its own middle. `collinearRun` gathers walls through shared
-endpoints while the bearing holds, which is what makes the 90° corner the boundary.
-
-⚠️ **Still open: whether the wall should stop at the rail or pass it.** Holding the full 14 ft puts
-the wall 2.9–6.2 ft above the guard rail's top along that leg, so the rail is buried in it. "Fill up
-to the railing" could equally mean the top should land at the rail's foot. Not guessed — asked.
-
-⚠️ **A second candidate on the stair's other side.** `W-L1-569x263-170-a` and `-b` flank the stair
-at plan Y ≈ 263 with `height: null` → a flat 9 ft, `stairwell: false`, and `risesToRoof: true`
-(which does nothing on L1, per above). Rails #22/#23 run alongside with their tops going 7.78 →
-10.65, so against a flat 9 ft wall the rail is buried at the low end and stands 1.65 ft clear at
-the high end, **crossing the wall's top edge partway along** — which is what a rail emerging from a
-wall looks like. If they raked with S3 they would go 9.00 → 7.30. Unresolved which of the two this
-report was about.
-
-**Two process notes, which are the real output here.**
+**Three process notes, which are the real output here.**
 
 1. Every mesh was `(unnamed)` until this investigation. `pick` reported a height and nothing else,
    so "what is this pixel" could only be answered by eye — and was answered wrongly four times.
@@ -1254,6 +1238,10 @@ report was about.
    thing it was pointed at* — sampling a rail's endpoints when the span was in question, computing
    a wall's top with the wrong branch, comparing two profiles by index instead of by position. A
    green diagnostic is worth nothing until you know it would have gone red.
+3. The same shape nearly shipped in the FIX. Five tests of `railOnWall` all passed with the wiring
+   torn out of `buildFeatures`, because they exercised the function directly and asserted nothing
+   about the geometry that consumes it. Only mutation-testing the call site found it. Every one of
+   these tests is now checked against a mutation that should break it.
 
 ## What this does not solve
 

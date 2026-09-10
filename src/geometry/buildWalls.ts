@@ -12,7 +12,6 @@ import type { HouseModel, Wall } from "../model/schema";
 import { frameToWorldXZ, frameToPage, planOffset, type PlanOffset } from "./coords";
 import { roofUndersideAt } from "./roofHeight";
 import { rakeProfile, stairAlong, stairProfile } from "./stairHeight";
-import { bearingGap } from "../model/wallId";
 
 export type WallGroup = "exterior" | "interior" | "foundation";
 
@@ -394,154 +393,13 @@ export function wallAtPoint(
 /** Guard above the ground a stairwell wall retains. A002: 36" minimum. */
 const STAIRWELL_GUARD_FT = 3;
 
-/** How far off a wall's centreline to look for the ground it holds back. */
-const RETAIN_PROBE_FT = 2;
-
-/** Endpoints closer than this are the same corner. */
-const RUN_JOIN_FT = 1.5;
-
-/** Bearings within this agree, so the walls are one straight run. */
-const RUN_BEARING_DEG = 8;
-
-/** A wall's plan segment, or null when its frame is missing. */
-function planSegment(
-  model: HouseModel,
-  wall: Wall,
-): { a: [number, number]; b: [number, number] } | null {
-  const frame = model.frames.find((f) => f.id === wall.frame);
-  if (!frame) return null;
-  return { a: frameToPage(wall.start, frame), b: frameToPage(wall.end, frame) };
-}
-
-/** Line bearing in 0..180, so a run reversed end for end still matches. */
-function lineBearing(a: readonly [number, number], b: readonly [number, number]): number {
-  return ((((Math.atan2(b[0] - a[0], b[1] - a[1]) * 180) / Math.PI) % 180) + 180) % 180;
-}
-
-/** Is `p` inside any of these plan rectangles? */
-function inRects(
-  p: readonly [number, number],
-  rects: readonly (readonly [number, number, number, number])[],
-): boolean {
-  return rects.some(
-    (r) => p[0] >= r[0] && p[0] <= r[0] + r[2] && p[1] >= r[1] && p[1] <= r[1] + r[3],
-  );
-}
-
-/**
- * Every wall on the same straight run as this one, itself included.
- *
- * Walks outward through shared endpoints while the bearing holds, and stops at
- * a corner. The extraction splits a single drawn run into several walls
- * wherever the linework breaks, so a property of the RUN — like what it holds
- * back — has to be gathered across all of them.
- */
-export function collinearRun(model: HouseModel, wall: Wall): Wall[] {
-  const seg = planSegment(model, wall);
-  if (!seg) return [wall];
-  const bearing = lineBearing(seg.a, seg.b);
-
-  const same = model.walls.filter((w) => {
-    if (w.level !== wall.level) return false;
-    const s = planSegment(model, w);
-    return s !== null && bearingGap(lineBearing(s.a, s.b), bearing) <= RUN_BEARING_DEG;
-  });
-
-  const run = [wall];
-  const ends: [number, number][] = [seg.a, seg.b];
-  let grew = true;
-  while (grew) {
-    grew = false;
-    for (const w of same) {
-      if (run.includes(w)) continue;
-      const s = planSegment(model, w);
-      if (!s) continue;
-      for (const e of ends) {
-        for (const c of [s.a, s.b]) {
-          if (Math.hypot(e[0] - c[0], e[1] - c[1]) > RUN_JOIN_FT) continue;
-          run.push(w);
-          ends.push(s.a, s.b);
-          grew = true;
-          break;
-        }
-        if (grew) break;
-      }
-    }
-  }
-  return run;
-}
-
-/**
- * Does this wall's run hold back a surface belonging to a HIGHER level?
- *
- * This is the question `stairwellProfile` was getting wrong. It made a wall
- * follow the stair beside it for the wall's whole length — but the stair is
- * what happens INSIDE a cut, and the wall is what holds the earth outside it.
- * Where the far side is the driveway, the driveway is flat (the model carries
- * no spot elevations for it, and says so in the schema), so the wall has to
- * stand its full height however far the stair has descended alongside.
- *
- * The west (ADU) run is the case that found this. It is an L: two collinear
- * walls running west, a 90 degree corner, then two running north down to the
- * ADU. The west leg has the L2 deck against it the whole way, so it holds full
- * height; past the corner nothing upper remains, so it falls with the stair.
- * That is exactly what the drawing shows — the corner is what starts the angle
- * down — and it is derived here rather than typed in.
- *
- * Asked of the RUN, not the wall. The L2 deck raster stops about 4 ft short of
- * the corner, so the last stretch before it has nothing beside it and would
- * rake on its own, leaving a step in the middle of a straight wall.
- */
-export function retainsUpperLevel(model: HouseModel, wall: Wall): boolean {
-  const floor = model.levels.find((l) => l.id === wall.level)?.elevation;
-  if (floor === undefined) return false;
-
-  // Every plan surface belonging to a level above this one.
-  const upper: (readonly [number, number, number, number])[] = [];
-  for (const level of model.levels) {
-    if (level.elevation <= floor) continue;
-    upper.push(...level.deck, ...level.slab);
-  }
-  if (model.driveway.rects.length > 0) {
-    const at = model.levels.find((l) => l.id === model.driveway.level);
-    if (at && at.elevation > floor) upper.push(...model.driveway.rects);
-  }
-  if (upper.length === 0) return false;
-
-  for (const w of collinearRun(model, wall)) {
-    const seg = planSegment(model, w);
-    if (!seg) continue;
-    const len = Math.hypot(seg.b[0] - seg.a[0], seg.b[1] - seg.a[1]);
-    if (len < 0.1) continue;
-    // Unit normal, so both sides can be probed.
-    const nx = -(seg.b[1] - seg.a[1]) / len;
-    const ny = (seg.b[0] - seg.a[0]) / len;
-
-    for (const side of [1, -1]) {
-      let hits = 0;
-      const ts = [0.1, 0.3, 0.5, 0.7, 0.9];
-      for (const t of ts) {
-        const p: [number, number] = [
-          seg.a[0] + (seg.b[0] - seg.a[0]) * t + nx * RETAIN_PROBE_FT * side,
-          seg.a[1] + (seg.b[1] - seg.a[1]) * t + ny * RETAIN_PROBE_FT * side,
-        ];
-        if (inRects(p, upper)) hits++;
-      }
-      // A majority, so a corner clipping one sample does not decide it.
-      if (hits > ts.length / 2) return true;
-    }
-  }
-  return false;
-}
-
 /**
  * Heights along a stairwell wall's top, following the stair beside it.
  *
  * Returns heights above the wall's own floor, like `topProfile`, so the same
  * shape builder handles both. Falls back to a flat top when the wall turns out
  * not to run along any one stair — better a wall that is too tall than one
- * whose top wanders to a height nothing supports — and also when the run holds
- * back an upper level, which is `retainsUpperLevel`'s job to say.
+ * whose top wanders to a height nothing supports.
  */
 function stairwellProfile(
   model: HouseModel,
@@ -555,14 +413,6 @@ function stairwellProfile(
   const b = frameToPage(wall.end, frame);
   // A low fraction: these are gated by `Wall.stairwell` already, and the
   // runs carry on past the well. See stairAlong.
-  /*
-   * A run holding back an upper level does not follow the stair down. See
-   * `retainsUpperLevel` — this is the whole reason the west stairwell read as
-   * a floating railing: the wall fell away with the stair while the driveway
-   * it retains stayed flat, so the guard was left standing over nothing.
-   */
-  if (retainsUpperLevel(model, wall)) return null;
-
   const stairId = stairAlong(model, a, b, 4, 0.15, wall.level);
   if (stairId === null) return null;
 
@@ -577,6 +427,50 @@ function stairwellProfile(
     // given: the drop it retains is the most it can ever need.
     Math.max(STAIRWELL_GUARD_FT, Math.min(flat, topFt - floorFt + STAIRWELL_GUARD_FT)),
   ]);
+}
+
+/**
+ * A wall's top height above its own floor, at fraction `t` along it.
+ *
+ * The same branch the geometry takes, exported so a RAILING can sit on the
+ * wall that carries it. `buildFeatures` was putting a guard rail's foot at the
+ * stair's own level, which is 3 ft below the top of the stairwell wall beside
+ * it — `stairwellProfile` deliberately adds `STAIRWELL_GUARD_FT` so the
+ * concrete itself makes the guard. The rail therefore ended up buried inside
+ * the wall with only its top edge grazing the coping, which is what read as a
+ * rail hanging in mid-air: you saw the last inch of it and none of what holds
+ * it up.
+ *
+ * Per Tommy, off the elevation: the wall's descent is right, and the railing
+ * follows that same angle. So the rail's foot is this.
+ */
+export function wallTopAt(model: HouseModel, wall: Wall, t: number): number {
+  const level = model.levels.find((l) => l.id === wall.level);
+  const flat = wallHeight(model, wall);
+  const profile = wall.stairwell
+    ? level
+      ? stairwellProfile(model, wall, level.elevation, flat)
+      : null
+    : wall.risesToRoof
+      ? topProfile(model, wall, flat)
+      : null;
+  if (!profile || profile.length === 0) return flat;
+
+  // The profile is sparse and unevenly spaced (a roof step inserts two points
+  // a hair apart), so interpolate between the bracketing samples rather than
+  // indexing by a fraction of the array.
+  const u = Math.max(0, Math.min(1, t));
+  let lo = profile[0]!;
+  let hi = profile[profile.length - 1]!;
+  for (let i = 1; i < profile.length; i++) {
+    if (profile[i]![0] >= u) {
+      lo = profile[i - 1]!;
+      hi = profile[i]!;
+      break;
+    }
+  }
+  const span = hi[0] - lo[0];
+  return span <= 0 ? hi[1] : lo[1] + ((u - lo[0]) / span) * (hi[1] - lo[1]);
 }
 
 /**
