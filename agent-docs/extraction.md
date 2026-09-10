@@ -1204,7 +1204,39 @@ stands between the camera and the stair, flush with the guard rail at the foot o
 geometry is defensible and no defect has been substantiated.** From the west you see a tall raked
 concrete wall with a rail above it and no stair, which reads as a floating rail and is not one.
 
-### Resolved: the rail follows the WALL, not the stair
+### ⚠️ Retracted the next day: the rail follows the STAIR
+
+The section below is wrong and is kept because the reasoning is the instructive
+part. Tommy, looking at the east stairwell rendered: *"the railings should
+follow the stairs NOT the walls. If you can't fix them just remove them."*
+
+What the elevation reading missed is that `stairwellProfile` **already adds
+`STAIRWELL_GUARD_FT`** so the concrete cheek wall IS the barrier. The rail on
+the concrete in A201/A202 and the wall's own top are the same 3 ft of guard
+drawn once. Putting the model's separate 3 ft railing on top of that stacked
+two barriers and left the rail hanging 3 ft above the flight — worse than the
+state it replaced, and the third wrong answer in a row on this one feature.
+
+Measuring all forty rails against whatever sits under them, rather than
+reasoning from a sheet, then found the two defects that were actually there:
+
+| | count | what |
+|---|---|---|
+| entirely inside a taller wall | **11 of 40** | a guard drawn twice: buried in the concrete and fighting its faces for the depth buffer. What showed was whichever fragments won the depth test, which is most of what "floating" looked like. Dropped. |
+| impossible rake | **2** | `stairProfile` answers with the nearest TREAD, so a short stub at a SWITCHBACK samples both flights. Railing #3 is 0.8 ft long and its foot dropped 9.6 ft across it — a rake of 11.5 against a 7"/8" stair's 0.875. Flat instead. |
+| partly inside a wall | 8 | between 1 and 5 samples of 11 — real rails at the top of a cheek wall. **Kept**, and a test says so, because dropping these would be louder than the bug. |
+
+L1 railing geometry went 39,384 -> 22,716 vertices, L2 5,904 -> 3,564.
+
+**Still open, stated with its numbers.** Rails #22 and #23 run along
+`W-L1-569x263-170-a`/`-b`, which are flat at 9 ft (`height: null`,
+`stairwell: false`). Their tops go 7.78 -> 10.65, so each crosses the wall's
+top edge partway along: buried at the low end, standing 1.65 ft clear at the
+high end. That is what a rail emerging from a wall looks like, and it is not
+fixable from the rail — either those two walls should rake with S3 (they would
+go 9.00 -> 7.30) or the two rails should go. Not decided here.
+
+### Superseded: the rail follows the WALL, not the stair
 
 Tommy read it off A201/A202 and it is unambiguous there: the concrete cheek wall descends with the
 stair, and the guard rail (`E-15`) sits **on top of** the concrete (`E-19`), both at the same angle.

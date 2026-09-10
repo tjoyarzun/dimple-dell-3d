@@ -430,50 +430,6 @@ function stairwellProfile(
 }
 
 /**
- * A wall's top height above its own floor, at fraction `t` along it.
- *
- * The same branch the geometry takes, exported so a RAILING can sit on the
- * wall that carries it. `buildFeatures` was putting a guard rail's foot at the
- * stair's own level, which is 3 ft below the top of the stairwell wall beside
- * it — `stairwellProfile` deliberately adds `STAIRWELL_GUARD_FT` so the
- * concrete itself makes the guard. The rail therefore ended up buried inside
- * the wall with only its top edge grazing the coping, which is what read as a
- * rail hanging in mid-air: you saw the last inch of it and none of what holds
- * it up.
- *
- * Per Tommy, off the elevation: the wall's descent is right, and the railing
- * follows that same angle. So the rail's foot is this.
- */
-export function wallTopAt(model: HouseModel, wall: Wall, t: number): number {
-  const level = model.levels.find((l) => l.id === wall.level);
-  const flat = wallHeight(model, wall);
-  const profile = wall.stairwell
-    ? level
-      ? stairwellProfile(model, wall, level.elevation, flat)
-      : null
-    : wall.risesToRoof
-      ? topProfile(model, wall, flat)
-      : null;
-  if (!profile || profile.length === 0) return flat;
-
-  // The profile is sparse and unevenly spaced (a roof step inserts two points
-  // a hair apart), so interpolate between the bracketing samples rather than
-  // indexing by a fraction of the array.
-  const u = Math.max(0, Math.min(1, t));
-  let lo = profile[0]!;
-  let hi = profile[profile.length - 1]!;
-  for (let i = 1; i < profile.length; i++) {
-    if (profile[i]![0] >= u) {
-      lo = profile[i - 1]!;
-      hi = profile[i]!;
-      break;
-    }
-  }
-  const span = hi[0] - lo[0];
-  return span <= 0 ? hi[1] : lo[1] + ((u - lo[0]) / span) * (hi[1] - lo[1]);
-}
-
-/**
  * How far each wall's ends grow into their neighbours — see `MAX_JOINT_FT`.
  *
  * Computed once for the whole model rather than per wall, because it is an

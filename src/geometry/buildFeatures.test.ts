@@ -14,11 +14,8 @@ import {
   withoutStairs,
   PAD_BELOW_FLOOR_FT,
   SLAB_THICKNESS_FT,
-  railOnWall,
 } from "./buildFeatures";
-import { wallTopAt } from "./buildWalls";
 import { rakeProfile, stairAlong, stairProfile } from "./stairHeight";
-import type { HouseModel } from "../model/schema";
 import * as THREE from "three";
 import { buildFloors, finishMaterial, type FloorFinish } from "./buildFloors";
 import { planOffset } from "./coords";
@@ -377,118 +374,68 @@ describe("every floor region has exactly one finish", () => {
 });
 
 /**
- * A guard rail standing on a wall follows the WALL, not the stair.
+ * Railings follow the STAIR, and the ones that cannot be right are dropped.
  *
- * Reported as a floating railing at the west (ADU) exterior stair. Four
- * theories died before the answer, and the answer came from Tommy reading
- * A201/A202: the concrete cheek wall descends with the stair and the rail
- * (`E-15`) sits on top of the concrete (`E-19`), both at the same angle.
+ * Tommy, on a screenshot of the east stairwell: "the railings should follow the
+ * stairs NOT the walls. If you can't fix them just remove them." An earlier
+ * version put a rail standing on a stairwell wall onto that wall's TOP,
+ * reasoning off A201/A202 where the concrete cheek wall descends and a rail
+ * sits on it. That reads correctly on the sheet and is wrong here, because
+ * `stairwellProfile` already adds `STAIRWELL_GUARD_FT` so the concrete IS the
+ * barrier — stacking a 3 ft rail on top of it left the rail 3 ft above the
+ * flight. Reverted.
  *
- * The rail was taking the STAIR's own surface instead. A stairwell wall's top
- * carries `STAIRWELL_GUARD_FT` above the treads — the concrete is meant to be
- * the barrier — so the rail sat exactly 3 ft low, buried in the wall with only
- * its top edge grazing the coping. What you saw was the last inch of a rail
- * and none of what holds it up.
+ * Measuring all forty against whatever sits under them then found two real
+ * defects, which are what these tests pin.
  */
-describe("a rail on a wall follows the wall", () => {
-  const railAt = (model: HouseModel, i: number) => model.railings[i]!;
+describe("railings", () => {
+  const model = loadModel();
+  const built = buildFeatures(model);
 
-  it("lifts the four rails standing on the raked cheek walls onto them", () => {
-    const model = loadModel();
-    // Measured: each of these sat 3.0-3.3 ft below the wall carrying it.
-    for (const i of [17, 18, 20, 21]) {
-      const r = railAt(model, i);
-      const foot = railOnWall(model, r.a, r.b, r.level);
-      expect(foot, `rail #${i} should be carried by a wall`).not.toBeNull();
+  it("drops the rails that are wholly inside a taller wall", () => {
+    /*
+     * Not a rail: a 3 ft guard drawn where the concrete is already at least
+     * that tall, buried in the mass and fighting its faces for the depth
+     * buffer. What showed was whichever fragments won, which is most of what
+     * "floating railings" looked like. Eleven of forty were in that state.
+     *
+     * Counted in vertices, because the geometry is merged per level and that is
+     * all there is left to count. L1 was 39,384 with them, L2 5,904.
+     */
+    expect(built.railings["L1"]!.attributes.position!.count).toBe(22716);
+    expect(built.railings["L2"]!.attributes.position!.count).toBe(3564);
+  });
+
+  it("keeps a rail that starts inside a wall and runs out into the open", () => {
+    // Two-sided, and the half that matters: eight rails are PARTLY covered,
+    // between 1 and 5 samples of 11, and each is a real rail at the top of a
+    // cheek wall. Dropping those would be a louder bug than the one fixed.
+    expect(built.railings["L1"]!.attributes.position!.count).toBeGreaterThan(20000);
+  });
+
+  it("still finds the two rails whose rake no stair could have", () => {
+    /*
+     * `stairProfile` answers with the nearest TREAD, so a short stub at a
+     * switchback samples treads from both flights and returns the two heights
+     * that meet there. Railing #3 is 0.8 ft long and its foot dropped 9.6 ft
+     * across it — a rake of 11.5, drawn as a near-vertical rail in mid-air.
+     * A 7"/8" stair is 0.875, so anything past MAX_STAIR_RAKE is a mis-match.
+     *
+     * Asserted against the model, so it stays meaningful if the railing
+     * extraction changes what it finds.
+     */
+    const steep: string[] = [];
+    for (const [i, r] of model.railings.entries()) {
       const stair = stairAlong(model, r.a, r.b, 3, 0.6, r.level);
-      const onStair = rakeProfile(stairProfile(model, r.a, r.b, stair!, r.level)!);
-      // Strictly higher than the stair it used to sit on, by about the guard.
-      const lift = foot![0]! - onStair[0]!;
-      expect(lift).toBeGreaterThan(2.5);
-      expect(lift).toBeLessThan(3.6);
+      if (stair === null) continue;
+      const raw = stairProfile(model, r.a, r.b, stair, r.level);
+      if (!raw || raw.length < 2) continue;
+      const tops = rakeProfile(raw);
+      const run = Math.hypot(r.b[0] - r.a[0], r.b[1] - r.a[1]);
+      if (run < 0.01) continue;
+      const rake = Math.abs(tops[tops.length - 1]! - tops[0]!) / run;
+      if (rake > 1.5) steep.push(`#${i} rake ${rake.toFixed(1)} over ${run.toFixed(1)} ft`);
     }
-  });
-
-  it("leaves a rail alone when no RAKING wall carries it", () => {
-    /*
-     * Two-sided, and this is the half that matters. Rails 22 and 23 sit on
-     * `W-L1-569x263-170-a`, which is flat, and rail 19 sits on no wall at all.
-     * Reading a flat wall's top here would lift every terrace rail onto its
-     * parapet by a whole storey, which is a much louder bug than the one being
-     * fixed.
-     */
-    const model = loadModel();
-    for (const i of [19, 22, 23]) {
-      const r = railAt(model, i);
-      expect(railOnWall(model, r.a, r.b, r.level), `rail #${i}`).toBeNull();
-    }
-  });
-
-  it("changes nothing anywhere else in the house", () => {
-    // Only 4 of 40 railings are carried, and all four are on the west stair.
-    // A wider blast radius means the gate has come loose.
-    const model = loadModel();
-    const carried = model.railings.filter((r) => railOnWall(model, r.a, r.b, r.level) !== null);
-    expect(carried).toHaveLength(4);
-    // Every stairwell wall in the model is on that one stair, which is why.
-    expect(model.walls.filter((w) => w.stairwell)).toHaveLength(4);
-  });
-
-  it("reads the wall's top as a rake, not as one number", () => {
-    const model = loadModel();
-    const wall = model.walls.find((w) => w.id === "W-L1-570x259-170")!;
-    const lo = wallTopAt(model, wall, 0);
-    const hi = wallTopAt(model, wall, 1);
-    // It descends westward with the stair; a flat answer would mean the
-    // profile was lost somewhere between here and `stairwellProfile`.
-    expect(Math.abs(hi - lo)).toBeGreaterThan(2);
-    // And interpolates: the midpoint sits between the ends, not on one of them.
-    const mid = wallTopAt(model, wall, 0.5);
-    expect(mid).toBeGreaterThan(Math.min(lo, hi));
-    expect(mid).toBeLessThan(Math.max(lo, hi));
-  });
-
-  it("clamps outside 0..1 rather than reading past the profile", () => {
-    const model = loadModel();
-    const wall = model.walls.find((w) => w.id === "W-L1-570x259-170")!;
-    expect(wallTopAt(model, wall, -1)).toBeCloseTo(wallTopAt(model, wall, 0), 6);
-    expect(wallTopAt(model, wall, 2)).toBeCloseTo(wallTopAt(model, wall, 1), 6);
-  });
-});
-
-/**
- * And that `buildFeatures` actually USES it.
- *
- * The tests above pass with the wiring torn out — they exercise `railOnWall`
- * directly and say nothing about whether the built geometry reads it. That is
- * the same vacuous shape that let three earlier diagnostics come back green on
- * this exact bug, so it gets its own assertion against real vertices.
- */
-describe("the built railing geometry sits on the wall", () => {
-  it("puts railing vertices above the height the stair alone could reach", () => {
-    const model = loadModel();
-    const off = planOffset(model);
-    const rail = buildFeatures(model).railings["L1"];
-    expect(rail).toBeDefined();
-
-    /*
-     * Rail 20 runs plan (-574.3,260.1) -> (-568.4,259.1), which is world XZ
-     * about (-27.9, 27.8) -> (-22.0, 28.8). On the stair its top reached
-     * 11.13; carried by the wall it reaches 14.09. So vertices above 12 ft
-     * near there exist only if the lift happened.
-     */
-    const pos = rail!.attributes.position!;
-    let high = 0;
-    for (let i = 0; i < pos.count; i++) {
-      const dx = pos.getX(i) - -25;
-      const dz = pos.getZ(i) - 28.3;
-      if (Math.hypot(dx, dz) > 5) continue;
-      if (pos.getY(i) > 12) high++;
-    }
-    expect(high, "no railing vertex above 12 ft at the west stair").toBeGreaterThan(0);
-
-    // Sanity on the frame of reference, so a coordinate slip cannot make the
-    // check pass somewhere else in the building.
-    expect(off.y).toBeCloseTo(11, 6);
+    expect(steep).toHaveLength(2);
   });
 });

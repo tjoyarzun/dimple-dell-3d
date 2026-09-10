@@ -10,7 +10,6 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import type { HouseModel, Wall } from "../model/schema";
 import { frameToPage, frameToWorldXZ, planOffset, planToWorldXZ, type PlanOffset } from "./coords";
 import { rakeProfile, stairAlong, stairProfile } from "./stairHeight";
-import { wallTopAt } from "./buildWalls";
 
 const DECK_THICKNESS_FT = 0.5;
 /**
@@ -555,95 +554,96 @@ function railingParts(
   return parts;
 }
 
-/** A rail must sit within this of a wall's centreline to be standing on it. */
-const RAIL_ON_WALL_FT = 0.4;
+/**
+ * Steepest rake a stair can actually have.
+ *
+ * A 7" rise on an 8" run is 0.875, about as steep as any code permits. Past
+ * 1.5 the number is not a stair, it is a mis-match: `stairProfile` answers with
+ * the nearest tread, so a short stub of rail at a SWITCHBACK samples treads
+ * from both flights and comes back with the two heights that meet there.
+ * Railing #3 is 0.8 ft long and its foot dropped 9.6 ft across it — a rake of
+ * 11.5, which drew a near-vertical rail hanging in space.
+ */
+const MAX_STAIR_RAKE = 1.5;
 
-/** And over it for at least this share of its length. */
-const RAIL_ON_WALL_FRACTION = 0.6;
+/** How close a rail must be to a wall's centreline to be inside it. */
+const RAIL_IN_WALL_FT = 0.4;
+
+/** A wall's plan segment. */
+function wallSegment(
+  model: HouseModel,
+  wall: Wall,
+): { a: [number, number]; b: [number, number] } | null {
+  const frame = model.frames.find((f) => f.id === wall.frame);
+  if (!frame) return null;
+  return { a: frameToPage(wall.start, frame), b: frameToPage(wall.end, frame) };
+}
+
+/** Distance from a point to a segment, in plan feet. */
+function distToSegment(
+  p: readonly [number, number],
+  a: readonly [number, number],
+  b: readonly [number, number],
+): number {
+  const vx = b[0] - a[0];
+  const vy = b[1] - a[1];
+  const l2 = vx * vx + vy * vy;
+  const t = l2 === 0 ? 0 : Math.max(0, Math.min(1, ((p[0] - a[0]) * vx + (p[1] - a[1]) * vy) / l2));
+  return Math.hypot(p[0] - (a[0] + vx * t), p[1] - (a[1] + vy * t));
+}
+
+/** The height a wall is built to, above its own level's floor. */
+function wallBuiltHeight(model: HouseModel, wall: Wall): number {
+  if (wall.height !== null) return wall.height;
+  return model.levels.find((l) => l.id === wall.level)?.defaultCeilingHeight ?? 0;
+}
 
 /**
- * The top of the wall a railing stands on, sampled along the rail.
+ * Is this railing entirely inside a wall that is already taller than it?
  *
- * Returns absolute model elevations — the same units `stairProfile` gives, so
- * either can be handed to `railingParts` — or null when no wall carries it.
+ * Then it is not a railing. `stairwellProfile` raises a stairwell wall by
+ * `STAIRWELL_GUARD_FT` on purpose — the concrete is the barrier — so a 3 ft
+ * metal guard drawn along the same line is a duplicate of it, buried in the
+ * mass and z-fighting with its faces. Eleven of the forty were in that state,
+ * which is most of what "floating railings" looked like: what showed was
+ * whichever fragments won the depth test.
  *
- * Off the elevations (A201/A202): the concrete cheek wall descends with the
- * stair and the guard rail sits ON it, both at the same angle. The rail was
- * taking the STAIR's own level instead, 3 ft lower, because a stairwell wall's
- * top carries `STAIRWELL_GUARD_FT` above the treads. That buried the rail in
- * the concrete with only its top edge showing at the coping, which is exactly
- * what read as a rail hanging in mid-air.
+ * Every sample has to be covered. A rail that starts inside a cheek wall and
+ * runs out into the open is a real rail and keeps its whole length — eight of
+ * them are partly covered like that, between 1 and 5 samples of 11.
  */
-export function railOnWall(
+function buriedInWall(
   model: HouseModel,
   a: readonly [number, number],
   b: readonly [number, number],
   levelId: string,
-  samples = 8,
-): number[] | null {
+  foot: number[],
+  samples = 10,
+): boolean {
   const level = model.levels.find((l) => l.id === levelId);
-  if (!level) return null;
+  if (!level) return false;
+  const walls = model.walls.filter((w) => w.level === levelId);
 
-  const near = (p: readonly [number, number]) => {
-    let best: { wall: Wall; t: number; d: number } | null = null;
-    for (const wall of model.walls) {
-      if (wall.level !== levelId) continue;
-      const frame = model.frames.find((f) => f.id === wall.frame);
-      if (!frame) continue;
-      const s = frameToPage(wall.start, frame);
-      const e = frameToPage(wall.end, frame);
-      const vx = e[0] - s[0];
-      const vy = e[1] - s[1];
-      const l2 = vx * vx + vy * vy;
-      const t = l2 === 0 ? 0 : Math.max(0, Math.min(1, ((p[0] - s[0]) * vx + (p[1] - s[1]) * vy) / l2));
-      const d = Math.hypot(p[0] - (s[0] + vx * t), p[1] - (s[1] + vy * t));
-      if (d > wall.thickness / 2 + RAIL_ON_WALL_FT) continue;
-      if (best === null || d < best.d) best = { wall, t, d };
-    }
-    return best;
-  };
-
-  // One wall has to carry most of the run, or a rail crossing a wall's end
-  // would take a step from whatever it happened to touch.
-  const tally = new Map<string, number>();
   for (let i = 0; i <= samples; i++) {
     const t = i / samples;
-    const hit = near([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
-    if (hit) tally.set(hit.wall.id, (tally.get(hit.wall.id) ?? 0) + 1);
-  }
-  let carrier: string | null = null;
-  let most = 0;
-  for (const [id, n] of tally) {
-    if (n > most) {
-      most = n;
-      carrier = id;
+    const p: [number, number] = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    const lo = foot[0]! - level.elevation;
+    const hi = foot[foot.length - 1]! - level.elevation;
+    const railTop = lo + (hi - lo) * t + RAILING_HEIGHT_FT;
+
+    let covered = false;
+    for (const wall of walls) {
+      const seg = wallSegment(model, wall);
+      if (!seg) continue;
+      if (distToSegment(p, seg.a, seg.b) > wall.thickness / 2 + RAIL_IN_WALL_FT) continue;
+      if (wallBuiltHeight(model, wall) >= railTop - 0.1) {
+        covered = true;
+        break;
+      }
     }
+    if (!covered) return false;
   }
-  if (carrier === null || most < (samples + 1) * RAIL_ON_WALL_FRACTION) return null;
-
-  const wall = model.walls.find((w) => w.id === carrier);
-  if (!wall) return null;
-  /*
-   * Only a wall whose top actually RAKES. A rail along a flat wall is already
-   * handled — it comes out flat either way — and reading a flat wall's top
-   * here would lift terrace rails onto their parapets by the whole storey.
-   */
-  if (!wall.stairwell) return null;
-
-  const frame = model.frames.find((f) => f.id === wall.frame);
-  if (!frame) return null;
-  const s = frameToPage(wall.start, frame);
-  const e = frameToPage(wall.end, frame);
-  const vx = e[0] - s[0];
-  const vy = e[1] - s[1];
-  const l2 = vx * vx + vy * vy;
-  const along = (p: readonly [number, number]) =>
-    l2 === 0 ? 0 : Math.max(0, Math.min(1, ((p[0] - s[0]) * vx + (p[1] - s[1]) * vy) / l2));
-
-  return [
-    level.elevation + wallTopAt(model, wall, along(a)),
-    level.elevation + wallTopAt(model, wall, along(b)),
-  ];
+  return true;
 }
 
 /** Midpoint of a drawn tread line. */
@@ -913,24 +913,36 @@ export function buildFeatures(model: HouseModel): BuiltFeatures {
       // Straightened: a handrail rakes, it does not follow tread by tread.
       const tops = raw ? rakeProfile(raw) : null;
       /*
-       * A rail standing on a WALL follows the wall, not the stair.
+       * The rail follows the STAIR. Not the wall beside it.
        *
-       * The stair's own surface is 3 ft below the top of a stairwell wall
-       * beside it, because `stairwellProfile` adds that guard deliberately —
-       * the concrete is the barrier. Taking the stair put the rail's foot
-       * inside the wall, so all that showed was its top edge grazing the
-       * coping: a rail apparently hanging in mid-air with nothing under it.
-       * Measured on the west (ADU) stair, the offset was exactly 3.00 ft on
-       * every wall it sits on.
-       *
-       * Checked BEFORE the stair, because where a wall carries the rail that
-       * is the better answer even though a stair is also within reach. The
-       * stair rake stays the fallback for a rail on open treads.
+       * There was a version that put a rail standing on a stairwell wall onto
+       * that wall's top, reasoning off A201/A202 where the concrete cheek wall
+       * descends and a rail sits on it. That reads correctly on the sheet and
+       * is wrong here, because `stairwellProfile` already adds
+       * `STAIRWELL_GUARD_FT` to make the concrete itself the barrier — so
+       * putting a 3 ft rail on top of that stacked two guards and left the
+       * rail hanging 3 ft above the flight. Tommy, looking at it: "the
+       * railings should follow the stairs NOT the walls".
        */
-      const carried = railOnWall(model, r.a, r.b, level.id);
+      /*
+       * Reject a rake no stair could have — see `MAX_STAIR_RAKE`. Flat is the
+       * honest answer for a stub the profile could not read.
+       */
+      const runFt = Math.hypot(r.b[0] - r.a[0], r.b[1] - r.a[1]);
+      const raked =
+        tops !== null &&
+        runFt > 0.01 &&
+        Math.abs(tops[tops.length - 1]! - tops[0]!) / runFt <= MAX_STAIR_RAKE
+          ? tops
+          : null;
+
       // `rakedPanel` works in model elevations and adds off.y itself, so the
       // foot of a flat rail is the level's own elevation, not `floorY`.
-      const foot = carried ?? tops ?? [level.elevation, level.elevation];
+      const foot = raked ?? [level.elevation, level.elevation];
+
+      // A rail wholly inside a taller wall is that wall's guard drawn twice.
+      if (buriedInWall(model, r.a, r.b, level.id, foot)) continue;
+
       for (const g of railingParts(r.a, r.b, foot, off)) railParts.push(g);
     }
     const rail = merge(railParts);
