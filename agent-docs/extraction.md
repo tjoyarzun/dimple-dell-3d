@@ -1228,13 +1228,24 @@ reasoning from a sheet, then found the two defects that were actually there:
 
 L1 railing geometry went 39,384 -> 22,716 vertices, L2 5,904 -> 3,564.
 
-**Still open, stated with its numbers.** Rails #22 and #23 run along
-`W-L1-569x263-170-a`/`-b`, which are flat at 9 ft (`height: null`,
-`stairwell: false`). Their tops go 7.78 -> 10.65, so each crosses the wall's
-top edge partway along: buried at the low end, standing 1.65 ft clear at the
-high end. That is what a rail emerging from a wall looks like, and it is not
-fixable from the rail — either those two walls should rake with S3 (they would
-go 9.00 -> 7.30) or the two rails should go. Not decided here.
+**Closed: a raking rail on a flat wall is dropped too.** Rails #22 and #23 run
+along `W-L1-569x263-170-a`/`-b`, flat at 9 ft (`height: null`,
+`stairwell: false`). Their tops go 7.78 -> 10.65, so each crossed the wall's top
+edge partway along — buried at the low end, standing 1.65 ft clear at the high
+end, with the concrete's arris cutting through the rail. That is unavoidable
+geometry rather than a tuning problem: either the wall falls with the stair or
+the rail should not be there. Tommy chose the rail.
+
+`crossesWallTop` is the third and last of the railing rules, and it is
+deliberately narrow: the rail must be substantially on ONE wall and pass from
+clearly below its top to clearly above, two samples each side so a grazing
+point does not count. Measured across all forty rails it catches **exactly
+two** — the eight that merely start inside a cheek wall and run out into the
+open keep their full length, and a test says so.
+
+Final tally: **13 of 40 railings dropped**, and L1 railing geometry goes
+39,384 -> 18,612 vertices. What remains sits on its stair to within 0.19 ft at
+every sample.
 
 ### Superseded: the rail follows the WALL, not the stair
 

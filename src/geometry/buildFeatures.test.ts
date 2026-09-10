@@ -392,6 +392,20 @@ describe("railings", () => {
   const model = loadModel();
   const built = buildFeatures(model);
 
+  it("drops the two rails that cut through a flat wall's top edge", () => {
+    /*
+     * A raking guard on a FLAT wall has to cross it: buried at one end,
+     * standing clear at the other, with the concrete's arris cutting through
+     * it partway along. Rails #22 and #23 follow S3 so their tops go
+     * 7.78 -> 10.65, while W-L1-569x263-170-a/-b beside them are flat at 9 ft.
+     * Tommy chose to drop the rails rather than rake the walls.
+     *
+     * Asserted through the vertex count, since the geometry is merged: 22,716
+     * with them, 18,612 without.
+     */
+    expect(built.railings["L1"]!.attributes.position!.count).toBe(18612);
+  });
+
   it("drops the rails that are wholly inside a taller wall", () => {
     /*
      * Not a rail: a 3 ft guard drawn where the concrete is already at least
@@ -402,7 +416,8 @@ describe("railings", () => {
      * Counted in vertices, because the geometry is merged per level and that is
      * all there is left to count. L1 was 39,384 with them, L2 5,904.
      */
-    expect(built.railings["L1"]!.attributes.position!.count).toBe(22716);
+    // 39,384 on L1 and 5,904 on L2 before either rule.
+    expect(built.railings["L1"]!.attributes.position!.count).toBeLessThan(23000);
     expect(built.railings["L2"]!.attributes.position!.count).toBe(3564);
   });
 
@@ -410,7 +425,7 @@ describe("railings", () => {
     // Two-sided, and the half that matters: eight rails are PARTLY covered,
     // between 1 and 5 samples of 11, and each is a real rail at the top of a
     // cheek wall. Dropping those would be a louder bug than the one fixed.
-    expect(built.railings["L1"]!.attributes.position!.count).toBeGreaterThan(20000);
+    expect(built.railings["L1"]!.attributes.position!.count).toBeGreaterThan(16000);
   });
 
   it("still finds the two rails whose rake no stair could have", () => {

@@ -646,6 +646,78 @@ function buriedInWall(
   return true;
 }
 
+/**
+ * Does this rail's top cross the top edge of the wall it runs along?
+ *
+ * A raking guard on a FLAT wall has to cross it somewhere: buried at one end,
+ * standing clear at the other, with the concrete's arris cutting through it
+ * partway along. That is unavoidable geometry rather than a tuning problem, and
+ * it is what a rail apparently emerging from a wall looks like.
+ *
+ * Rails #22 and #23 on the west stair are the case. They follow S3, so their
+ * tops go 7.78 -> 10.65, while `W-L1-569x263-170-a` and `-b` beside them are
+ * flat at 9 ft — `height: null`, `stairwell: false`, so nothing rakes them.
+ * Either those walls should fall with the stair or the rails should go; Tommy
+ * chose the rails.
+ *
+ * Deliberately narrow. It needs the rail to be substantially on ONE wall and to
+ * pass from clearly below its top to clearly above, so a rail that merely
+ * starts inside a cheek wall and runs out into the open — eight of them do —
+ * keeps its whole length. Measured across all forty rails, this catches exactly
+ * two.
+ */
+function crossesWallTop(
+  model: HouseModel,
+  a: readonly [number, number],
+  b: readonly [number, number],
+  levelId: string,
+  foot: number[],
+  samples = 10,
+): boolean {
+  const level = model.levels.find((l) => l.id === levelId);
+  if (!level) return false;
+  const walls = model.walls.filter((w) => w.level === levelId);
+
+  const at = (t: number): [number, number] => [
+    a[0] + (b[0] - a[0]) * t,
+    a[1] + (b[1] - a[1]) * t,
+  ];
+  const along = (w: Wall, p: readonly [number, number]): boolean => {
+    const seg = wallSegment(model, w);
+    return seg !== null && distToSegment(p, seg.a, seg.b) <= w.thickness / 2 + RAIL_IN_WALL_FT;
+  };
+
+  // The one wall carrying most of the run; a rail spanning two is not this.
+  const tally = new Map<string, number>();
+  for (let i = 0; i <= samples; i++) {
+    for (const w of walls) if (along(w, at(i / samples))) tally.set(w.id, (tally.get(w.id) ?? 0) + 1);
+  }
+  let carrier: Wall | null = null;
+  let most = 0;
+  for (const [id, n] of tally) {
+    if (n <= most) continue;
+    most = n;
+    carrier = walls.find((w) => w.id === id) ?? null;
+  }
+  if (carrier === null) return false;
+
+  const wallTop = wallBuiltHeight(model, carrier);
+  const lo = foot[0]! - level.elevation;
+  const hi = foot[foot.length - 1]! - level.elevation;
+
+  let below = 0;
+  let above = 0;
+  for (let i = 0; i <= samples; i++) {
+    const t = i / samples;
+    if (!along(carrier, at(t))) continue;
+    const railTop = lo + (hi - lo) * t + RAILING_HEIGHT_FT;
+    if (railTop < wallTop - 0.1) below++;
+    else if (railTop > wallTop + 0.1) above++;
+  }
+  // Two samples each side, so a single grazing point is not a crossing.
+  return below >= 2 && above >= 2;
+}
+
 /** Midpoint of a drawn tread line. */
 const treadMid = (t: readonly number[]): [number, number] => [
   (t[0]! + t[2]!) / 2,
@@ -942,6 +1014,8 @@ export function buildFeatures(model: HouseModel): BuiltFeatures {
 
       // A rail wholly inside a taller wall is that wall's guard drawn twice.
       if (buriedInWall(model, r.a, r.b, level.id, foot)) continue;
+      // And a raking rail on a flat wall must cut through its top edge.
+      if (crossesWallTop(model, r.a, r.b, level.id, foot)) continue;
 
       for (const g of railingParts(r.a, r.b, foot, off)) railParts.push(g);
     }
