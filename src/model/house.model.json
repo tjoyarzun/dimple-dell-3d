@@ -7245,7 +7245,7 @@
       "kind": "window",
       "width": 4,
       "height": 1.75,
-      "sill": null,
+      "sill": 5.3333,
       "type": "Fixed - 48_ x 21_",
       "exterior": false,
       "glazed": false,
@@ -9324,7 +9324,7 @@
       "kind": "foundation",
       "corner": false,
       "stairwell": false,
-      "height": null,
+      "height": 21.8958,
       "risesToRoof": true,
       "openings": [
         {
@@ -10119,7 +10119,7 @@
       "kind": "exterior-2x6",
       "corner": false,
       "stairwell": false,
-      "height": null,
+      "height": 14.0833,
       "risesToRoof": true,
       "openings": [
         {

@@ -1071,3 +1071,67 @@ describe("roof heights step by what is beneath them", () => {
     expect(Math.max(...all)).toBeGreaterThan(23);
   });
 });
+
+/**
+ * Every opening has to fit in the wall it is cut into.
+ *
+ * `wallShape` clamps a hole to the wall's height, and `buildGlazing` does NOT
+ * clamp the glass — so an opening taller than its wall renders as a window with
+ * its top cut off and a pane standing proud above the wall. Eight openings were
+ * in that state, and it is what "there is a gap in the model" meant.
+ *
+ * Two causes, both fixed in `tools/10-dxf-model.ts`:
+ *
+ * 1. `wallHeightFor` runs while the wall objects are built, and the clerestory
+ *    pass adds openings after that, so a wall needing to be raised never was.
+ *    The heights are now re-checked once `openings` is final.
+ * 2. A501 prints `<varies>` for marks A and W and defers to the elevations, so
+ *    the transcription keeps `sill: null` — which punches no hole and adds no
+ *    glass, making the window invisible. `tools/data/elevation-sills.ts` is
+ *    where the elevation's number goes, per wall, with the sheet cited.
+ */
+describe("openings fit their walls", () => {
+  const model = loadModel();
+  const built = (w: (typeof model.walls)[number]): number =>
+    w.height ?? model.levels.find((l) => l.id === w.level)!.defaultCeilingHeight!;
+
+  it("never puts an opening's head above the wall holding it", () => {
+    const over: string[] = [];
+    for (const wall of model.walls) {
+      for (const o of wall.openings) {
+        const spec = model.openings[o.ref];
+        if (!spec || spec.sill === null) continue;
+        const head = spec.sill + spec.height;
+        if (head > built(wall) + 0.01) {
+          over.push(`${o.ref} on ${wall.id}: head ${head.toFixed(2)} > wall ${built(wall).toFixed(2)}`);
+        }
+      }
+    }
+    expect(over).toEqual([]);
+  });
+
+  it("keeps the count of unpunchable openings ratcheting down", () => {
+    /*
+     * A null sill is honest — A501 really does say `<varies>` — but it renders
+     * as nothing at all, so it is a defect to work off rather than a state to
+     * settle in. Two remain, both `W-18x34`, whose 18" x 34" size matches no
+     * A501 row at all (the nearest is mark ZB at 2'-10" x 1'-6", which is the
+     * same numbers transposed). That is a different question from a sill.
+     *
+     * Lower this number when one is resolved. Do not raise it.
+     */
+    const placed = model.walls.flatMap((w) => w.openings.map((o) => o.ref));
+    const invisible = placed.filter((ref) => model.openings[ref]?.sill === null);
+    expect(invisible.length).toBeLessThanOrEqual(2);
+    expect(new Set(invisible)).toEqual(new Set(["W-18x34"]));
+  });
+
+  it("raised the two walls the clerestory openings needed", () => {
+    // Named, because these came out of the drawings by hand and a rebuild that
+    // silently dropped them would leave the same gap with no test to catch it.
+    const bifold = model.walls.find((w) => w.id === "W-L2-542x314-160")!;
+    expect(bifold.height).toBeCloseTo(14.08, 1);
+    const tower = model.walls.find((w) => w.id === "W-L2-529x278-160")!;
+    expect(tower.height).toBeCloseTo(21.9, 1);
+  });
+});

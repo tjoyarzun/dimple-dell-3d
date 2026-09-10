@@ -57,6 +57,7 @@ import {
 } from "./lib/features.ts";
 import { DOORS, WINDOWS, ROOMS, parseFeetInches } from "./data/a501-schedules.ts";
 import { CLERESTORY } from "./data/clerestory.ts";
+import { ELEVATION_SILLS, elevationSill } from "./data/elevation-sills.ts";
 import { registerRcp, ceilingCallouts, assignCeilings } from "./lib/rcp.ts";
 import { readDimensions, type PlanDimension } from "./lib/dimensions.ts";
 import { buildDriveway } from "./lib/site.ts";
@@ -1521,6 +1522,48 @@ for (const [level, planFile, rcpFile] of [
 }
 
 /*
+ * Fill in the sills A501 defers to the elevations for.
+ *
+ * Marks A and W print `<varies>` with "SEE ELEVATIONS FOR SILL HEIGHTS", so the
+ * transcription keeps them null — which is faithful, and which makes the window
+ * INVISIBLE: a null sill punches no hole and carries no glass. See
+ * `data/elevation-sills.ts` for where the numbers come from.
+ *
+ * Runs after `assignWallIds`, because an entry may be qualified by wall id and
+ * the ids are positional until then. And before the clerestory pass, so a
+ * clerestory entry can still override with its own `sillFt`.
+ */
+if (ELEVATION_SILLS.length > 0) {
+  const filled: string[] = [];
+  for (const [id, spec] of Object.entries(openings)) {
+    if (spec.sill !== null) continue;
+    /*
+     * The spec is shared by every placement of this SIZE, so all of them have
+     * to resolve to the same sill or the answer would depend on which wall was
+     * read first. Where they disagree the type needs splitting per wall, which
+     * is a bigger change than this — so say so and leave it null rather than
+     * pick one.
+     */
+    const sills = new Set<number>();
+    const walls_ = walls.filter((w) => w.openings.some((o) => o.ref === id));
+    for (const w of walls_) {
+      const s = elevationSill(spec.a501Mark, id, w.id);
+      if (s !== null) sills.add(s);
+    }
+    if (sills.size === 0) continue;
+    if (sills.size > 1) {
+      console.log(
+        `   ! elevation sills disagree for ${id} (${[...sills].join(", ")}) — left unpunched`,
+      );
+      continue;
+    }
+    spec.sill = Number([...sills][0]!.toFixed(4));
+    filled.push(`${id} (A501 ${spec.a501Mark}) at ${spec.sill} ft on ${walls_.length} wall(s)`);
+  }
+  for (const f of filled) console.log(`   sill from the elevations: ${f}`);
+}
+
+/*
  * Cut in the openings the floor plans do not draw.
  *
  * A101/A102 cut at about 4 ft, so the two windows A501 lists with sills above
@@ -1611,6 +1654,36 @@ for (const c of CLERESTORY) {
     `   clerestory ${c.mark} (${id}) cut into ${wall.id}: sill ${sill.toFixed(2)} ft, ` +
       `head ${(sill + c.heightFt).toFixed(2)} ft, offset ${offset.toFixed(2)} of ${lengthFt.toFixed(2)} ft`,
   );
+}
+
+/*
+ * Re-check every wall against the openings it ended up with.
+ *
+ * `wallHeightFor` runs while the wall objects are built, and the clerestory
+ * pass above adds openings AFTER that — so a wall that needed raising to hold
+ * one never was. Four openings were in that state: the three transoms over the
+ * living room's bi-fold, whose heads reach 13.08 ft in a wall built to the
+ * level's 11 ft ceiling, and mark B at a head of 20.90 ft in another. The hole
+ * is clamped to the wall in `wallShape`, so what renders is a window with its
+ * top cut off — and the glass, which is not clamped, standing proud of the wall
+ * above it. That is the gap.
+ *
+ * Cheap and idempotent: ask the same function again now that `openings` is
+ * final. A wall already tall enough is left alone, and a wall with an explicit
+ * height from somewhere else — a retaining wall, a stairwell wall — keeps it
+ * unless an opening genuinely needs more.
+ */
+{
+  const raised: string[] = [];
+  for (const w of walls) {
+    const needed = wallHeightFor(w.level, w.openings);
+    if (needed === null) continue;
+    if (w.height !== null && w.height >= needed) continue;
+    const was = w.height;
+    w.height = needed;
+    raised.push(`${w.id} ${was === null ? "(ceiling)" : `${was} ft`} -> ${needed.toFixed(2)} ft`);
+  }
+  for (const r of raised) console.log(`   raised to hold its openings: ${r}`);
 }
 
 /*
