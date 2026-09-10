@@ -99,6 +99,35 @@ function wallHeight(model: HouseModel, wall: Wall): number {
 }
 
 /**
+ * Height from this wall's own floor up to the floor of the level ABOVE it, or
+ * null when nothing is above.
+ *
+ * A wall is structure; a ceiling is a surface hung under it. `Level.
+ * defaultCeilingHeight` is 9 ft on L1 while the storey A301 dimensions is 11 ft
+ * — floor to floor, -11'-0" to 0'-0" — so the missing 2 ft is the floor
+ * structure between them. Building an envelope wall to the CEILING left a real
+ * void: L1 walls topped out at -2.00, the L2 slab starts at -0.50, and the
+ * 1.5 ft between them had nothing in it. Buried by grade on the uphill side and
+ * hidden by the deck's overhang at the rear, but plainly open as a dark slot
+ * where the east stairwell cuts past the facade.
+ *
+ * Only the envelope is affected: this is reached from `topProfile`, which only
+ * runs for a wall the extraction marked `risesToRoof` — exterior, foundation,
+ * and everything under the tower. Interior partitions keep their room's ceiling
+ * height, which is what A402 states them at.
+ */
+function toNextFloor(model: HouseModel, wall: Wall): number | null {
+  const here = model.levels.find((l) => l.id === wall.level);
+  if (!here) return null;
+  let nearest: number | null = null;
+  for (const level of model.levels) {
+    if (level.elevation <= here.elevation) continue;
+    if (nearest === null || level.elevation < nearest) nearest = level.elevation;
+  }
+  return nearest === null ? null : nearest - here.elevation;
+}
+
+/**
  * Heights along a wall's top edge, at `samples + 1` evenly spaced points.
  *
  * A raked top rather than a flat one. Under a sloping roof a flat wall either
@@ -150,10 +179,20 @@ export function topProfile(
   const a: [number, number] = [a0[0] - ux * ext.start, a0[1] - uy * ext.start];
   const b: [number, number] = [b0[0] + ux * ext.end, b0[1] + uy * ext.end];
 
+  /*
+   * With no roof over the point, an envelope wall still has to reach the floor
+   * above it — see `toNextFloor`. On L1 that is every sample, because all six
+   * roof planes carry `level: "L2"` and `roofUndersideAt` filters by level, so
+   * it answers null for an L1 wall at every point. `risesToRoof` was therefore
+   * a no-op on all 46 L1 walls that carry it, and this is the hole it left.
+   */
+  const nextFloor = toNextFloor(model, wall);
+  const unroofed = nextFloor === null ? floorHeight : Math.max(floorHeight, nextFloor);
+
   const heightAt = (t: number): number => {
     const at: [number, number] = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
     const soffit = roofUndersideAt(model, wall.level, at);
-    return soffit === null ? floorHeight : soffit;
+    return soffit === null ? unroofed : soffit;
   };
 
   const raw: TopPoint[] = [];

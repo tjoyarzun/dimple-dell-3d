@@ -414,12 +414,35 @@ describe("a wall is never taller than the roof over it", () => {
     );
   });
 
-  it("still uses the storey height where no roof covers the wall", () => {
-    // The one case Math.max was ever right for, and the reason the fallback
-    // stays: a wall outside every roof plane has no soffit to follow.
+  it("reaches the floor above where no roof covers the wall", () => {
+    /*
+     * A wall outside every roof plane has no soffit to follow, and an envelope
+     * wall still has to meet the floor above it. The storey A301 dimensions is
+     * 11 ft (-11'-0" to 0'-0") while L1's stated CEILING is 9, so stopping at
+     * the ceiling left a 1.5 ft void above the wall and below the L2 slab —
+     * buried by grade uphill, hidden by the deck's overhang at the rear, and
+     * plainly open where the east stairwell cuts past the facade.
+     */
     const model = loadModel();
-    const wall = model.walls.find((w) => w.risesToRoof)!;
-    const far = { ...wall, start: [9000, 9000] as [number, number], end: [9020, 9000] as [number, number] };
-    for (const [, h] of topProfile(model, far, 9)) expect(h).toBeCloseTo(9, 6);
+    const l1 = model.walls.find((w) => w.risesToRoof && w.level === "L1")!;
+    const far = {
+      ...l1,
+      start: [9000, 9000] as [number, number],
+      end: [9020, 9000] as [number, number],
+    };
+    for (const [, h] of topProfile(model, far, 9)) expect(h).toBeCloseTo(11, 6);
+  });
+
+  it("uses the wall's own height on the top level, where nothing is above", () => {
+    // Two-sided: `toNextFloor` must return null for L2, or every top-storey
+    // wall would be stretched to a floor that does not exist.
+    const model = loadModel();
+    const l2 = model.walls.find((w) => w.risesToRoof && w.level === "L2")!;
+    const far = {
+      ...l2,
+      start: [9000, 9000] as [number, number],
+      end: [9020, 9000] as [number, number],
+    };
+    for (const [, h] of topProfile(model, far, 11)) expect(h).toBeCloseTo(11, 6);
   });
 });
