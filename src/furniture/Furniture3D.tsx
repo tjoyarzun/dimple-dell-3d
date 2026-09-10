@@ -130,6 +130,7 @@ export function Furniture3D({
         return (
           <mesh
             key={piece.id}
+            name={`furniture-${piece.kind}-${piece.id}`}
             // Plan north is -Z in world, so a clockwise plan rotation is a
             // positive Y rotation here — the same flip coords.ts makes.
             rotation={[0, (piece.rotationDeg * Math.PI) / 180, 0]}

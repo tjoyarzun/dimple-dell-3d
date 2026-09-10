@@ -1184,6 +1184,36 @@ either.
 Either way, `risesToRoof: true` on an L1 wall is currently a lie and should be one of: not set,
 made to work, or dropped from the schema.
 
+### Correction, same day: none of that is the west stairwell's problem
+
+Everything above about `risesToRoof` is true and worth fixing. **It is not the reported defect, and
+neither were three other theories.** Recorded because the pattern is more useful than the
+conclusion: every one of them survived a plausible-looking measurement and died to a better one.
+
+| Theory | Killed by |
+|---|---|
+| The railings float | Rail #22's feet are −6.22 → −3.35; ST-6's tread tops are −6.22 → −3.35. Exact, at 13 samples along the run. |
+| `risesToRoof` gives site walls the wrong height | Of the 46 L1 walls carrying it, the 4 site walls already have an explicit `height: 14`, and the other 42 sit within 0.5 ft of the L1 slab edge where 9 ft is right. It is dead code, not a wrong-height generator. |
+| The wall stands flat at 14 ft | It rakes. `stairwellProfile` returns 13.52 → 7.30 on `W-L1-570x259-170` and 6.35 → 4.91 on `W-L1-582x266-080`. My "dead flat 14.00" came from calling `topProfile`, which is the *other* branch — a wall with `stairwell: true` never reaches it. |
+| Wall and rail rake in opposite directions | They do not. Matched by position rather than by array index, both rise the same way: wall top 7.30 → 13.52, rail top 7.78 → 11.13. |
+
+What is actually true, from `pick` once the meshes had names: along every ray at that stairwell the
+order is **`rail-L1` → `painted-panel-fibre-cement` → `step-L1`**. A raked site retaining wall
+stands between the camera and the stair, flush with the guard rail at the foot of the run and up to
+2.4 ft above it at the head. That is what a retaining wall does at the top of a cut, so **the
+geometry is defensible and no defect has been substantiated.** From the west you see a tall raked
+concrete wall with a rail above it and no stair, which reads as a floating rail and is not one.
+
+**Two process notes, which are the real output here.**
+
+1. Every mesh was `(unnamed)` until this investigation. `pick` reported a height and nothing else,
+   so "what is this pixel" could only be answered by eye — and was answered wrongly four times.
+   Naming them turned the same question into one call. Do that before diagnosing anything visual.
+2. Three of the four dead theories came from running a diagnostic that *could not have found the
+   thing it was pointed at* — sampling a rail's endpoints when the span was in question, computing
+   a wall's top with the wrong branch, comparing two profiles by index instead of by position. A
+   green diagnostic is worth nothing until you know it would have gone red.
+
 ## What this does not solve
 
 - **Openings.** Door and window positions are _not_ derived from the linework. They come from the

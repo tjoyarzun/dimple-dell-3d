@@ -157,7 +157,7 @@ function Backdrop({ extent }: { extent: number }) {
   if (!texture) return null;
 
   return (
-    <mesh renderOrder={-1} raycast={() => null}>
+    <mesh name="backdrop" renderOrder={-1} raycast={() => null}>
       <sphereGeometry args={[extent * BACKDROP_RADIUS, 64, 32]} />
       {/*
         `toneMapped: false` — the painting arrives as painted.

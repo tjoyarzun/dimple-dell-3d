@@ -109,6 +109,19 @@ needs no display, and `?debug` publishes `window.__dd` with the scene, a camera
 aim (`look(from, at)`), a mesh `inventory()`, and a raycast `pick(x, y)` for
 asking what a pixel actually is.
 
+**Every mesh carries a name**, and that is what makes `pick` worth having.
+Names match the React key: `wall-<group>` or `wall-<level>:<group>`,
+`painted-<finish>`, `floor-<level>`, `floorfinish-<level>-<material>`,
+`deck-<level>`, `rail-<level>`, `step-<level>`, `frame-<level>`,
+`glass-<level>`, `furniture-<kind>-<id>`, plus `roof`, `footings`, `grade`,
+`driveway` and `backdrop`. `pick` returns every hit along the ray in order, so
+`rail-L1` then `painted-panel-fibre-cement` then `step-L1` tells you the rail
+is in front of a wall which is in front of a stair — a question about
+occlusion that no unit test can answer and that reading a screenshot answers
+wrongly. They were all `(unnamed)` until 2026-09-09, which cost a whole
+diagnosis: with only a height to go on, the honest answer to "what is this
+pixel" was a guess, and the guesses were wrong four times running.
+
 ## Privacy
 
 **Keep this repository private.** The rendered app is public; the source material is not.

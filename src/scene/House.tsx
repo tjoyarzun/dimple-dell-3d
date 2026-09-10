@@ -261,6 +261,7 @@ export function House({
          */
         <mesh
           key={`floor-${id}`}
+          name={`floor-${id}`}
           geometry={geometry}
           material={materials.floorConcrete}
           receiveShadow
@@ -270,6 +271,7 @@ export function House({
         Object.entries(floors.finishes[id] ?? {}).map(([mat, geometry]) => (
           <mesh
             key={`finish-${id}-${mat}`}
+            name={`floorfinish-${id}-${mat}`}
             geometry={geometry}
             material={materials[mat as keyof typeof materials]}
             receiveShadow
@@ -279,21 +281,38 @@ export function House({
       {/* The building's own base: shown with the level it carries, so
           isolating the upper floor does not leave footings hanging. */}
       {visible.includes(features.footingLevel) && features.footings && (
-        <mesh geometry={features.footings} material={materials.foundation} receiveShadow />
+        <mesh
+          name="footings"
+          geometry={features.footings}
+          material={materials.foundation}
+          receiveShadow
+        />
       )}
       {showRoof && features.roof && (
-        <mesh geometry={features.roof} material={roofMaterial} castShadow receiveShadow />
+        <mesh
+          name="roof"
+          geometry={features.roof}
+          material={roofMaterial}
+          castShadow
+          receiveShadow
+        />
       )}
       {/* Site paving and the fill beneath it, shown with the level it meets. */}
       {visible.includes(features.drivewayLevel) && features.grade && (
-        <mesh geometry={features.grade} material={materials.grade} receiveShadow />
+        <mesh name="grade" geometry={features.grade} material={materials.grade} receiveShadow />
       )}
       {visible.includes(features.drivewayLevel) && features.driveway && (
-        <mesh geometry={features.driveway} material={materials.paving} receiveShadow />
+        <mesh
+          name="driveway"
+          geometry={features.driveway}
+          material={materials.paving}
+          receiveShadow
+        />
       )}
       {glazingMeshes.map(({ key, geometry, mat }) => (
         <mesh
           key={key}
+          name={key}
           geometry={geometry}
           material={materials[mat]}
           castShadow={mat === "frame"}
@@ -301,13 +320,21 @@ export function House({
         />
       ))}
       {featureMeshes.map(({ key, geometry, mat }) => (
-        <mesh key={key} geometry={geometry} material={materials[mat]} castShadow receiveShadow />
+        <mesh
+          key={key}
+          name={key}
+          geometry={geometry}
+          material={materials[mat]}
+          castShadow
+          receiveShadow
+        />
       ))}
       {/* Walls the viewer has painted. Materials are shared and cached, so a
           finish used on twenty walls still costs one texture. */}
       {paintedMeshes.map(({ key, geometry, material }) => (
         <mesh
           key={key}
+          name={`painted-${key}`}
           geometry={geometry}
           material={material}
           onClick={handlePick}
@@ -319,6 +346,7 @@ export function House({
         geometry ? (
           <mesh
             key={key}
+            name={`wall-${key}`}
             geometry={geometry}
             material={materials[MATERIAL_OF[group]]}
             onClick={handlePick}
