@@ -32,9 +32,8 @@ import { CATALOGUE_BY_KIND } from "./furniture/catalogue";
 import { FinishPalette } from "./ui/FinishPalette";
 import { themeFinishes, type Theme } from "./scene/themes";
 import { SchemeLibrary } from "./ui/SchemeLibrary";
-import { SunControl, type SunState } from "./ui/SunControl";
 import { NorthIndicator } from "./ui/NorthIndicator";
-import { NORTH_IS_MEASURED, SOLAR_YEAR, modelAzimuth, sunPosition } from "./scene/solar";
+import { NORTH_IS_MEASURED } from "./scene/solar";
 import {
   loadScheme,
   saveScheme,
@@ -111,30 +110,26 @@ function Viewer({ model }: { model: HouseModel }) {
   const [visibleLevels, setVisibleLevels] = useState<string[]>(allLevels);
 
   /*
-   * The sun, from a date and a time.
+   * The sun: a bearing and a height, and nothing else.
    *
-   * It used to be two unlabelled sliders straight into the light, with no
-   * latitude, no date and no solar maths — so the shadows were decorative and
-   * you could put the sun where it never goes. `scene/solar.ts` computes the
-   * real position; the sliders survive behind the Manual toggle for finding a
-   * flattering angle, which is a different job.
+   * There WAS a solar study here — a date, a time, solstice and equinox
+   * presets, and a computed position from `scene/solar.ts`. It worked, and it
+   * is gone because it cost three rows of the control panel to answer a
+   * question Tommy does not have. The panel is the scarce thing: it floats
+   * over the model it exists to help you judge.
    *
-   * The default is the autumn equinox at noon, which is both a preset you can
-   * return to and, at bearing 151 and 46 degrees up, within a few degrees of
-   * the light this app has always shipped with — so correcting the mirrored
-   * azimuth in Lighting.tsx does not also reshuffle how the house looks.
+   * What is kept from that work is the part that was a BUG rather than a
+   * feature. `Lighting.tsx` had the north-south axis mirrored against its own
+   * doc comment, so these bearings now mean what they say. The full solar
+   * model, its tests and the north-arrow evidence are in commit 7d3ec48 if the
+   * question ever comes up.
+   *
+   * The defaults are the equinox-noon light that study computed — bearing 151,
+   * 46 degrees up — because that is very close to the light this app has
+   * always shipped and there is no reason to reshuffle how the house looks.
    */
-  const [sunComputed, setSunComputed] = useState(true);
-  const [sunWhen, setSunWhen] = useState<SunState>({ month: 9, day: 22, hour: 12, minute: 0 });
-  const [manualAzimuth, setManualAzimuth] = useState(145);
-  const [manualElevation, setManualElevation] = useState(46);
-
-  const sun = useMemo(
-    () => (sunComputed ? sunPosition({ year: SOLAR_YEAR, ...sunWhen }) : null),
-    [sunComputed, sunWhen],
-  );
-  const sunAzimuth = sun ? modelAzimuth(sun) : manualAzimuth;
-  const sunElevation = sun ? sun.altitudeDeg : manualElevation;
+  const [sunAzimuth, setSunAzimuth] = useState(151);
+  const [sunElevation, setSunElevation] = useState(46);
 
   /*
    * The compass dial's SVG group, turned from inside the Canvas.
@@ -715,7 +710,7 @@ function Viewer({ model }: { model: HouseModel }) {
       {webgl2 === true && walkLevel === null && (
         <NorthIndicator
           dialRef={compassDial}
-          sunBearingDeg={sunElevation > 0 ? sunAzimuth : null}
+          sunBearingDeg={sunAzimuth}
           northAssumed={!NORTH_IS_MEASURED}
         />
       )}
@@ -754,19 +749,10 @@ function Viewer({ model }: { model: HouseModel }) {
           onToggleLevel={toggleLevel}
           showRoof={roofVisible}
           onToggleRoof={() => setShowRoof((v) => !v)}
-          sun={
-            <SunControl
-              computed={sunComputed}
-              onComputed={setSunComputed}
-              when={sunWhen}
-              onWhen={setSunWhen}
-              sun={sun}
-              manualAzimuth={manualAzimuth}
-              manualElevation={manualElevation}
-              onManualAzimuth={setManualAzimuth}
-              onManualElevation={setManualElevation}
-            />
-          }
+          sunAzimuth={sunAzimuth}
+          sunElevation={sunElevation}
+          onSunAzimuth={setSunAzimuth}
+          onSunElevation={setSunElevation}
           planLevel={planLevel}
           onPlanLevel={setPlanLevel}
           walkSupported={walkSupported}

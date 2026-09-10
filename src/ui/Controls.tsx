@@ -11,7 +11,8 @@
  * drag from there. What survives is a single Recentre, which is a different
  * thing: a way back after you have orbited somewhere unhelpful.
  */
-import { useCallback, type ReactNode } from "react";
+import { useCallback } from "react";
+import { compassLabel } from "../scene/solar";
 import type { HouseModel } from "../model/schema";
 import {
   Panel,
@@ -35,8 +36,12 @@ export interface ControlsProps {
   showRoof: boolean;
   onToggleRoof: () => void;
 
-  /** The whole sun control, passed through so App owns the solar state. */
-  sun: ReactNode;
+  /** Sun bearing, degrees clockwise from plan north. */
+  sunAzimuth: number;
+  /** Sun height above the horizon, degrees. */
+  sunElevation: number;
+  onSunAzimuth: (v: number) => void;
+  onSunElevation: (v: number) => void;
 
   planLevel: string | null;
   onPlanLevel: (id: string | null) => void;
@@ -77,7 +82,10 @@ export function Controls(props: ControlsProps) {
     onToggleLevel,
     showRoof,
     onToggleRoof,
-    sun,
+    sunAzimuth,
+    sunElevation,
+    onSunAzimuth,
+    onSunElevation,
     planLevel,
     onPlanLevel,
     walkSupported,
@@ -203,7 +211,42 @@ export function Controls(props: ControlsProps) {
           </p>
         )}
 
-        {sun}
+        {/*
+          Two sliders and a bearing, in one row.
+          
+          This replaced a solar study — date, time, solstice presets, a degree
+          readout — which worked and cost three rows of a panel that floats
+          over the model it exists to help you judge. What survives from it is
+          the fix underneath: Lighting.tsx had north and south swapped against
+          its own doc comment, so 180 now really is a southern sun.
+          
+          The bearing IS labelled, unlike the two anonymous sliders that were
+          here before: "SSE 151" is the difference between placing the sun and
+          guessing. The height needs no label; you can see it.
+        */}
+        <Group label="Sun">
+          <input
+            type="range"
+            min={0}
+            max={359}
+            value={Math.round(sunAzimuth)}
+            onChange={(e) => onSunAzimuth(Number(e.target.value))}
+            aria-label="Sun bearing in degrees clockwise from north"
+            className="h-1 w-24 accent-neutral-900"
+          />
+          <span className="w-14 shrink-0 tabular-nums text-[11px] text-neutral-600">
+            {compassLabel(sunAzimuth)} {Math.round(sunAzimuth)}&deg;
+          </span>
+          <input
+            type="range"
+            min={1}
+            max={89}
+            value={Math.round(sunElevation)}
+            onChange={(e) => onSunElevation(Number(e.target.value))}
+            aria-label="Sun height above the horizon in degrees"
+            className="h-1 w-16 accent-neutral-900"
+          />
+        </Group>
 
         {/*
           Undo sits with the actions rather than in a corner of its own,
