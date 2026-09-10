@@ -1139,6 +1139,51 @@ Recorded in full because each failed for a _different_ reason, and the pattern i
 
 The hand-trace is bounded: one closed polygon per level, roughly 20 vertices, read against A101/A102 with the extracted segment coordinates as snap targets. `tools/lib/outline.ts` (`polygonArea`, hull helpers) and `tools/lib/footprint.ts` (`planSegments`) stay because that trace will use them.
 
+## Open bug: `risesToRoof` is a no-op on every L1 wall, and it makes site walls 9 ft tall
+
+Found 2026-09-09 from a report that the **west (ADU) exterior stairwell** renders with a floating
+railing and a wrong wall. Both symptoms are one cause, and the cause is two tests disagreeing about
+the same roof.
+
+**All six roof planes carry `level: "L2"`.** `roofUndersideAt` (`src/geometry/roofHeight.ts:56`)
+skips any plane whose `level` is not the wall's own, so for an L1 wall it can never return anything:
+
+```
+roofUndersideAt on L1 walls: 0/666 samples found a roof
+roofUndersideAt on L2 walls: 500/576 samples found a roof
+```
+
+**46 of 74 L1 walls carry `risesToRoof: true`.** Every one of them silently falls through to
+`floorHeight`, which for a null-height wall is `Level.defaultCeilingHeight` — 9 ft on L1. Nothing
+errors; the flag is set, the renderer reads it, and the lookup it drives cannot succeed.
+
+Meanwhile `isRetaining` (`tools/10-dxf-model.ts:553`) tests the same points against
+`roofPlanes[].rects` **without filtering by level**, so it reports those walls as under the roof
+and refuses them `RETAINING_WALL_FT`. The wall gets the worst of both readings: denied the 3 ft
+site height because there is a roof above it, then denied the soffit because there is not.
+
+At the west stair the result is site walls topping at **−2.0 ft** (L1's −11 plus 9) where the
+drawing wants roughly −8. Four walls in the same run ARE classified correctly, at `height: 14` —
+the deliberate `storeyFt + RETAINING_WALL_FT` merge for a run drawn on both sheets — which is what
+makes the wrong ones so visible beside them.
+
+**The railings are not actually floating.** Checked: every rail foot near that stair matches its
+support to within 0.24 ft at 13 samples along its length, and rail #22's foot heights (−6.22 →
+−3.35) are exactly ST-6's tread tops (−6.22 → −3.35). What happens is that a 9 ft wall topping at
+−2.0 stands between the camera and a stair whose treads are at −6.2 to −3.3, so it occludes the
+stair and the rail's lower half; only the part of the rail above −2.0 shows, and it reads as
+hanging in mid-air. A wall 6 ft too tall, not a rail in the wrong place.
+
+⚠️ **Do not "fix" this by making `roofUndersideAt` search other levels.** An L1 wall under the L2
+roof would then take a soffit around 22 ft, which is worse than the 9 ft it gets now. The question
+is whether these walls are inside the building at all, and "under a roof rect" is a poor proxy for
+that where the roof overhangs site work. `Level.slab` is the better discriminator — with the caveat
+recorded above that the slab systematically misses small rooms, so it cannot be trusted alone
+either.
+
+Either way, `risesToRoof: true` on an L1 wall is currently a lie and should be one of: not set,
+made to work, or dropped from the schema.
+
 ## What this does not solve
 
 - **Openings.** Door and window positions are _not_ derived from the linework. They come from the
