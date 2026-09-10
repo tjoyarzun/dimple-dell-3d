@@ -9,7 +9,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { HouseModel, Wall } from "../model/schema";
 import { frameToPage, frameToWorldXZ, planOffset, planToWorldXZ, type PlanOffset } from "./coords";
-import { rakeProfile, stairAlong, stairProfile } from "./stairHeight";
+import { nearestTread, rakeProfile, stairAlong, stairProfile } from "./stairHeight";
 
 const DECK_THICKNESS_FT = 0.5;
 /**
@@ -718,6 +718,47 @@ function crossesWallTop(
   return below >= 2 && above >= 2;
 }
 
+/** A rail whose foot clears the treads by more than this is not on the stair. */
+const MAX_TREAD_CLEARANCE_FT = 1;
+
+/**
+ * Does this rail hover above the stair it is supposed to sit on?
+ *
+ * `rakeProfile` straightens the tread-sampled profile into one line from end to
+ * end, which is right — a handrail rakes, it does not zigzag tread by tread.
+ * But where a rail spans a LANDING, or carries on past the end of its flight,
+ * `stairProfile` holds the end value across and the straightened line then sits
+ * ABOVE the treads in between. Railing #12 on the east stair is 10.9 ft long
+ * and clears its treads by 1.16 ft the whole way: a guard rail with fourteen
+ * inches of daylight under it.
+ *
+ * Not fixable by un-straightening, because that is deliberate. So it goes.
+ *
+ * The threshold has room in it: every other rail in the model sits within
+ * 0.69 ft of its treads, so 1 ft catches exactly this one and no other. A rail
+ * with no tread under it at all is a different case and is left alone here —
+ * that is `buriedInWall` and `crossesWallTop`'s business.
+ */
+function hoversOverTreads(
+  model: HouseModel,
+  a: readonly [number, number],
+  b: readonly [number, number],
+  levelId: string,
+  foot: number[],
+  samples = 10,
+): boolean {
+  let worst = -Infinity;
+  for (let i = 0; i <= samples; i++) {
+    const t = i / samples;
+    const p: [number, number] = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    const tread = nearestTread(model, p, 1.5, undefined, levelId);
+    if (!tread) continue;
+    const fy = foot[0]! + (foot[foot.length - 1]! - foot[0]!) * t;
+    worst = Math.max(worst, fy - tread.topFt);
+  }
+  return worst > MAX_TREAD_CLEARANCE_FT;
+}
+
 /** Midpoint of a drawn tread line. */
 const treadMid = (t: readonly number[]): [number, number] => [
   (t[0]! + t[2]!) / 2,
@@ -997,25 +1038,32 @@ export function buildFeatures(model: HouseModel): BuiltFeatures {
        * railings should follow the stairs NOT the walls".
        */
       /*
-       * Reject a rake no stair could have — see `MAX_STAIR_RAKE`. Flat is the
-       * honest answer for a stub the profile could not read.
+       * A rake no stair could have means the profile could not be read, and a
+       * rail whose height is unknown is not drawn.
+       *
+       * Flattening it to the level's floor was the first answer and it was
+       * wrong: it planted #3 and #16, two short stubs at switchbacks, on the L1
+       * slab with their own stair 10.3 and 8.1 ft overhead — stray fence panels
+       * standing in the middle of the paving. An omission is honest; a rail at
+       * an arbitrary height is not.
        */
       const runFt = Math.hypot(r.b[0] - r.a[0], r.b[1] - r.a[1]);
-      const raked =
+      const readable =
         tops !== null &&
         runFt > 0.01 &&
-        Math.abs(tops[tops.length - 1]! - tops[0]!) / runFt <= MAX_STAIR_RAKE
-          ? tops
-          : null;
+        Math.abs(tops[tops.length - 1]! - tops[0]!) / runFt <= MAX_STAIR_RAKE;
+      if (onStair !== null && !readable) continue;
 
       // `rakedPanel` works in model elevations and adds off.y itself, so the
       // foot of a flat rail is the level's own elevation, not `floorY`.
-      const foot = raked ?? [level.elevation, level.elevation];
+      const foot = readable ? tops! : [level.elevation, level.elevation];
 
       // A rail wholly inside a taller wall is that wall's guard drawn twice.
       if (buriedInWall(model, r.a, r.b, level.id, foot)) continue;
       // And a raking rail on a flat wall must cut through its top edge.
       if (crossesWallTop(model, r.a, r.b, level.id, foot)) continue;
+      // And a rail with daylight under it is not standing on the stair.
+      if (hoversOverTreads(model, r.a, r.b, level.id, foot)) continue;
 
       for (const g of railingParts(r.a, r.b, foot, off)) railParts.push(g);
     }

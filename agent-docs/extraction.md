@@ -1243,9 +1243,35 @@ point does not count. Measured across all forty rails it catches **exactly
 two** — the eight that merely start inside a cheek wall and run out into the
 open keep their full length, and a test says so.
 
-Final tally: **13 of 40 railings dropped**, and L1 railing geometry goes
-39,384 -> 18,612 vertices. What remains sits on its stair to within 0.19 ft at
-every sample.
+**Closed a third time, after Tommy reported one more.** Two further rules, both
+from measuring rather than looking:
+
+- **A rail hovering over its own treads.** `rakeProfile` straightens the
+  tread-sampled profile into one line, which is right for a handrail — but where
+  the rail spans a LANDING or runs past the end of its flight, `stairProfile`
+  holds the end value across and the straightened line then sits ABOVE the
+  treads in between. Railing #12 on the east stair is 10.9 ft long and cleared
+  its treads by **1.16 ft the whole way**: fourteen inches of daylight under a
+  guard rail. Not fixable by un-straightening, because the straightening is
+  deliberate. Dropped. Every other rail sits within 0.69 ft of its treads, so
+  the 1 ft threshold catches exactly this one.
+- **A rail whose rake cannot be read.** Rejecting an impossible rake originally
+  fell back to FLAT at the level's floor, which planted #3 and #16 — two short
+  stubs at switchbacks — on the L1 slab with their own stair **10.3 and 8.1 ft
+  overhead**: stray fence panels standing in the paving. An omission is honest;
+  a rail at an arbitrary height is not. Dropped. A rail matched to no stair
+  still flattens to the floor, which is right for a terrace guard.
+
+Final tally: **16 of 40 railings dropped** by four rules — wholly inside a
+taller wall (11), cuts through a flat wall's top edge (2), hovers over its
+treads (1), rake unreadable (2). L1 railing geometry 39,384 -> 15,984 vertices.
+What remains sits on its stair to within 0.69 ft at every sample.
+
+**The lesson, since it took four rounds.** Every one of these was found by
+dumping all forty rails against what sits under them and reading the table. Not
+one was found by looking at a render or reasoning from a sheet — and three wrong
+answers were *produced* that way, including one that made things worse. The
+table took ten minutes.
 
 ### Superseded: the rail follows the WALL, not the stair
 

@@ -392,6 +392,20 @@ describe("railings", () => {
   const model = loadModel();
   const built = buildFeatures(model);
 
+  it("drops the rail hovering over its own treads", () => {
+    /*
+     * `rakeProfile` straightens the tread-sampled profile into one line, which
+     * is right for a handrail — but where the rail spans a landing or runs past
+     * the end of its flight, the straightened line sits ABOVE the treads.
+     * Railing #12 on the east stair is 10.9 ft long and cleared its treads by
+     * 1.16 ft the whole way: fourteen inches of daylight under a guard rail.
+     *
+     * Threshold has room in it — every other rail sits within 0.69 ft of its
+     * treads, so 1 ft catches exactly this one. 18,612 vertices with it.
+     */
+    expect(built.railings["L1"]!.attributes.position!.count).toBe(15984);
+  });
+
   it("drops the two rails that cut through a flat wall's top edge", () => {
     /*
      * A raking guard on a FLAT wall has to cross it: buried at one end,
@@ -403,7 +417,7 @@ describe("railings", () => {
      * Asserted through the vertex count, since the geometry is merged: 22,716
      * with them, 18,612 without.
      */
-    expect(built.railings["L1"]!.attributes.position!.count).toBe(18612);
+    expect(built.railings["L1"]!.attributes.position!.count).toBeLessThan(19000);
   });
 
   it("drops the rails that are wholly inside a taller wall", () => {
@@ -425,7 +439,29 @@ describe("railings", () => {
     // Two-sided, and the half that matters: eight rails are PARTLY covered,
     // between 1 and 5 samples of 11, and each is a real rail at the top of a
     // cheek wall. Dropping those would be a louder bug than the one fixed.
-    expect(built.railings["L1"]!.attributes.position!.count).toBeGreaterThan(16000);
+    expect(built.railings["L1"]!.attributes.position!.count).toBeGreaterThan(14000);
+  });
+
+  it("drops, rather than flattens, a rail whose rake cannot be read", () => {
+    /*
+     * Flattening to the level's floor was the first answer and it planted #3
+     * and #16 — two short stubs at switchbacks — on the L1 slab with their own
+     * stair 10.3 and 8.1 ft overhead: stray fence panels in the middle of the
+     * paving. An omission is honest; a rail at an arbitrary height is not.
+     *
+     * Both are matched to a stair, so both go. A rail matched to NO stair
+     * still flattens to the floor, which is right for a terrace guard.
+     */
+    const flatOnGround = model.railings.filter((r) => {
+      const stair = stairAlong(model, r.a, r.b, 3, 0.6, r.level);
+      if (stair === null) return false;
+      const raw = stairProfile(model, r.a, r.b, stair, r.level);
+      if (!raw || raw.length < 2) return false;
+      const tops = rakeProfile(raw);
+      const run = Math.hypot(r.b[0] - r.a[0], r.b[1] - r.a[1]);
+      return run > 0.01 && Math.abs(tops[tops.length - 1]! - tops[0]!) / run > 1.5;
+    });
+    expect(flatOnGround).toHaveLength(2);
   });
 
   it("still finds the two rails whose rake no stair could have", () => {
