@@ -30,7 +30,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { effectiveSill, type HouseModel } from "../model/schema";
 import { frameToWorldXZ, planOffset } from "./coords";
-import { wallJoints, wallTop } from "./buildWalls";
+import { wallFaces, wallJoints, wallTop } from "./buildWalls";
 
 const GLASS_INSET_FT = 0.05;
 const FRAME_DEPTH_FT = 0.18;
@@ -52,6 +52,9 @@ export function buildGlazing(model: HouseModel): BuiltGlazing {
   // EXTENDED span and its maximum — the number the hole is clamped to — can
   // differ from the drawn span's.
   const joints = wallJoints(model, off);
+  // The same weathered test `buildWalls` uses, or the glass would be clamped to
+  // a shorter wall than the one actually built.
+  const faces = wallFaces(model, off);
   const glassParts: Record<string, THREE.BufferGeometry[]> = {};
   const frameParts: Record<string, THREE.BufferGeometry[]> = {};
 
@@ -67,7 +70,8 @@ export function buildGlazing(model: HouseModel): BuiltGlazing {
     const angle = Math.atan2(bz - az, bx - ax);
     const floorY = level.elevation + off.y;
 
-    const wallHeight = wallTop(model, wall, joints.get(wall.id)).height;
+    const wallHeight = wallTop(model, wall, joints.get(wall.id), faces.get(wall.id)?.outer != null)
+      .height;
 
     for (const o of wall.openings) {
       const spec = model.openings[o.ref];

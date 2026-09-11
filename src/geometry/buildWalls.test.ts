@@ -10,7 +10,14 @@
  */
 import { describe, it, expect } from "vitest";
 import * as THREE from "three";
-import { buildWalls, paintableWalls, wallFaces, wallJoints, topProfile } from "./buildWalls";
+import {
+  buildWalls,
+  paintableWalls,
+  wallFaces,
+  wallJoints,
+  topProfile,
+  wallTop,
+} from "./buildWalls";
 import { planOffset, frameToWorldXZ } from "./coords";
 import { roofUndersideAt } from "./roofHeight";
 import { frameToPage } from "./coords";
@@ -581,3 +588,61 @@ describe("D101A is a hole in the wall, not a number in a file", () => {
     expect(solidAt(mid, 10.5)).toBe(false);
   });
 });
+
+/**
+ * A wall on the weather reaches the floor above, whatever its studs are called.
+ *
+ * `risesToRoof` comes from `kind`, and `kind` is not reliable about the
+ * envelope — `WallFaces.outer` says so in as many words, because four of the
+ * ADU's outer walls are drawn `interior-2x4`. Those walls kept A402's 9 ft
+ * ceiling while the slab above starts at 11, so 32.9 ft of the building had a
+ * 2 ft slot straight through it, reading from outside as a letterbox window
+ * nobody drew.
+ */
+describe("walls on the weather", () => {
+  const model = loadModel();
+  const faces = wallFaces(model, planOffset(model));
+  const storey = 11; // L1 floor -11 to L2 floor 0, per A301
+
+  const outdoor = model.walls.filter((w) => w.level === "L1" && faces.get(w.id)?.outer != null);
+
+  it("has some L1 walls on the weather that `kind` calls interior", () => {
+    // The premise. Without it the next test passes for the wrong reason.
+    const mislabelled = outdoor.filter((w) => GROUP_OF_KIND[w.kind] === "interior");
+    expect(mislabelled.length).toBeGreaterThan(0);
+  });
+
+  it("leaves no gap between an outdoor wall and the floor above", () => {
+    const short: string[] = [];
+    for (const w of outdoor) {
+      if (w.height !== null) continue; // a stated height is deliberate
+      const { height } = wallTop(model, w, undefined, true);
+      if (height < storey - 0.01) short.push(`${w.id} (${w.kind}) tops out at ${height.toFixed(2)}`);
+    }
+    expect(short, short.join("  |  ")).toEqual([]);
+  });
+
+  it("still stops a retaining wall at its stated height", () => {
+    /*
+     * Two-sided, and the reason the rule is gated on `height === null`: the
+     * 3 ft retaining walls outside the building have a face on the weather
+     * too, and stretching one to a storey would wall in the stairwell.
+     */
+    const retaining = model.walls.filter(
+      (w) => w.level === "L1" && faces.get(w.id)?.outer != null && w.height === 3,
+    );
+    expect(retaining.length).toBeGreaterThan(0);
+    for (const w of retaining) {
+      expect(wallTop(model, w, undefined, true).height, w.id).toBeCloseTo(3, 2);
+    }
+  });
+});
+
+/** Mirrors `GROUP_OF` in buildWalls, which is not exported. */
+const GROUP_OF_KIND: Record<string, string> = {
+  "exterior-2x6": "exterior",
+  "interior-2x4": "interior",
+  "plumbing-2x6": "interior",
+  foundation: "foundation",
+  garage: "exterior",
+};

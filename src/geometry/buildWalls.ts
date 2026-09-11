@@ -257,12 +257,33 @@ export function wallTop(
   model: HouseModel,
   wall: Wall,
   ext: Joint = { start: 0, end: 0 },
+  /**
+   * This wall has a face on the weather — `wallFaces(...).outer !== null`.
+   *
+   * `risesToRoof` is set from `kind`, and `kind` is not reliable about the
+   * envelope: six walls on the building's outer boundary are drawn
+   * `interior-2x4`, four of them the ADU's. They therefore kept A402's 9 ft
+   * ceiling while the slab above starts at 11, leaving a 2 ft slot straight
+   * through the envelope — 32.9 ft of it, and plainly visible as a letterbox
+   * gap above the ADU's outer wall.
+   *
+   * `buildWalls` already makes exactly this distinction for the MATERIAL ("a
+   * wall with a face on the weather is envelope however the drawing labels its
+   * studs"); this is the same test applied to the height.
+   *
+   * Only walls with no STATED height qualify. A stated height is a deliberate
+   * one: the 3 ft retaining walls standing outside the building have a face on
+   * the weather and must not be stretched to a storey, and nor must the
+   * stairwell walls held at 14 ft.
+   */
+  weathered = false,
 ): { profile: TopPoint[] | null; height: number } {
   const level = model.levels.find((l) => l.id === wall.level);
   const flat = wallHeight(model, wall);
+  const envelope = wall.risesToRoof || (weathered && wall.height === null);
   const profile = wall.stairwell
     ? stairwellProfile(model, wall, level?.elevation ?? 0, flat)
-    : wall.risesToRoof
+    : envelope
       ? topProfile(model, wall, flat, ext)
       : null;
   // The shape's own height must clear the tallest point of a raked top, or the
@@ -333,6 +354,8 @@ function wallGeometry(
   wall: Wall,
   off: PlanOffset,
   ext: Joint = { start: 0, end: 0 },
+  /** See `wallTop`: a face on the weather makes a wall envelope. */
+  weathered = false,
 ): THREE.BufferGeometry | null {
   const frame = model.frames.find((f) => f.id === wall.frame);
   const level = model.levels.find((l) => l.id === wall.level);
@@ -350,7 +373,7 @@ function wallGeometry(
   const az = az0 - uz * ext.start;
   const length = drawn + ext.start + ext.end;
 
-  const { profile, height } = wallTop(model, wall, ext);
+  const { profile, height } = wallTop(model, wall, ext, weathered);
   const geo = new THREE.ExtrudeGeometry(
     wallShape(model, wall, length, height, profile, ext.start),
     {
@@ -907,7 +930,7 @@ export function buildWalls(
 
   for (const wall of model.walls) {
     if (levelFilter && wall.level !== levelFilter) continue;
-    const geo = wallGeometry(model, wall, off, joints.get(wall.id));
+    const geo = wallGeometry(model, wall, off, joints.get(wall.id), faces.get(wall.id)?.outer != null);
     if (!geo) continue;
     wallCount++;
 
