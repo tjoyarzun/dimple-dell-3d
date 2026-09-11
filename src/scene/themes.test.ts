@@ -7,7 +7,15 @@
  */
 import { describe, it, expect } from "vitest";
 import type * as THREE from "three";
-import { DEFAULT_SCHEME, THEMES, isDefaultScheme, themeFinishes, wallRoles } from "./themes";
+import { defaultScheme } from "../state/scheme";
+import {
+  THEMES,
+  shippedScheme,
+  UNPAINTED,
+  isFixedScheme,
+  themeFinishes,
+  wallRoles,
+} from "./themes";
 import { materials } from "./Materials";
 import { FINISH_BY_ID, ROOF_FINISH_IDS} from "./textures";
 import { paintableWalls } from "../geometry/buildWalls";
@@ -161,7 +169,7 @@ describe("the default scheme", () => {
     // Read from `materials`, never copied — this asserts the reading is right
     // and that the strip still matches after a material is retuned.
     const hex = (m: { color: THREE.Color }): string => `#${m.color.getHexString()}`;
-    expect(DEFAULT_SCHEME.swatches).toEqual([
+    expect(UNPAINTED.swatches).toEqual([
       hex(materials.foundation),
       hex(materials.foundation),
       hex(materials.exterior),
@@ -169,23 +177,76 @@ describe("the default scheme", () => {
       hex(materials.exterior),
     ]);
     // One swatch per role, like every theme beside it.
-    expect(DEFAULT_SCHEME.swatches).toHaveLength(5);
+    expect(UNPAINTED.swatches).toHaveLength(5);
   });
 
   it("names no finish, because the default is the absence of one", () => {
     // If it ever grows finish ids it has become a theme, and belongs in THEMES
     // where the contrast and roof checks above will hold it to account.
     for (const key of ["site", "plinth", "base", "garage", "accent", "roof"]) {
-      expect(DEFAULT_SCHEME, key).not.toHaveProperty(key);
+      expect(UNPAINTED, key).not.toHaveProperty(key);
     }
   });
 
   it("is told apart from a theme by more than its label", () => {
-    expect(isDefaultScheme(DEFAULT_SCHEME)).toBe(true);
+    expect(isFixedScheme(UNPAINTED)).toBe(true);
     for (const t of THEMES) {
-      expect(isDefaultScheme(t), t.id).toBe(false);
+      expect(isFixedScheme(t), t.id).toBe(false);
       // The discriminator is the id, so no theme may take it.
       expect(t.id).not.toBe("default");
     }
+  });
+});
+
+/**
+ * The scheme the model ships with, listed alongside the themes.
+ *
+ * It was already the fallback in `loadScheme`, so the risk it carries is
+ * drift: the list could offer one thing while the app opened with another.
+ * These tests tie the entry to `defaultScheme` rather than to a copy of it.
+ */
+describe("the shipped scheme", () => {
+  const shipped = shippedScheme(model);
+
+  it("is exactly what a first-time visitor gets", () => {
+    const opening = defaultScheme(model);
+    expect(shipped.finishOf).toEqual(opening.finishOf);
+    expect(shipped.roofFinish).toBe(opening.roofFinish);
+    // And it is a real scheme, not an empty one that would pass by vacuity.
+    expect(Object.keys(shipped.finishOf).length).toBeGreaterThan(50);
+  });
+
+  it("paints only walls the model has, in finishes the library has", () => {
+    const walls = new Set(model.walls.map((w) => w.id));
+    const paintable = paintableWalls(model);
+    for (const [wallId, finishId] of Object.entries(shipped.finishOf)) {
+      expect(walls.has(wallId), `unknown wall ${wallId}`).toBe(true);
+      expect(paintable.has(wallId), `${wallId} takes no finish`).toBe(true);
+      expect(FINISH_BY_ID.has(finishId), `unknown finish ${finishId}`).toBe(true);
+    }
+  });
+
+  it("shows the swatches of the finishes it actually uses, most-painted first", () => {
+    const count = new Map<string, number>();
+    for (const id of Object.values(shipped.finishOf)) count.set(id, (count.get(id) ?? 0) + 1);
+    const expected = [...count.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5)
+      .map(([id]) => FINISH_BY_ID.get(id)!.swatch);
+    expect(shipped.swatches).toEqual(expected);
+    expect(shipped.swatches).toHaveLength(5);
+  });
+
+  it("carries no furniture, because a scheme button must not rearrange rooms", () => {
+    // `defaultScheme` has 46 pieces; a FixedScheme deliberately has no way to
+    // express them, so the type is what stops this rather than a convention.
+    expect(defaultScheme(model).furniture.length).toBeGreaterThan(0);
+    expect(shipped).not.toHaveProperty("furniture");
+  });
+
+  it("is told apart from a theme, and from the unpainted entry", () => {
+    expect(isFixedScheme(shipped)).toBe(true);
+    expect(shipped.id).not.toBe(UNPAINTED.id);
+    for (const t of THEMES) expect(t.id).not.toBe(shipped.id);
   });
 });

@@ -30,7 +30,7 @@ import { FurniturePanel } from "./furniture/FurniturePanel";
 import { FurnitureLayer } from "./furniture/FurnitureLayer";
 import { CATALOGUE_BY_KIND } from "./furniture/catalogue";
 import { FinishPalette } from "./ui/FinishPalette";
-import { isDefaultScheme, themeFinishes, type SchemeChoice } from "./scene/themes";
+import { isFixedScheme, themeFinishes, type SchemeChoice } from "./scene/themes";
 import { SchemeLibrary } from "./ui/SchemeLibrary";
 import { NorthIndicator } from "./ui/NorthIndicator";
 import { NORTH_IS_MEASURED } from "./scene/solar";
@@ -312,17 +312,18 @@ function Viewer({ model }: { model: HouseModel }) {
     (choice: SchemeChoice) => {
       editScheme((s) => {
         /*
-         * "As drawn" strips rather than paints, and it takes the ROOF with it.
+         * A fixed scheme replays finishes, and takes the ROOF with it.
          *
-         * Leaving the roof behind would make the one entry that is supposed to
-         * restore the opening state the only one that does not: pick a theme,
-         * pick As drawn, and the building goes pale under whatever roof the
-         * theme brought. The default has no finish ids to apply — see
-         * `DEFAULT_SCHEME` — so the whole of it is a delete.
+         * Leaving the roof behind would make the two entries meant to restore
+         * a known state the only ones that do not: pick a theme, pick
+         * "Original", and the building would wear its own finishes under
+         * whatever roof the theme brought. "Unpainted" carries no finishes at
+         * all, so for it the whole of this is a delete.
          */
-        if (isDefaultScheme(choice)) {
-          const next = { ...s, finishOf: {} };
-          delete next.roofFinish;
+        if (isFixedScheme(choice)) {
+          const next = { ...s, finishOf: { ...choice.finishOf } };
+          if (choice.roofFinish === undefined) delete next.roofFinish;
+          else next.roofFinish = choice.roofFinish;
           return next;
         }
         // The roof comes with the theme, like every wall finish does.

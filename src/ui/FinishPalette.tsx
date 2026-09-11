@@ -8,14 +8,9 @@
  * material names. So this is a decision to be made by hand, which is exactly
  * what the panel is for.
  */
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { FINISHES, ROOF_FINISHES, WALL_FINISHES, WALL_FINISH_FAMILIES } from "../scene/textures";
-import {
-  DEFAULT_SCHEME,
-  THEMES,
-  isDefaultScheme,
-  type SchemeChoice,
-} from "../scene/themes";
+import { THEMES, UNPAINTED, isFixedScheme, shippedScheme, type SchemeChoice } from "../scene/themes";
 import type { HouseModel } from "../model/schema";
 import { formatFeetInches } from "../model/format";
 import { Panel, PanelHeader, Action, IconButton, CloseIcon } from "./primitives";
@@ -63,6 +58,8 @@ export function FinishPalette({
   onApplyTheme,
   onClose,
 }: FinishPaletteProps) {
+  // Resolved against the model, so it costs one pass rather than one per render.
+  const shipped = useMemo(() => shippedScheme(model), [model]);
   const wall = model.walls.find((w) => w.id === selectedWall) ?? null;
   const current = wall ? (finishOf[wall.id] ?? null) : null;
   const painted = Object.keys(finishOf).length;
@@ -107,14 +104,16 @@ export function FinishPalette({
                 viewer opens in, so it needs a way back that is as easy to
                 find as the way out — and it clears rather than paints, which
                 is why it carries its own swatches. See `DEFAULT_SCHEME`. */}
-            {[DEFAULT_SCHEME, ...THEMES].map((t) => (
+            {[shipped, UNPAINTED, ...THEMES].map((t) => (
               <button
                 key={t.id}
                 type="button"
                 onClick={() => onApplyTheme(t)}
                 title={
-                  isDefaultScheme(t)
-                    ? "Strips every wall and roof finish back to the unpainted model"
+                  isFixedScheme(t)
+                    ? t.finishOf === UNPAINTED.finishOf
+                      ? "Strips every wall and roof finish back to the bare model"
+                      : "Restores the wall and roof finishes this model opens with; furniture is left alone"
                     : "Paints every exterior wall; each stays paintable afterwards"
                 }
                 className="flex items-center gap-2 rounded-xl border border-black/10 bg-white/70 px-2 py-1.5 text-left transition hover:border-neutral-400 hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900"
@@ -123,7 +122,7 @@ export function FinishPalette({
                   aria-hidden
                   className="flex shrink-0 overflow-hidden rounded-lg border border-black/20"
                 >
-                  {(isDefaultScheme(t)
+                  {(isFixedScheme(t)
                     ? t.swatches
                     : [t.site, t.plinth, t.base, t.garage, t.accent].map(
                         (id) => FINISHES.find((f) => f.id === id)?.swatch ?? "#ccc",

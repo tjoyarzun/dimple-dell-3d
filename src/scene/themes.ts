@@ -37,6 +37,8 @@ import { frameToPage, planOffset } from "../geometry/coords";
 import { roofUndersideAt } from "../geometry/roofHeight";
 import { paintableWalls, wallFaces } from "../geometry/buildWalls";
 import { materials } from "./Materials";
+import { FINISH_BY_ID } from "./textures";
+import { defaultScheme } from "../state/scheme";
 
 export type WallRole = "site" | "plinth" | "base" | "garage" | "accent";
 
@@ -306,31 +308,49 @@ export const THEMES: Theme[] = [
  * So this clears instead, and its swatches are read from the materials
  * themselves rather than copied, which is what keeps the strip honest.
  */
-export interface DefaultScheme {
-  id: "default";
+/**
+ * A list entry that replays an exact set of wall finishes rather than deriving
+ * them from roles.
+ *
+ * Two of them exist and neither can be a `Theme`. A theme is five finish ids
+ * spread over the building by geometry, which is the right shape for "give me
+ * a facade" and the wrong shape for both of these: the shipped scheme is 88
+ * individual decisions that no five-role rule reproduces, and the unpainted
+ * model has no finishes at all — `buildWalls` picks a material from each
+ * wall's own geometry instead. Imitating either with five ids would diverge
+ * the moment either side moved.
+ */
+export interface FixedScheme {
+  id: string;
   label: string;
   note: string;
-  /** Read from `materials`, in the same role order the themes are shown in. */
+  /** Shown in place of a theme's five role swatches. */
   swatches: string[];
+  /** Exact wall finishes. Empty strips the building back to its materials. */
+  finishOf: Readonly<Record<string, string>>;
+  /** Roof finish, or undefined for the model's own light zinc. */
+  roofFinish?: string;
 }
 
-export type SchemeChoice = Theme | DefaultScheme;
+export type SchemeChoice = Theme | FixedScheme;
 
-/** Narrow a list entry to the one that clears rather than paints. */
-export function isDefaultScheme(choice: SchemeChoice): choice is DefaultScheme {
-  return choice.id === "default";
+/** Narrow a list entry to one that replays finishes rather than deriving them. */
+export function isFixedScheme(choice: SchemeChoice): choice is FixedScheme {
+  return "finishOf" in choice;
 }
 
 const hex = (m: { color: THREE.Color }): string => `#${m.color.getHexString()}`;
 
-export const DEFAULT_SCHEME: DefaultScheme = {
-  id: "default",
-  label: "As drawn",
+/** The bare model: no finishes, so every wall falls back to its material. */
+export const UNPAINTED: FixedScheme = {
+  id: "unpainted",
+  label: "Unpainted",
   note: "No finishes — light panel over concrete, zinc roof",
   /*
    * Two colours, not five, and that is the point: unpainted, the building is
-   * concrete below and light panel above. The roles are still listed in order
-   * so the strip lines up with the themes beside it.
+   * concrete below and light panel above. Read from `materials` rather than
+   * copied, so the strip cannot stop describing what it renders. The roles are
+   * still listed in order so the strip lines up with the themes beside it.
    */
   swatches: [
     hex(materials.foundation), // site — the 36" retaining walls
@@ -339,7 +359,43 @@ export const DEFAULT_SCHEME: DefaultScheme = {
     hex(materials.exterior), // garage
     hex(materials.exterior), // accent — the stair tower
   ],
+  finishOf: {},
 };
+
+/** Swatches for the finishes a scheme uses, the most-painted first. */
+function swatchesOf(finishOf: Readonly<Record<string, string>>, take = 5): string[] {
+  const count = new Map<string, number>();
+  for (const id of Object.values(finishOf)) count.set(id, (count.get(id) ?? 0) + 1);
+  return [...count.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, take)
+    .map(([id]) => FINISH_BY_ID.get(id)?.swatch ?? "#ccc");
+}
+
+/**
+ * The scheme the model ships with — the one a first-time visitor sees.
+ *
+ * It already existed as the fallback in `loadScheme`, which meant the only way
+ * back to it was to clear this browser's autosave. Now it is an entry like any
+ * other. Its finishes are read from `defaultScheme` rather than duplicated, so
+ * the list and the opening frame cannot disagree.
+ *
+ * FINISHES AND ROOF ONLY. `defaultScheme` also carries 46 pieces of furniture,
+ * and every other entry in this list leaves furniture alone — a scheme button
+ * that quietly rearranged the rooms would be the one destructive control in
+ * the panel.
+ */
+export function shippedScheme(model: HouseModel): FixedScheme {
+  const scheme = defaultScheme(model);
+  return {
+    id: "shipped",
+    label: "Original",
+    note: "Charcoal and larch over fibre cement — the scheme this model opens with",
+    swatches: swatchesOf(scheme.finishOf),
+    finishOf: scheme.finishOf,
+    roofFinish: scheme.roofFinish,
+  };
+}
 
 /** The `finishOf` map a theme produces for this model. */
 export function themeFinishes(model: HouseModel, theme: Theme): Record<string, string> {
