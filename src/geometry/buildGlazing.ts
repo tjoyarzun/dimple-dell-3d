@@ -28,12 +28,16 @@
  */
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import type { HouseModel } from "../model/schema";
+import { effectiveSill, type HouseModel } from "../model/schema";
 import { frameToWorldXZ, planOffset } from "./coords";
+import { wallJoints, wallTop } from "./buildWalls";
 
 const GLASS_INSET_FT = 0.05;
 const FRAME_DEPTH_FT = 0.18;
 const FRAME_WIDTH_FT = 0.2;
+
+/** Must match `wallShape`'s, or glass and hole disagree about the same edge. */
+const EPS = 0.02;
 
 export interface BuiltGlazing {
   /** Glass panes by level id. */
@@ -44,6 +48,10 @@ export interface BuiltGlazing {
 
 export function buildGlazing(model: HouseModel): BuiltGlazing {
   const off = planOffset(model);
+  // The same joints `buildWalls` uses, because a raked top is sampled over the
+  // EXTENDED span and its maximum — the number the hole is clamped to — can
+  // differ from the drawn span's.
+  const joints = wallJoints(model, off);
   const glassParts: Record<string, THREE.BufferGeometry[]> = {};
   const frameParts: Record<string, THREE.BufferGeometry[]> = {};
 
@@ -59,15 +67,38 @@ export function buildGlazing(model: HouseModel): BuiltGlazing {
     const angle = Math.atan2(bz - az, bx - ax);
     const floorY = level.elevation + off.y;
 
+    const wallHeight = wallTop(model, wall, joints.get(wall.id)).height;
+
     for (const o of wall.openings) {
       const spec = model.openings[o.ref];
-      if (!spec || spec.sill === null) continue;
+      const sill = effectiveSill(spec ?? { sill: null }, o);
+      if (!spec || sill === null) continue;
 
-      // Centre of the opening, along the wall and up from the floor.
+      /*
+       * Clamped to the wall, exactly as `wallShape` clamps the hole.
+       *
+       * An opening that crosses a floor line is placed on both stacked walls
+       * and each wall holds its own portion — D101A spans 6.37 to 13.37 ft
+       * above L1's floor, so the L1 wall (11 ft) holds 6.37 to 11 and the L2
+       * wall holds -4.63 to 2.37, of which its own 0 to 2.37 is in the wall.
+       * The hole was already clamped; the glass was not, so before this the
+       * pane stood the full 7 ft proud of an 11 ft wall.
+       */
+      const y0 = Math.max(EPS, sill);
+      const y1 = Math.min(sill + spec.height, wallHeight - EPS);
+      const visibleHeight = y1 - y0;
+      // Wholly outside the wall — the hole is skipped too, so draw nothing
+      // rather than a degenerate sliver.
+      if (visibleHeight < 0.05) continue;
+
+      // Centre of the visible part, along the wall and up from the floor. `x`
+      // is left unclamped: `wallShape` measures it in the EXTENDED span and
+      // this measures it in the drawn one, so the two already agree, and
+      // reconciling the bounds would be a change with no defect behind it.
       const along = o.offset + spec.width / 2;
       const cx = ax + Math.cos(angle) * along;
       const cz = az + Math.sin(angle) * along;
-      const cy = floorY + spec.sill + spec.height / 2;
+      const cy = floorY + y0 + visibleHeight / 2;
 
       const place = (geo: THREE.BufferGeometry): THREE.BufferGeometry => {
         geo.rotateY(-angle);
@@ -78,7 +109,7 @@ export function buildGlazing(model: HouseModel): BuiltGlazing {
       if (spec.kind === "window" || spec.glazed) {
         const pane = new THREE.BoxGeometry(
           Math.max(spec.width - FRAME_WIDTH_FT * 2, 0.1),
-          Math.max(spec.height - FRAME_WIDTH_FT * 2, 0.1),
+          Math.max(visibleHeight - FRAME_WIDTH_FT * 2, 0.1),
           GLASS_INSET_FT,
         );
         (glassParts[level.id] ??= []).push(place(pane));
@@ -88,7 +119,7 @@ export function buildGlazing(model: HouseModel): BuiltGlazing {
       // window or door from outside rather than a bare hole.
       const outer = new THREE.Shape();
       const hw = spec.width / 2;
-      const hh = spec.height / 2;
+      const hh = visibleHeight / 2;
       outer.moveTo(-hw, -hh);
       outer.lineTo(hw, -hh);
       outer.lineTo(hw, hh);

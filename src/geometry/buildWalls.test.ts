@@ -10,7 +10,7 @@
  */
 import { describe, it, expect } from "vitest";
 import * as THREE from "three";
-import { buildWalls, paintableWalls, wallFaces, wallJoints, topProfile} from "./buildWalls";
+import { buildWalls, paintableWalls, wallFaces, wallJoints, topProfile } from "./buildWalls";
 import { planOffset, frameToWorldXZ } from "./coords";
 import { roofUndersideAt } from "./roofHeight";
 import { frameToPage } from "./coords";
@@ -347,7 +347,9 @@ describe("interior surfaces", () => {
     // feature wall is a real thing to want, and refusing silently reads as a
     // bug. Any envelope wall the palette offers must actually change.
     const faces = wallFaces(model, planOffset(model));
-    const both = model.walls.find((w) => faces.get(w.id)?.internal === true && paintableWalls(model).has(w.id));
+    const both = model.walls.find(
+      (w) => faces.get(w.id)?.internal === true && paintableWalls(model).has(w.id),
+    );
     if (!both) return; // none in this model; nothing to assert
     const built = buildWalls(model, undefined, { [both.id]: "brick" });
     expect(tris(built.finishes["brick"]), `${both.id} refused its finish`).toBeGreaterThan(0);
@@ -404,7 +406,9 @@ describe("a wall is never taller than the roof over it", () => {
          * Anything approaching a foot is the old bug returning.
          */
         if (h > soffit + 0.1) {
-          over.push(`${wall.id} at t=${t.toFixed(2)}: ${h.toFixed(2)} vs soffit ${soffit.toFixed(2)}`);
+          over.push(
+            `${wall.id} at t=${t.toFixed(2)}: ${h.toFixed(2)} vs soffit ${soffit.toFixed(2)}`,
+          );
           worst = Math.max(worst, h - soffit);
         }
       }
@@ -444,5 +448,136 @@ describe("a wall is never taller than the roof over it", () => {
       end: [9020, 9000] as [number, number],
     };
     for (const [, h] of topProfile(model, far, 11)) expect(h).toBeCloseTo(11, 6);
+  });
+});
+
+/**
+ * A sill carried on the PLACEMENT, not on the size-keyed type.
+ *
+ * `Opening.sill` is shared by every opening of the same size, which is true of
+ * almost every door — a door sits on its floor — and false for one: D101A
+ * opens off a landing 4.29 ft below L2, while the two other 3'-0" x 7'-0"
+ * doors sharing its `D-36x84` type sit at 0. Reading the type's sill there
+ * puts the door on the floor, four and a half feet below where the drawing
+ * dimensions it, and nothing about the result looks wrong.
+ */
+describe("a placement's own sill", () => {
+  const model = loadModel();
+  const HOST = "W-L1-522x280-070";
+
+  /** Y values present in this wall's geometry, relative to its floor. */
+  const heights = (sill: number | undefined, ref = "D-36x84"): number[] => {
+    const wall = model.walls.find((w) => w.id === HOST)!;
+    const level = model.levels.find((l) => l.id === wall.level)!;
+    const off = planOffset(model);
+    const one = {
+      ...model,
+      walls: [{ ...wall, openings: [{ ref, offset: 4.4542, sill }] }],
+    };
+    const out: number[] = [];
+    for (const geo of Object.values(buildWalls(one).groups)) {
+      if (!geo) continue;
+      const pos = geo.attributes.position!;
+      for (let i = 0; i < pos.count; i++) out.push(pos.getY(i) - level.elevation - off.y);
+    }
+    return out;
+  };
+
+  const has = (ys: number[], y: number): boolean => ys.some((v) => Math.abs(v - y) < 0.02);
+
+  it("cuts the hole at the placement's sill, not the type's", () => {
+    // The type says 0; this placement says 6.7135. Both are asserted, so the
+    // test fails whether the override is ignored OR applied unconditionally.
+    expect(model.openings["D-36x84"]!.sill).toBe(0);
+    const ys = heights(6.7135);
+    expect(has(ys, 6.7135)).toBe(true);
+    expect(has(ys, 0.02)).toBe(false);
+  });
+
+  it("falls back to the type's sill when the placement has none", () => {
+    // Deliberately a type whose sill is NOT zero. Using `D-36x84` here — sill
+    // 0 — let a broken fallback returning a constant 0 pass, which is exactly
+    // the bug this test exists to catch.
+    const spec = model.openings["W-30x60"]!;
+    expect(spec.sill).toBe(3);
+    const ys = heights(undefined, "W-30x60");
+    expect(has(ys, 3)).toBe(true);
+    expect(has(ys, 0.02)).toBe(false);
+  });
+});
+
+/**
+ * The doorway is actually open.
+ *
+ * Every other check here is about numbers in the model; this one fires rays at
+ * the built triangles, which is the only thing that answers "is there a hole
+ * in the wall". Four rays, because one proves nothing: a miss could mean the
+ * wall is missing entirely and a hit could mean the hole is in the wrong
+ * place.
+ */
+describe("D101A is a hole in the wall, not a number in a file", () => {
+  const model = loadModel();
+  const wall = model.walls.find((w) => w.id === "W-L1-522x280-070")!;
+  const frame = model.frames.find((f) => f.id === wall.frame)!;
+  const level = model.levels.find((l) => l.id === wall.level)!;
+  const spec = model.openings["D-36x84"]!;
+  const op = wall.openings.find((o) => o.ref === "D-36x84")!;
+
+  /*
+   * This wall alone, so a hit cannot come from something standing behind it —
+   * and the offset taken from THAT model, not the whole house. `planOffset`
+   * centres on the extent of the walls it is given, so a one-wall model sits
+   * at the origin; deriving the ray from the full model's offset fired every
+   * ray 25 ft away from the wall and missed even where it is solid.
+   */
+  const solo = { ...model, walls: [wall] };
+  const off = planOffset(solo);
+  const [ax, az] = frameToWorldXZ(wall.start, frame, off);
+  const [bx, bz] = frameToWorldXZ(wall.end, frame, off);
+  const len = Math.hypot(bx - ax, bz - az);
+  const ux = (bx - ax) / len;
+  const uz = (bz - az) / len;
+  const floorY = level.elevation + off.y;
+
+  const meshes = Object.values(buildWalls(solo).groups)
+    .filter((g): g is THREE.BufferGeometry => Boolean(g))
+    .map((g) => new THREE.Mesh(g, new THREE.MeshBasicMaterial()));
+
+  /** Fire along the wall's normal at a point on it; true when it hits material. */
+  const solidAt = (alongFt: number, aboveFloorFt: number): boolean => {
+    const px = ax + ux * alongFt;
+    const pz = az + uz * alongFt;
+    const rc = new THREE.Raycaster(
+      new THREE.Vector3(px + -uz * 6, floorY + aboveFloorFt, pz + ux * 6),
+      new THREE.Vector3(uz, 0, -ux).normalize(),
+      0,
+      12,
+    );
+    return rc.intersectObjects(meshes, false).length > 0;
+  };
+
+  const mid = op.offset + spec.width / 2;
+  const sill = op.sill ?? spec.sill!;
+
+  it("is open through the door, and solid below its sill", () => {
+    expect(solidAt(mid, sill + 1)).toBe(false);
+    expect(solidAt(mid, sill - 2)).toBe(true);
+  });
+
+  it("is solid just past each jamb, at the same height", () => {
+    /*
+     * The hole is 3 ft wide and in the right place, not the whole wall gone.
+     * Probes sit 0.25 ft outside each jamb rather than a foot: the far jamb is
+     * only 0.49 ft wide (door ends at 7.4542, wall at 7.9401), so a 1 ft probe
+     * lands past the end of the wall and misses for the wrong reason.
+     */
+    expect(solidAt(op.offset - 0.25, sill + 1)).toBe(true);
+    expect(solidAt(op.offset + spec.width + 0.25, sill + 1)).toBe(true);
+  });
+
+  it("stays open all the way to the top of the wall", () => {
+    // It crosses the floor line, so the hole must reach the wall's top rather
+    // than stopping at the type's 7 ft.
+    expect(solidAt(mid, 10.5)).toBe(false);
   });
 });

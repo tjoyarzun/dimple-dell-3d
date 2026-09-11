@@ -7349,9 +7349,15 @@
       "kind": "foundation",
       "corner": false,
       "stairwell": false,
-      "height": null,
+      "height": 11,
       "risesToRoof": true,
-      "openings": []
+      "openings": [
+        {
+          "ref": "D-36x84",
+          "offset": 4.4542,
+          "sill": 6.7135
+        }
+      ]
     },
     {
       "id": "W-L1-522x287-070",

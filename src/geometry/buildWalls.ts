@@ -8,7 +8,7 @@
  */
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import type { HouseModel, Wall } from "../model/schema";
+import { effectiveSill, type HouseModel, type Wall } from "../model/schema";
 import { frameToWorldXZ, frameToPage, planOffset, type PlanOffset } from "./coords";
 import { roofUndersideAt } from "./roofHeight";
 import { rakeProfile, stairAlong, stairProfile } from "./stairHeight";
@@ -232,6 +232,47 @@ export function topProfile(
   return out;
 }
 
+/**
+ * A wall's top: the raked profile where it has one, and the flat height its
+ * openings are clamped against.
+ *
+ * Exported because the glass has to be clamped to exactly the same number the
+ * hole was. `wallShape` cuts a hole no taller than `height`; `buildGlazing`
+ * fills it. When the two disagreed, the pane stood proud of the wall — visible
+ * from outside as a sheet of glass floating above the parapet.
+ *
+ * A wall rises to the roof when it is part of the envelope, or when it stands
+ * under the tower. Exterior and foundation walls carry the roof, so they always
+ * run up to the soffit. Interior walls normally stop at the ceiling — but every
+ * wall of the tower goes up, because a tower over a stairwell is an open shaft,
+ * and that is what makes it a tower rather than a box on the roof.
+ *
+ * A stairwell wall's top follows the stair, not the roof. `flat` is the whole
+ * storey the stair descends, which is right at its head and 11 ft too tall at
+ * its foot. On a walk-out lot the grade falls with the stair, so the wall falls
+ * with it, staying the sheet's 36" minimum above the ground — the same line the
+ * guardrail beside it takes.
+ */
+export function wallTop(
+  model: HouseModel,
+  wall: Wall,
+  ext: Joint = { start: 0, end: 0 },
+): { profile: TopPoint[] | null; height: number } {
+  const level = model.levels.find((l) => l.id === wall.level);
+  const flat = wallHeight(model, wall);
+  const profile = wall.stairwell
+    ? stairwellProfile(model, wall, level?.elevation ?? 0, flat)
+    : wall.risesToRoof
+      ? topProfile(model, wall, flat, ext)
+      : null;
+  // The shape's own height must clear the tallest point of a raked top, or the
+  // opening clamps use a height the wall no longer has.
+  return {
+    profile,
+    height: profile ? Math.max(flat, ...profile.map((p) => p[1])) : flat,
+  };
+}
+
 function wallShape(
   model: HouseModel,
   wall: Wall,
@@ -261,7 +302,8 @@ function wallShape(
     if (!spec) continue; // schema already rejected this; belt and braces
     // A `<varies>` sill (A501 types A and W) has no position yet. Skip rather
     // than invent one — an unpunched wall is an honest placeholder.
-    if (spec.sill === null) continue;
+    const sill = effectiveSill(spec, o);
+    if (sill === null) continue;
 
     // Keep a hair of material around every hole. A hole edge that lies exactly
     // on the shape's boundary makes ExtrudeGeometry's triangulation degenerate
@@ -270,8 +312,8 @@ function wallShape(
     const EPS = 0.02;
     const x0 = Math.max(EPS, o.offset + shiftFt);
     const x1 = Math.min(o.offset + shiftFt + spec.width, length - EPS);
-    const y0 = Math.max(EPS, spec.sill);
-    const y1 = Math.min(spec.sill + spec.height, height - EPS);
+    const y0 = Math.max(EPS, sill);
+    const y1 = Math.min(sill + spec.height, height - EPS);
     if (x1 - x0 < 0.05 || y1 - y0 < 0.05) continue;
 
     const hole = new THREE.Path();
@@ -308,33 +350,7 @@ function wallGeometry(
   const az = az0 - uz * ext.start;
   const length = drawn + ext.start + ext.end;
 
-  const flat = wallHeight(model, wall);
-  /*
-   * A wall rises to the roof when it is part of the envelope, or when it stands
-   * under the tower.
-   *
-   * Exterior and foundation walls carry the roof, so they always run up to the
-   * soffit. Interior walls normally stop at the ceiling — but every wall of the
-   * tower goes up, because a tower over a stairwell is an open shaft, and that
-   * is what makes it a tower rather than a box on the roof.
-   */
-  /*
-   * A stairwell wall's top follows the stair, not the roof.
-   *
-   * `height` is the whole storey the stair descends, which is right at its head
-   * and 11 ft too tall at its foot. On a walk-out lot the grade falls with the
-   * stair, so the wall falls with it, staying the sheet's 36" minimum above the
-   * ground — the same line the guardrail beside it takes.
-   */
-  const rises = wall.risesToRoof;
-  const profile = wall.stairwell
-    ? stairwellProfile(model, wall, level.elevation, flat)
-    : rises
-      ? topProfile(model, wall, flat, ext)
-      : null;
-  // The shape's own height must clear the tallest point of a raked top, or the
-  // opening clamps below use a height the wall no longer has.
-  const height = profile ? Math.max(flat, ...profile.map((p) => p[1])) : flat;
+  const { profile, height } = wallTop(model, wall, ext);
   const geo = new THREE.ExtrudeGeometry(
     wallShape(model, wall, length, height, profile, ext.start),
     {

@@ -1103,7 +1103,9 @@ describe("openings fit their walls", () => {
         if (!spec || spec.sill === null) continue;
         const head = spec.sill + spec.height;
         if (head > built(wall) + 0.01) {
-          over.push(`${o.ref} on ${wall.id}: head ${head.toFixed(2)} > wall ${built(wall).toFixed(2)}`);
+          over.push(
+            `${o.ref} on ${wall.id}: head ${head.toFixed(2)} > wall ${built(wall).toFixed(2)}`,
+          );
         }
       }
     }
@@ -1133,5 +1135,111 @@ describe("openings fit their walls", () => {
     expect(bifold.height).toBeCloseTo(14.08, 1);
     const tower = model.walls.find((w) => w.id === "W-L2-529x278-160")!;
     expect(tower.height).toBeCloseTo(21.9, 1);
+  });
+});
+
+/**
+ * D101A, the east entrance — the one opening the drawing tags but never draws.
+ *
+ * `readPlacements` keys on the block, so a door drawn as a gap with a tag
+ * beside it cannot be found. The measurement that identifies this case: of the
+ * 42 `A-DOOR-IDEN` tags on A101/A102, 41 sit 0.49-1.50 ft from a door block
+ * and D101A's sits 12.09 ft from the nearest. See `tools/data/undrawn-doors.ts`.
+ */
+describe("D101A", () => {
+  const model = loadModel();
+  const HOST = "W-L1-522x280-070";
+
+  it("is cut into the wall A102 draws the gap in", () => {
+    const wall = model.walls.find((w) => w.id === HOST);
+    expect(wall, `${HOST} is gone — re-derive the placement, do not re-point it`).toBeDefined();
+    const op = wall!.openings.find((o) => o.ref === "D-36x84");
+    expect(op).toBeDefined();
+    // A102: seven A-WALL face lines end at t=4.4542 and seven resume at
+    // t=7.4542, zero spread — a 3.0000 ft gap, D101A's scheduled width.
+    expect(op!.offset).toBeCloseTo(4.4542, 3);
+    expect(model.openings["D-36x84"]!.width).toBe(3);
+  });
+
+  it("sits at the sill A201 dimensions, not on the floor", () => {
+    const op = model.walls.find((w) => w.id === HOST)!.openings.find((o) => o.ref === "D-36x84")!;
+    // A201 dimensions the landing 4.2865 ft below the SECOND LEVEL datum, so
+    // 11 - 4.2865 above L1's floor. The shared type says 0; if this ever reads
+    // 0 the placement has lost its override and the door is on the floor.
+    expect(op.sill).toBeCloseTo(6.7135, 4);
+    expect(model.openings["D-36x84"]!.sill).toBe(0);
+  });
+
+  it("is taller than the wall holding it, and that is expected", () => {
+    // It crosses a floor line: 6.7135 + 7 = 13.71, against an 11 ft wall. The
+    // hole and the glass are both clamped, so this is a statement about the
+    // door, not a defect. If it ever fits, something moved.
+    const op = model.walls.find((w) => w.id === HOST)!.openings.find((o) => o.ref === "D-36x84")!;
+    const storey = 0 - model.levels.find((l) => l.id === "L1")!.elevation;
+    expect(op.sill! + model.openings["D-36x84"]!.height).toBeGreaterThan(storey);
+  });
+});
+
+/**
+ * No wall grows past the floor above it.
+ *
+ * A wall is raised to contain its tallest opening — right on the top storey,
+ * where mark J's 13 ft head is the only evidence the space is vaulted. On a
+ * level with a storey above, the same arithmetic would push a wall up through
+ * the floor above and duplicate the wall standing there: D101A's head is
+ * 13.71 ft above L1's floor, which would have made its host 14.71 ft tall.
+ */
+describe("storey containment", () => {
+  const model = loadModel();
+
+  it("keeps every wall within its own storey where one sits above", () => {
+    const sorted = [...model.levels].sort((a, b) => a.elevation - b.elevation);
+    const over: string[] = [];
+    for (const wall of model.walls) {
+      const i = sorted.findIndex((l) => l.id === wall.level);
+      const above = sorted[i + 1];
+      if (!above) continue; // top storey: nothing to contain it
+      /*
+       * A stairwell wall is the exception, and a deliberate one: it retains
+       * the whole storey the stair descends and its upper counterpart was
+       * dropped, so there is no wall above for an opening to continue into.
+       * Four walls around the ADU stair are in that state.
+       */
+      if (wall.stairwell) continue;
+      const h = wall.height ?? sorted[i]!.defaultCeilingHeight;
+      if (h === null) continue; // no stated height either way: nothing to check
+      const storey = above.elevation - sorted[i]!.elevation;
+      if (h > storey + 1e-6) over.push(`${wall.id} is ${h} ft in an ${storey} ft storey`);
+    }
+    expect(over).toEqual([]);
+  });
+
+  it("grants that exemption only to stairwell walls, and only four of them", () => {
+    // The carve-out above is load-bearing, so it is pinned. If it ever covers
+    // more walls, the cap has been lost somewhere else and this says so.
+    const sorted = [...model.levels].sort((a, b) => a.elevation - b.elevation);
+    const exempt = model.walls.filter((w) => {
+      const i = sorted.findIndex((l) => l.id === w.level);
+      const above = sorted[i + 1];
+      if (!above) return false;
+      const h = w.height ?? sorted[i]!.defaultCeilingHeight;
+      if (h === null) return false;
+      return h > above.elevation - sorted[i]!.elevation + 1e-6;
+    });
+    expect(exempt.map((w) => w.id).sort()).toEqual([
+      "W-L1-570x259-170",
+      "W-L1-579x261-170",
+      "W-L1-580x278-080",
+      "W-L1-582x266-080",
+    ]);
+    for (const w of exempt) expect(w.stairwell).toBe(true);
+  });
+
+  it("still lets a top-storey wall exceed its ceiling for a tall opening", () => {
+    // Two-sided: capping everywhere would silently flatten the vault.
+    const ceiling = model.levels.find((l) => l.id === "L2")!.defaultCeilingHeight;
+    expect(ceiling).not.toBeNull();
+    const tall = model.walls.filter((w) => w.level === "L2" && (w.height ?? 0) > ceiling!);
+    expect(tall.length).toBeGreaterThan(0);
   });
 });

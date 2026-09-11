@@ -101,6 +101,26 @@ export const OpeningRef = z.object({
   ref: z.string(),
   /** Distance from the wall's `start` to the opening's near edge, feet. */
   offset: z.number().nonnegative(),
+  /**
+   * Sill for THIS placement, overriding the type's.
+   *
+   * `Opening.sill` sits on the type, which is keyed by SIZE — so every 3'-0" x
+   * 7'-0" door in the house shares one sill. That is true of almost all of
+   * them, because a door sits on its floor, and it is why the conflation went
+   * unnoticed. It is not true in general: a sill is a property of where an
+   * opening is PUT, not of how big it is. Assuming otherwise is what silently
+   * discarded the transoms' 13.99 ft sill when they resolved to a size already
+   * in the pool at 5.33.
+   *
+   * Negative is legal here and only here. An opening that crosses a floor line
+   * is placed on both stacked walls, and on the upper one its sill is genuinely
+   * below that wall's own floor — D101A opens off a stair landing 4.63 ft below
+   * L2, so it reads -4.63 there and 6.37 on the L1 wall beneath. `wallShape`
+   * already clamps a hole to its wall, so each wall renders its own portion.
+   *
+   * Omitted everywhere the type's sill is right, which is 61 of 62 placements.
+   */
+  sill: z.number().optional(),
 });
 
 export const WallKind = z.enum([
@@ -388,7 +408,9 @@ export const HouseModel = z
     walls: z.array(Wall),
     rooms: z.array(Room),
     /** Room floor areas as rectangles in PLAN coordinates, shared by index. */
-    roomRegions: z.array(z.array(z.tuple([z.number(), z.number(), z.number(), z.number()]))).default([]),
+    roomRegions: z
+      .array(z.array(z.tuple([z.number(), z.number(), z.number(), z.number()])))
+      .default([]),
     roof: z.array(Roof).default([]),
     railings: z.array(Railing).default([]),
     stairs: z.array(Stair).default([]),
@@ -448,8 +470,10 @@ export const HouseModel = z
       if (!levels.has(s.level)) fail(["stairs", i, "level"], `unknown level "${s.level}"`);
     });
     m.stairConnections.forEach((c, i) => {
-      if (!levels.has(c.fromLevel)) fail(["stairConnections", i, "fromLevel"], `unknown level "${c.fromLevel}"`);
-      if (!levels.has(c.toLevel)) fail(["stairConnections", i, "toLevel"], `unknown level "${c.toLevel}"`);
+      if (!levels.has(c.fromLevel))
+        fail(["stairConnections", i, "fromLevel"], `unknown level "${c.fromLevel}"`);
+      if (!levels.has(c.toLevel))
+        fail(["stairConnections", i, "toLevel"], `unknown level "${c.toLevel}"`);
     });
   });
 
@@ -464,4 +488,21 @@ export type Roof = z.infer<typeof Roof>;
 export type Railing = z.infer<typeof Railing>;
 export type Stair = z.infer<typeof Stair>;
 export type StairConnection = z.infer<typeof StairConnection>;
+export type OpeningRef = z.infer<typeof OpeningRef>;
 export type HouseModel = z.infer<typeof HouseModel>;
+
+/**
+ * Sill this placement actually sits at, feet above its wall's floor.
+ *
+ * One function rather than `ref.sill ?? spec.sill` at each call site, because
+ * there are four — the hole in `wallShape`, the glass in `buildGlazing`, and
+ * the wall-height check in the extraction tool — and a site that forgets the
+ * override reads the type's sill instead, which is a wrong answer that renders
+ * without complaint. `null` still means "no position known", and stays null.
+ */
+export function effectiveSill(
+  spec: Pick<Opening, "sill">,
+  ref: Pick<OpeningRef, "sill">,
+): number | null {
+  return ref.sill ?? spec.sill;
+}

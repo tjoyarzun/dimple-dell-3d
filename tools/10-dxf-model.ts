@@ -57,6 +57,7 @@ import {
 } from "./lib/features.ts";
 import { DOORS, WINDOWS, ROOMS, parseFeetInches } from "./data/a501-schedules.ts";
 import { CLERESTORY } from "./data/clerestory.ts";
+import { UNDRAWN_DOORS } from "./data/undrawn-doors.ts";
 import { ELEVATION_SILLS, elevationSill } from "./data/elevation-sills.ts";
 import { registerRcp, ceilingCallouts, assignCeilings } from "./lib/rcp.ts";
 import { readDimensions, type PlanDimension } from "./lib/dimensions.ts";
@@ -492,6 +493,12 @@ const noA501 = new Set<string>();
 const LEVEL_CEILING_FT: Record<string, number> = { L1: 9.0, L2: 11.0 };
 
 /**
+ * An opening placed in a wall. `sill` overrides the size-keyed type's, and is
+ * set only by the undrawn-door pass — see `OpeningRef.sill` in the schema.
+ */
+type Ref = { ref: string; offset: number; sill?: number };
+
+/**
  * Framing above an opening head: a doubled 2x10 header plus its plate.
  * Structural general notes; used only as the clearance a wall must add above
  * its tallest opening.
@@ -518,16 +525,41 @@ const HEADER_FT = 1.0;
  * to plan regions is not solved (see agent-docs/extraction.md), so this stops
  * at what is derivable and leaves the rest visibly conservative.
  */
-function wallHeightFor(level: string, refs: { ref: string; offset: number }[]): number | null {
+function wallHeightFor(level: string, refs: Ref[]): number | null {
   const flat = LEVEL_CEILING_FT[level];
   if (flat === undefined) return null;
   let needed = 0;
   for (const r of refs) {
     const o = openings[r.ref];
-    if (!o || o.sill === null) continue;
-    needed = Math.max(needed, o.sill + o.height + HEADER_FT);
+    const sill = r.sill ?? o?.sill ?? null;
+    if (!o || sill === null) continue;
+    needed = Math.max(needed, sill + o.height + HEADER_FT);
   }
+  /*
+   * A wall cannot grow past the floor above it.
+   *
+   * Mark J's 13 ft head raises an L2 wall to 14 ft and that is right — nothing
+   * sits on top of it, so the vault is the only thing the opening can be
+   * telling us about. On a level with a storey above, the same arithmetic is
+   * wrong: D101A opens off a landing 4.29 ft below L2, so its head is 13.37 ft
+   * above L1's floor, and raising the L1 wall to hold it would push it 3.37 ft
+   * up through L2's floor and duplicate the wall already standing there. The
+   * part above the floor line belongs to the wall above, which is why the
+   * opening is placed on both and each clamps its own portion.
+   */
+  const storey = storeyHeight(level);
+  if (storey !== null) needed = Math.min(needed, storey);
   return needed > flat ? Number(needed.toFixed(4)) : null;
+}
+
+/** Floor-to-floor for a level, or null at the top where nothing sits above. */
+function storeyHeight(level: string): number | null {
+  const me = LEVELS.find((l) => l.id === level);
+  if (!me) return null;
+  const above = LEVELS.filter((l) => l.elevation > me.elevation).map(
+    (l) => l.elevation - me.elevation,
+  );
+  return above.length > 0 ? Math.min(...above) : null;
 }
 
 /**
@@ -713,7 +745,7 @@ const walls = loaded.flatMap(({ segs, level, ents }) => {
       const retaining = isRetaining([(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2]);
       if (retaining) retainingCount++;
 
-      const refs: { ref: string; offset: number }[] = [];
+      const refs: Ref[] = [];
       for (const o of w.openings) {
         const id = typeId(o.placement);
         const { sill, mark } = sillFor(o.placement);
@@ -1653,6 +1685,49 @@ for (const c of CLERESTORY) {
   console.log(
     `   clerestory ${c.mark} (${id}) cut into ${wall.id}: sill ${sill.toFixed(2)} ft, ` +
       `head ${(sill + c.heightFt).toFixed(2)} ft, offset ${offset.toFixed(2)} of ${lengthFt.toFixed(2)} ft`,
+  );
+}
+
+/*
+ * Cut in the doors the plans tag but never draw as a block.
+ *
+ * `readPlacements` keys on the `INSERT`, so a door drawn only as a gap in the
+ * wall with a tag beside it is invisible to it. See `data/undrawn-doors.ts`
+ * for the evidence behind each one. Runs after `assignWallIds`, since entries
+ * name their wall, and after `openings` is populated, since they reference an
+ * existing size-keyed type rather than introducing one.
+ */
+for (const d of UNDRAWN_DOORS) {
+  const wall = walls.find((w) => w.id === d.wallId);
+  if (!wall) {
+    console.log(`   ! undrawn door ${d.mark}: wall ${d.wallId} not found — skipped`);
+    continue;
+  }
+  const spec = openings[d.ref];
+  if (!spec) {
+    console.log(`   ! undrawn door ${d.mark}: no opening type ${d.ref} — skipped`);
+    continue;
+  }
+  const lengthFt = Math.hypot(wall.end[0] - wall.start[0], wall.end[1] - wall.start[1]);
+  if (d.offsetFt < 0 || d.offsetFt + spec.width > lengthFt + 1e-6) {
+    console.log(
+      `   ! undrawn door ${d.mark}: ${spec.width} ft at offset ${d.offsetFt} does not fit ` +
+        `${d.wallId} (${lengthFt.toFixed(2)} ft) — skipped`,
+    );
+    continue;
+  }
+  if (wall.openings.some((o) => o.ref === d.ref && Math.abs(o.offset - d.offsetFt) < 0.05)) {
+    console.log(`   ! undrawn door ${d.mark}: already placed in ${d.wallId} — skipped`);
+    continue;
+  }
+  wall.openings.push({
+    ref: d.ref,
+    offset: Number(d.offsetFt.toFixed(4)),
+    sill: Number(d.sillFt.toFixed(4)),
+  });
+  console.log(
+    `   undrawn door ${d.mark} (${d.ref}) cut into ${wall.id}: sill ${d.sillFt.toFixed(2)} ft, ` +
+      `head ${(d.sillFt + spec.height).toFixed(2)} ft, offset ${d.offsetFt.toFixed(2)} of ${lengthFt.toFixed(2)} ft`,
   );
 }
 

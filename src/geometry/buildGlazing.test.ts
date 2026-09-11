@@ -15,7 +15,10 @@
  * once left windows hanging in mid-air when a level was switched off).
  */
 import { describe, it, expect } from "vitest";
+import * as THREE from "three";
 import { buildGlazing } from "./buildGlazing";
+import { wallTop } from "./buildWalls";
+import { planOffset } from "./coords";
 import { loadModel } from "../model/loadModel";
 import type { HouseModel } from "../model/schema";
 import { DOORS, parseFeetInches } from "../../tools/data/a501-schedules";
@@ -141,5 +144,79 @@ describe("buildGlazing", () => {
     const built = buildGlazing(plainDoors);
     expect(Object.keys(built.frames).length).toBeGreaterThan(0);
     expect(Object.keys(built.glass).length).toBe(0);
+  });
+});
+
+/**
+ * Glass is clamped to its wall, exactly as `wallShape` clamps the hole.
+ *
+ * The hole has always been clamped (`y1 = min(sill + height, height - EPS)`);
+ * the glass was not. Nothing caught it because no opening in the model
+ * overran its wall — all 61 placed openings clear the wall above them by at
+ * least 1 ft. D101A is the first that does not: it spans a floor line, so its
+ * host holds 4.29 ft of a 7 ft door and the other 2.71 ft belongs to the wall
+ * above. Unclamped, the pane stood the full 7 ft proud of an 11 ft wall.
+ */
+describe("openings that overrun their wall", () => {
+  const house = loadModel();
+  const PLAN_Y = planOffset(house).y;
+
+  /** Highest point of any geometry in `built`, or null when empty. */
+  const topOf = (geos: Record<string, THREE.BufferGeometry>): number | null => {
+    let top = -Infinity;
+    for (const g of Object.values(geos)) {
+      const pos = g.attributes.position!;
+      for (let i = 0; i < pos.count; i++) top = Math.max(top, pos.getY(i));
+    }
+    return top === -Infinity ? null : top;
+  };
+
+  /** Just the wall carrying D101A, with just that opening. */
+  const soloWall = (sill: number): HouseModel => {
+    const wall = house.walls.find((w) => w.id === "W-L1-522x280-070")!;
+    return {
+      ...house,
+      walls: [{ ...wall, openings: [{ ref: "D-36x84", offset: 4.4542, sill }] }],
+    };
+  };
+
+  it("keeps the pane inside the wall when the opening runs past its top", () => {
+    const wall = house.walls.find((w) => w.id === "W-L1-522x280-070")!;
+    const level = house.levels.find((l) => l.id === wall.level)!;
+    const { height } = wallTop(house, wall);
+    const spec = house.openings["D-36x84"]!;
+    const sill = 6.7135;
+
+    // The premise: this opening genuinely overruns. Without it the test is
+    // vacuous, so assert it rather than trust it.
+    expect(sill + spec.height).toBeGreaterThan(height);
+
+    const built = buildGlazing(soloWall(sill));
+    const top = topOf(built.frames)!;
+    const wallTopY = level.elevation + height + PLAN_Y;
+
+    expect(top).toBeLessThanOrEqual(wallTopY + 0.01);
+    // ...and it must not be clamped to nothing: the visible 4.29 ft is there.
+    expect(top).toBeGreaterThan(wallTopY - 0.1);
+  });
+
+  it("leaves an opening that fits entirely alone", () => {
+    // Same wall, same door, lowered so all 7 ft fit. The frame must then be a
+    // full 7 ft tall — proof the clamp only acts when it has to.
+    const built = buildGlazing(soloWall(1));
+    const pos = Object.values(built.frames)[0]!.attributes.position!;
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (let i = 0; i < pos.count; i++) {
+      lo = Math.min(lo, pos.getY(i));
+      hi = Math.max(hi, pos.getY(i));
+    }
+    expect(hi - lo).toBeCloseTo(7, 1);
+  });
+
+  it("draws nothing for an opening wholly above its wall", () => {
+    // Degenerate slivers are worse than absence: `wallShape` skips the hole
+    // too, so glass there would float against solid wall.
+    expect(Object.keys(buildGlazing(soloWall(40)).frames).length).toBe(0);
   });
 });
