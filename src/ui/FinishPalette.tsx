@@ -10,7 +10,12 @@
  */
 import { useState } from "react";
 import { FINISHES, ROOF_FINISHES, WALL_FINISHES, WALL_FINISH_FAMILIES } from "../scene/textures";
-import { THEMES, type Theme } from "../scene/themes";
+import {
+  DEFAULT_SCHEME,
+  THEMES,
+  isDefaultScheme,
+  type SchemeChoice,
+} from "../scene/themes";
 import type { HouseModel } from "../model/schema";
 import { formatFeetInches } from "../model/format";
 import { Panel, PanelHeader, Action, IconButton, CloseIcon } from "./primitives";
@@ -27,8 +32,8 @@ export interface FinishPaletteProps {
   roofFinish?: string;
   onRoofFinish: (finishId: string | undefined) => void;
   onClearAll: () => void;
-  /** Paint the whole exterior from a pre-set scheme. */
-  onApplyTheme: (theme: Theme) => void;
+  /** Paint the whole exterior from a pre-set scheme, or strip it back. */
+  onApplyTheme: (choice: SchemeChoice) => void;
   onClose: () => void;
 }
 
@@ -98,24 +103,33 @@ export function FinishPalette({
             Start from a scheme
           </div>
           <div className="grid gap-1.5">
-            {THEMES.map((t) => (
+            {/* The unpainted building leads the list. It is the state the
+                viewer opens in, so it needs a way back that is as easy to
+                find as the way out — and it clears rather than paints, which
+                is why it carries its own swatches. See `DEFAULT_SCHEME`. */}
+            {[DEFAULT_SCHEME, ...THEMES].map((t) => (
               <button
                 key={t.id}
                 type="button"
                 onClick={() => onApplyTheme(t)}
-                title="Paints every exterior wall; each stays paintable afterwards"
+                title={
+                  isDefaultScheme(t)
+                    ? "Strips every wall and roof finish back to the unpainted model"
+                    : "Paints every exterior wall; each stays paintable afterwards"
+                }
                 className="flex items-center gap-2 rounded-xl border border-black/10 bg-white/70 px-2 py-1.5 text-left transition hover:border-neutral-400 hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900"
               >
                 <span
                   aria-hidden
                   className="flex shrink-0 overflow-hidden rounded-lg border border-black/20"
                 >
-                  {[t.site, t.plinth, t.base, t.garage, t.accent].map((id) => (
-                    <span
-                      key={id}
-                      className="h-6 w-2"
-                      style={{ background: FINISHES.find((f) => f.id === id)?.swatch ?? "#ccc" }}
-                    />
+                  {(isDefaultScheme(t)
+                    ? t.swatches
+                    : [t.site, t.plinth, t.base, t.garage, t.accent].map(
+                        (id) => FINISHES.find((f) => f.id === id)?.swatch ?? "#ccc",
+                      )
+                  ).map((swatch, i) => (
+                    <span key={i} className="h-6 w-2" style={{ background: swatch }} />
                   ))}
                 </span>
                 <span className="leading-tight">
@@ -254,7 +268,7 @@ export function FinishPalette({
               </>
             ) : (
               <Action tone="danger" onClick={() => setArmed(true)}>
-                Clear all finishes
+                Clear all wall finishes
               </Action>
             )}
           </div>

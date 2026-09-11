@@ -31,10 +31,12 @@
  * Nothing here touches interior partitions: those are white, and `paintable`
  * is what decides.
  */
+import type * as THREE from "three";
 import type { HouseModel } from "../model/schema";
 import { frameToPage, planOffset } from "../geometry/coords";
 import { roofUndersideAt } from "../geometry/roofHeight";
 import { paintableWalls, wallFaces } from "../geometry/buildWalls";
+import { materials } from "./Materials";
 
 export type WallRole = "site" | "plinth" | "base" | "garage" | "accent";
 
@@ -289,6 +291,55 @@ export const THEMES: Theme[] = [
     roof: "roof-black",
   },
 ];
+
+/**
+ * The unpainted building, offered in the same list as the six painted schemes.
+ *
+ * It is deliberately NOT a `Theme`. A theme is five finish ids, and the
+ * default is the absence of them: with nothing painted, `buildWalls` picks a
+ * material from each wall's own geometry — concrete where the drawing says
+ * foundation, light panel where a face is on the weather, white indoors. Six
+ * finish ids chosen to imitate that would diverge the moment either side
+ * changed, and would also paint the walls, so "clear all" and "Default" would
+ * then give two different buildings.
+ *
+ * So this clears instead, and its swatches are read from the materials
+ * themselves rather than copied, which is what keeps the strip honest.
+ */
+export interface DefaultScheme {
+  id: "default";
+  label: string;
+  note: string;
+  /** Read from `materials`, in the same role order the themes are shown in. */
+  swatches: string[];
+}
+
+export type SchemeChoice = Theme | DefaultScheme;
+
+/** Narrow a list entry to the one that clears rather than paints. */
+export function isDefaultScheme(choice: SchemeChoice): choice is DefaultScheme {
+  return choice.id === "default";
+}
+
+const hex = (m: { color: THREE.Color }): string => `#${m.color.getHexString()}`;
+
+export const DEFAULT_SCHEME: DefaultScheme = {
+  id: "default",
+  label: "As drawn",
+  note: "No finishes — light panel over concrete, zinc roof",
+  /*
+   * Two colours, not five, and that is the point: unpainted, the building is
+   * concrete below and light panel above. The roles are still listed in order
+   * so the strip lines up with the themes beside it.
+   */
+  swatches: [
+    hex(materials.foundation), // site — the 36" retaining walls
+    hex(materials.foundation), // plinth — the walk-out level
+    hex(materials.exterior), // base — the main storey
+    hex(materials.exterior), // garage
+    hex(materials.exterior), // accent — the stair tower
+  ],
+};
 
 /** The `finishOf` map a theme produces for this model. */
 export function themeFinishes(model: HouseModel, theme: Theme): Record<string, string> {

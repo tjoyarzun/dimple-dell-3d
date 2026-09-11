@@ -6,7 +6,9 @@
  * group material and look like a wall nobody had got to yet.
  */
 import { describe, it, expect } from "vitest";
-import { THEMES, themeFinishes, wallRoles } from "./themes";
+import type * as THREE from "three";
+import { DEFAULT_SCHEME, THEMES, isDefaultScheme, themeFinishes, wallRoles } from "./themes";
+import { materials } from "./Materials";
 import { FINISH_BY_ID, ROOF_FINISH_IDS} from "./textures";
 import { paintableWalls } from "../geometry/buildWalls";
 import { loadModel } from "../model/loadModel";
@@ -143,5 +145,47 @@ describe("every theme's roof", () => {
     const model = loadModel();
     const painted = new Set(Object.values(themeFinishes(model, THEMES[0]!)));
     for (const id of painted) expect(ROOF_FINISH_IDS.has(id)).toBe(false);
+  });
+});
+
+/**
+ * The unpainted building, as a list entry.
+ *
+ * It clears rather than paints, so none of the checks above apply to it — and
+ * that is exactly why it needs its own. The risk it carries is different: its
+ * swatches describe materials it does not own, so they can silently stop
+ * describing them.
+ */
+describe("the default scheme", () => {
+  it("shows the colours the unpainted model actually renders", () => {
+    // Read from `materials`, never copied — this asserts the reading is right
+    // and that the strip still matches after a material is retuned.
+    const hex = (m: { color: THREE.Color }): string => `#${m.color.getHexString()}`;
+    expect(DEFAULT_SCHEME.swatches).toEqual([
+      hex(materials.foundation),
+      hex(materials.foundation),
+      hex(materials.exterior),
+      hex(materials.exterior),
+      hex(materials.exterior),
+    ]);
+    // One swatch per role, like every theme beside it.
+    expect(DEFAULT_SCHEME.swatches).toHaveLength(5);
+  });
+
+  it("names no finish, because the default is the absence of one", () => {
+    // If it ever grows finish ids it has become a theme, and belongs in THEMES
+    // where the contrast and roof checks above will hold it to account.
+    for (const key of ["site", "plinth", "base", "garage", "accent", "roof"]) {
+      expect(DEFAULT_SCHEME, key).not.toHaveProperty(key);
+    }
+  });
+
+  it("is told apart from a theme by more than its label", () => {
+    expect(isDefaultScheme(DEFAULT_SCHEME)).toBe(true);
+    for (const t of THEMES) {
+      expect(isDefaultScheme(t), t.id).toBe(false);
+      // The discriminator is the id, so no theme may take it.
+      expect(t.id).not.toBe("default");
+    }
   });
 });

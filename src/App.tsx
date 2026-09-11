@@ -30,7 +30,7 @@ import { FurniturePanel } from "./furniture/FurniturePanel";
 import { FurnitureLayer } from "./furniture/FurnitureLayer";
 import { CATALOGUE_BY_KIND } from "./furniture/catalogue";
 import { FinishPalette } from "./ui/FinishPalette";
-import { themeFinishes, type Theme } from "./scene/themes";
+import { isDefaultScheme, themeFinishes, type SchemeChoice } from "./scene/themes";
 import { SchemeLibrary } from "./ui/SchemeLibrary";
 import { NorthIndicator } from "./ui/NorthIndicator";
 import { NORTH_IS_MEASURED } from "./scene/solar";
@@ -309,9 +309,25 @@ function Viewer({ model }: { model: HouseModel }) {
    * scheme is untouched.
    */
   const applyTheme = useCallback(
-    (theme: Theme) => {
-      // The roof comes with the theme, like every wall finish does.
-      editScheme((s) => ({ ...s, finishOf: themeFinishes(model, theme), roofFinish: theme.roof }));
+    (choice: SchemeChoice) => {
+      editScheme((s) => {
+        /*
+         * "As drawn" strips rather than paints, and it takes the ROOF with it.
+         *
+         * Leaving the roof behind would make the one entry that is supposed to
+         * restore the opening state the only one that does not: pick a theme,
+         * pick As drawn, and the building goes pale under whatever roof the
+         * theme brought. The default has no finish ids to apply — see
+         * `DEFAULT_SCHEME` — so the whole of it is a delete.
+         */
+        if (isDefaultScheme(choice)) {
+          const next = { ...s, finishOf: {} };
+          delete next.roofFinish;
+          return next;
+        }
+        // The roof comes with the theme, like every wall finish does.
+        return { ...s, finishOf: themeFinishes(model, choice), roofFinish: choice.roof };
+      });
     },
     [model, editScheme],
   );
