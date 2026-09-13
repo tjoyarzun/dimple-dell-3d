@@ -292,6 +292,37 @@ export const THEMES: Theme[] = [
     accent: "metal-ribbed-silver",
     roof: "roof-black",
   },
+  /*
+   * After Walton Architecture's Fallen Leaf house at Martis Camp, Truckee —
+   * photographs by Paul Dyer. Tommy asked for its exterior; this is the
+   * composition read off the daylight frames, not a Tahoe mood board.
+   *
+   * That house grounds itself in pale sawn ashlar, puts its upper volumes in
+   * near-black vertical boards, and lines the one tall element — the tower over
+   * the entry — in warm cedar, with the same cedar running out as soffits under
+   * very deep flat overhangs. The roles here map onto it almost directly: the
+   * walk-out level is the ground-meeting mass, the main storey is the dark
+   * volume, and the stair tower is the warm one.
+   *
+   * Only `stone-ashlar-sawn` is new; everything else was already in the
+   * library, and the dark cladding is `timber-charred` because its #26262a sits
+   * within seven points of the #2d2d34 measured off the real siding. A
+   * near-duplicate finish would have been padding.
+   *
+   * The garage takes thermo ash: a relative of the base rather than a fifth
+   * loud choice, which is what keeps the tower the only thing shouting.
+   */
+  {
+    id: "tahoe",
+    label: "Tahoe ashlar",
+    note: "Sawn limestone under near-black cedar, warm timber tower",
+    site: "concrete-smooth",
+    plinth: "stone-ashlar-sawn",
+    base: "timber-charred",
+    garage: "timber-ash",
+    accent: "wood-vertical",
+    roof: "roof-black",
+  },
 ];
 
 /**

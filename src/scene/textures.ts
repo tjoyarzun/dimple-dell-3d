@@ -363,7 +363,16 @@ function verticalBoards(
         ctx.fillRect(x, 0, bw, h);
       });
       // Grain, wandering only within a board.
-      woodGrain(ctx, w, h, grainColour, grainAlpha, 18 * BOARDS_PER_TILE, (w / BOARDS_PER_TILE) * 0.3, seed + 7);
+      woodGrain(
+        ctx,
+        w,
+        h,
+        grainColour,
+        grainAlpha,
+        18 * BOARDS_PER_TILE,
+        (w / BOARDS_PER_TILE) * 0.3,
+        seed + 7,
+      );
       boards(w, (x, bw) => {
         ctx.fillStyle = "rgba(0,0,0,0.30)";
         ctx.fillRect(x, 0, jointPx(bw), h);
@@ -381,7 +390,16 @@ function verticalBoards(
     bump: (ctx, w, h) => {
       ctx.fillStyle = "#d4d4d4";
       ctx.fillRect(0, 0, w, h);
-      woodGrain(ctx, w, h, "#8a8a8a", 0.5, 18 * BOARDS_PER_TILE, (w / BOARDS_PER_TILE) * 0.3, seed + 7);
+      woodGrain(
+        ctx,
+        w,
+        h,
+        "#8a8a8a",
+        0.5,
+        18 * BOARDS_PER_TILE,
+        (w / BOARDS_PER_TILE) * 0.3,
+        seed + 7,
+      );
       boards(w, (x, bw) => {
         ctx.fillStyle = "#101010";
         ctx.fillRect(x, 0, jointPx(bw), h);
@@ -1202,6 +1220,38 @@ export const FINISHES: Finish[] = [
     joint: 1.2,
     swatch: "#9a978f",
     seed: 79,
+  }),
+  /*
+   * Sawn ashlar: big squared blocks, tight joints, one flat plane.
+   *
+   * The library had no stone of this kind. `stone-ledge` is thin split-face
+   * courses — a stacked, linear, textured wall — and `stone-pale` is a lighter,
+   * warmer limestone. This is the opposite read: few courses, long blocks, a
+   * sawn face with almost no relief, which is what makes it look cut rather
+   * than gathered.
+   *
+   * Colour measured off Walton Architecture's Fallen Leaf house at Martis Camp
+   * (photographs by Paul Dyer) rather than chosen: #8c8984 from a sunlit
+   * exterior course and #aaa492 from the same stone indoors, both from daylight
+   * frames with a tight spread. The swatch sits between them. The first attempt
+   * sampled a dusk photograph and produced a tan-pink stone — the purple sky
+   * and the interior lamps had tinted every surface in the frame.
+   *
+   * Four courses to 3 ft is a 9" bed, and blocks 1.4-3.1 ft long, which is what
+   * the coursing in those photographs measures.
+   */
+  coursedStone("stone-ashlar-sawn", "Sawn ashlar limestone", {
+    mortar: "#8e897f",
+    tone: [138, 46],
+    tint: [1.019, 0.981, 0.901],
+    courses: 4,
+    width: [0.28, 0.34],
+    tileFt: [5, 3],
+    // Tight enough to read as cut stone; ledgestone's own joint is the widest
+    // this should ever be.
+    joint: 1.2,
+    swatch: "#a49e91",
+    seed: 91,
   }),
 
   ribbedMetal("metal-ribbed-dark", "Ribbed metal, dark", "#3e4347", 0.5, "#43484c", 83),
