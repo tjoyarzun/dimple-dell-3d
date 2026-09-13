@@ -304,22 +304,28 @@ export const THEMES: Theme[] = [
    * walk-out level is the ground-meeting mass, the main storey is the dark
    * volume, and the stair tower is the warm one.
    *
-   * Only `stone-ashlar-sawn` is new; everything else was already in the
-   * library, and the dark cladding is `timber-charred` because its #26262a sits
-   * within seven points of the #2d2d34 measured off the real siding. A
-   * near-duplicate finish would have been padding.
+   * Two finishes are new — `stone-ashlar-sawn` and `metal-bronze-panel`.
+   * Everything else was already in the library, and the dark cladding is
+   * `timber-charred` because its #26262a sits within seven points of the
+   * #2d2d34 measured off the real siding. A third near-duplicate would have
+   * been padding.
    *
-   * The garage takes thermo ash: a relative of the base rather than a fifth
-   * loud choice, which is what keeps the tower the only thing shouting.
+   * The garage wears the bronze. It first took thermo ash, chosen only because
+   * it satisfied the garage-quieter-than-accent rule — a material that appears
+   * nowhere in the source. Fallen Leaf does put a second volume in a different
+   * metal, cladding the entry mass in patinated bronze plate beside the stone,
+   * so the garage is where that belongs here: still a relative of the base, so
+   * the tower stays the one thing shouting, but now an actual quotation rather
+   * than a number that passed a test.
    */
   {
     id: "tahoe",
     label: "Tahoe ashlar",
-    note: "Sawn limestone under near-black cedar, warm timber tower",
+    note: "Sawn limestone and bronze plate under near-black cedar",
     site: "concrete-smooth",
     plinth: "stone-ashlar-sawn",
     base: "timber-charred",
-    garage: "timber-ash",
+    garage: "metal-bronze-panel",
     accent: "wood-vertical",
     roof: "roof-black",
   },

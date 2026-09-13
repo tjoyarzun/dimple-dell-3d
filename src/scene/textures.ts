@@ -1295,6 +1295,67 @@ export const FINISHES: Finish[] = [
       grain(ctx, w, h, 16, 89);
     },
   },
+  {
+    id: "metal-bronze-panel",
+    family: "Metal",
+    label: "Bronze panel, patinated",
+    /*
+     * Not corten, and the difference is the whole reason this exists.
+     *
+     * `metal-corten` is rust: #8a4f2f, orange, and mottled with no edges
+     * anywhere because that is how weathering steel actually goes. The panels
+     * on Walton Architecture's Fallen Leaf are a different material doing a
+     * different job — large flat sheets that have gone BROWN rather than
+     * orange, hung with open reveals so the grid of plates is the pattern, and
+     * smooth enough to hold a sheen the rusted surface cannot.
+     *
+     * Measured off two daylight frames: #91643f on a sunlit face (spread 31)
+     * and #5b4e50 on the same cladding in shadow (spread 24). The swatch is
+     * the mean of those, which is why it reads browner and quieter than
+     * corten's. Three other patches in that pass were thrown away — they had
+     * caught sky, a window reflection and a glass sculpture, and their numbers
+     * looked exactly as authoritative as the two that survived.
+     */
+    tileFt: [4, 8],
+    // Smoother and shinier than rust, which is what separates them at a
+    // glance when the sun moves across a facade.
+    roughness: 0.62,
+    metalness: 0.3,
+    swatch: "#765947",
+    // Flat plate, so far less relief than corten's pitted surface.
+    relief: 0.22,
+    draw: (ctx, w, h) => {
+      ctx.fillStyle = "#6d5240";
+      ctx.fillRect(0, 0, w, h);
+      /*
+       * Patina, not rust: browner, tighter in range, and pulled toward the
+       * dark. Corten's palette runs to #b07a45; this one stops well short,
+       * because a panel that has darkened evenly is the look being matched.
+       */
+      mottle(
+        ctx,
+        w,
+        h,
+        ["#8a6242", "#5a4433", "#97724b", "#4e3c33", "#7b5a3e"],
+        120,
+        [0.05, 0.6],
+        0.26,
+        93,
+      );
+      /*
+       * The reveal, on two edges only.
+       *
+       * Same reason `flushPanel` does it: each plate draws its own left and top
+       * shadow and inherits its neighbours' for the other two, so joints do not
+       * double up where tiles meet. Deeper than a panel joint because these are
+       * open reveals with shadow behind them, not butted sheets.
+       */
+      ctx.fillStyle = "rgba(0,0,0,0.42)";
+      ctx.fillRect(0, 0, Math.max(1, w * 0.014), h);
+      ctx.fillRect(0, 0, w, Math.max(1, h * 0.009));
+      grain(ctx, w, h, 12, 95);
+    },
+  },
 
   {
     id: "concrete-board-formed",
