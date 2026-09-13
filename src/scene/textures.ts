@@ -329,6 +329,14 @@ function verticalBoards(
   grainAlpha: number,
   boardFt: number,
   seed: number,
+  /**
+   * Board-to-board tonal spread. Sawn timber varies by about a quarter stop —
+   * heartwood against sapwood, boards off different logs. An extruded board
+   * does not: near-zero variation is the single clearest way composite reads
+   * as composite rather than as wood.
+   */
+  variation = 0.24,
+  family = "Timber",
 ): Finish {
   /** Each board, with its own random value. Shared by both passes. */
   const boards = (w: number, cell: (x: number, bw: number, t: number) => void): void => {
@@ -339,7 +347,7 @@ function verticalBoards(
   const jointPx = (bw: number): number => Math.max(1, bw * 0.05);
   return {
     id,
-    family: "Timber",
+    family,
     label,
     tileFt: [boardFt * BOARDS_PER_TILE, 8],
     roughness: 0.88,
@@ -359,7 +367,7 @@ function verticalBoards(
        * like a fault.
        */
       boards(w, (x, bw, t) => {
-        ctx.fillStyle = shade(colour, (t - 0.5) * 0.24);
+        ctx.fillStyle = shade(colour, (t - 0.5) * variation);
         ctx.fillRect(x, 0, bw, h);
       });
       // Grain, wandering only within a board.
@@ -814,6 +822,60 @@ export const FINISHES: Finish[] = [
     },
   },
   {
+    id: "siding-fc-charcoal",
+    family: "Siding",
+    label: "Fibre cement lap siding, charcoal",
+    /*
+     * Replaces painted timber shiplap without changing the colour.
+     *
+     * `paint-charcoal` is `paintedShiplap`: 6" courses of painted board. Fibre
+     * cement is the same charcoal (#3b3f42, unchanged on purpose — the
+     * substitution is of material, not of colour) in an 8" exposure, and it is
+     * factory-finished, so course-to-course variation is a third of painted
+     * timber's and the surface is flatter and more matte. The lap shadow is
+     * crisper too: a machine-made butt edge, not a hand-nailed one.
+     */
+    tileFt: [8, (8 / 12) * BOARDS_PER_TILE],
+    roughness: 0.93,
+    metalness: 0,
+    swatch: "#3b3f42",
+    draw: (ctx, w, h) => {
+      const base = "#3b3f42";
+      ctx.fillStyle = base;
+      ctx.fillRect(0, 0, w, h);
+      const rnd = mulberry32(157);
+      const ch = h / BOARDS_PER_TILE;
+      for (let i = 0; i < BOARDS_PER_TILE; i++) {
+        const y = i * ch;
+        // A third of the painted board's spread: this is a factory finish.
+        ctx.fillStyle = shade(base, (rnd() - 0.5) * 0.03);
+        ctx.fillRect(0, y, w, ch);
+        const g = ctx.createLinearGradient(0, y, 0, y + ch);
+        g.addColorStop(0, "rgba(0,0,0,0.22)");
+        g.addColorStop(0.1, "rgba(255,255,255,0.035)");
+        g.addColorStop(1, "rgba(0,0,0,0.02)");
+        ctx.fillStyle = g;
+        ctx.fillRect(0, y, w, ch);
+        ctx.fillStyle = "rgba(0,0,0,0.4)";
+        ctx.fillRect(0, y, w, Math.max(1, ch * 0.035));
+      }
+      // Fibre cement is embossed rather than grained; keep it faint.
+      grain(ctx, w, h, 6, 159);
+    },
+    bump: (ctx, w, h) => {
+      const ch = h / BOARDS_PER_TILE;
+      for (let i = 0; i < BOARDS_PER_TILE; i++) {
+        const y = i * ch;
+        const g = ctx.createLinearGradient(0, y, 0, y + ch);
+        g.addColorStop(0, "#1a1a1a");
+        g.addColorStop(0.11, "#cccccc");
+        g.addColorStop(1, "#ffffff");
+        ctx.fillStyle = g;
+        ctx.fillRect(0, y, w, ch);
+      }
+    },
+  },
+  {
     id: "siding-board-batten",
     family: "Timber",
     label: "Board & batten",
@@ -1048,6 +1110,26 @@ export const FINISHES: Finish[] = [
   // Charred BROWN rather than black — the same treatment burnt less deeply,
   // and a different building from the near-black above.
   verticalBoards("timber-sugiban", "Shou sugi ban, brown", "#43362c", "#241b14", 0.45, 0.5, 151),
+  /*
+   * Composite cladding, and it has to LOOK extruded.
+   *
+   * Same vertical board format as the timbers above, but with the board-to-
+   * board variation almost switched off (0.06 against sawn timber's 0.24) and
+   * a fainter, more even grain. That uniformity is what tells a composite
+   * board from a real one at twenty feet, and getting it wrong would show a
+   * substitution as though it were the original.
+   */
+  verticalBoards(
+    "timber-composite",
+    "Composite wood cladding",
+    "#8e6d49",
+    "#6d5238",
+    0.2,
+    0.583,
+    153,
+    0.06,
+    "Composite",
+  ),
   {
     id: "batten-screen",
     family: "Timber",
