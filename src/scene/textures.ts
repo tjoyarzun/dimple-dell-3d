@@ -570,7 +570,7 @@ function flatRender(
 ): Finish {
   return {
     id,
-    family: "Render",
+    family: "Stucco",
     label,
     tileFt: [3, 3],
     roughness: 0.95,
@@ -824,7 +824,7 @@ export const FINISHES: Finish[] = [
   {
     id: "siding-fc-charcoal",
     family: "Siding",
-    label: "Fibre cement lap siding, charcoal",
+    label: "Fiber cement lap siding, charcoal",
     /*
      * Replaces painted timber shiplap without changing the colour.
      *
@@ -951,8 +951,8 @@ export const FINISHES: Finish[] = [
   },
   {
     id: "stucco",
-    family: "Render",
-    label: "Stucco",
+    family: "Stucco",
+    label: "Stucco, textured",
     tileFt: [3, 3],
     roughness: 0.95,
     metalness: 0,
@@ -1158,8 +1158,8 @@ export const FINISHES: Finish[] = [
   },
   {
     id: "render-white",
-    family: "Render",
-    label: "Lime render, white",
+    family: "Stucco",
+    label: "Smooth stucco, off-white",
     tileFt: [4, 4],
     roughness: 0.96,
     metalness: 0,
@@ -1172,8 +1172,8 @@ export const FINISHES: Finish[] = [
   },
   {
     id: "render-greige",
-    family: "Render",
-    label: "Render, greige",
+    family: "Stucco",
+    label: "Stucco, greige",
     tileFt: [4, 4],
     roughness: 0.96,
     metalness: 0,
@@ -1187,7 +1187,7 @@ export const FINISHES: Finish[] = [
   {
     id: "panel-fibre-cement",
     family: "Panel",
-    label: "Fibre cement panel",
+    label: "Fiber cement panel",
     // 4 ft x 8 ft sheets with an open reveal joint — the flat modern surface.
     tileFt: [4, 8],
     roughness: 0.9,
@@ -1234,7 +1234,7 @@ export const FINISHES: Finish[] = [
   {
     id: "metal-zinc",
     family: "Metal",
-    label: "Zinc, pale grey",
+    label: "Zinc, pale gray",
     tileFt: [16 / 12, 8],
     roughness: 0.45,
     metalness: 0.55,
@@ -1258,7 +1258,7 @@ export const FINISHES: Finish[] = [
   paintedShiplap("paint-offwhite", "Off-white", "#eeece5", 51),
   paintedShiplap("paint-chalk", "Warm chalk", "#e0d7c6", 53),
   paintedShiplap("paint-sage", "Muted sage", "#9aa694", 55),
-  paintedShiplap("paint-olive", "Olive grey", "#7d8271", 57),
+  paintedShiplap("paint-olive", "Olive gray", "#7d8271", 57),
   paintedShiplap("paint-slate", "Slate blue", "#8395a0", 59),
   paintedShiplap("paint-charcoal", "Charcoal", "#3b3f42", 61),
   paintedShiplap("paint-black", "Soft black", "#24262a", 63),
@@ -1380,7 +1380,7 @@ export const FINISHES: Finish[] = [
   {
     id: "metal-bronze-panel",
     family: "Metal",
-    label: "Bronze panel, patinated",
+    label: "Patinated steel panel",
     /*
      * Not corten, and the difference is the whole reason this exists.
      *
@@ -1493,7 +1493,7 @@ export const FINISHES: Finish[] = [
   {
     id: "concrete-smooth",
     family: "Concrete",
-    label: "Off-form concrete",
+    label: "Cast-in-place concrete, smooth",
     // 4 x 8 form panels, with the tie holes they leave behind.
     tileFt: [4, 8],
     roughness: 0.88,
@@ -1537,19 +1537,19 @@ export const FINISHES: Finish[] = [
   ),
   brickBond("brick-charcoal", "Charcoal brick", "#4a4b4d", [70, 40], [1, 1, 1.04], "#4f5052", 103),
 
-  flatRender("render-charcoal", "Render, charcoal", "#4c4e50", 16, 105),
-  flatRender("render-sand", "Render, warm sand", "#d8c8ad", 20, 107),
-  flatRender("render-taupe", "Render, taupe", "#a89c8d", 18, 109),
+  flatRender("render-charcoal", "Stucco, charcoal", "#4c4e50", 16, 105),
+  flatRender("render-sand", "Stucco, warm sand", "#d8c8ad", 20, 107),
+  flatRender("render-taupe", "Stucco, taupe", "#a89c8d", 18, 109),
 
   flushPanel("panel-graphite", "Graphite panel", "#4b4f52", [4, 8], 111),
-  flushPanel("panel-warm-grey", "Warm grey panel", "#b7b2a8", [4, 8], 113),
+  flushPanel("panel-warm-grey", "Warm gray panel", "#b7b2a8", [4, 8], 113),
   flushPanel("panel-sage", "Sage panel", "#9fa896", [4, 8], 115),
 
   paintedShiplap("paint-forest", "Forest green", "#4a5a4c", 121),
   paintedShiplap("paint-denim", "Denim blue", "#5f7285", 123),
   paintedShiplap("paint-terracotta", "Terracotta", "#b06a4c", 125),
   paintedShiplap("paint-cream", "Cream", "#f0e7d4", 127),
-  paintedShiplap("paint-fog", "Fog grey", "#b4b3ad", 129),
+  paintedShiplap("paint-fog", "Fog gray", "#b4b3ad", 129),
   paintedShiplap("paint-bronze", "Bronze brown", "#6b5a48", 131),
 
   /*
@@ -1566,7 +1566,7 @@ export const FINISHES: Finish[] = [
   standingSeam("roof-bronze", "Standing seam, dark bronze", "#5b4f43", "#5b4f43"),
   standingSeam("roof-copper", "Standing seam, weathered copper", "#7d8f7e", "#7d8f7e"),
   standingSeam("roof-galv", "Standing seam, galvanised", "#a8adaa", "#a8adaa", 12 / 12),
-  membrane("roof-membrane-grey", "Membrane, light grey", "#b9bcb8", "#b9bcb8"),
+  membrane("roof-membrane-grey", "Membrane, light gray", "#b9bcb8", "#b9bcb8"),
   membrane("roof-membrane-white", "Membrane, white", "#dcdcd6", "#dcdcd6"),
 ];
 

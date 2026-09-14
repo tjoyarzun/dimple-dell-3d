@@ -251,7 +251,7 @@ export const THEMES: Theme[] = [
   {
     id: "desert",
     label: "High desert",
-    note: "Sand render on a sandstone base, dark timber tower",
+    note: "Sand stucco on a sandstone base, dark timber tower",
     site: "concrete-smooth",
     plinth: "stone-sandstone",
     base: "render-sand",
@@ -262,7 +262,7 @@ export const THEMES: Theme[] = [
   {
     id: "nordic",
     label: "Nordic white",
-    note: "Off-white boards, lime-render base, charred timber tower",
+    note: "Off-white boards, lime-stucco base, charred timber tower",
     site: "concrete-smooth",
     plinth: "render-white",
     base: "paint-offwhite",
@@ -284,7 +284,7 @@ export const THEMES: Theme[] = [
   {
     id: "graphite",
     label: "Graphite",
-    note: "Silver ribbed metal rising out of charcoal render",
+    note: "Silver ribbed metal rising out of charcoal stucco",
     site: "concrete-board-formed",
     plinth: "stone-basalt",
     base: "render-charcoal",
@@ -313,7 +313,7 @@ export const THEMES: Theme[] = [
    * The garage wears the bronze. It first took thermo ash, chosen only because
    * it satisfied the garage-quieter-than-accent rule — a material that appears
    * nowhere in the source. Fallen Leaf does put a second volume in a different
-   * metal, cladding the entry mass in patinated bronze plate beside the stone,
+   * metal, cladding the entry mass in patinated steel plate beside the stone,
    * so the garage is where that belongs here: still a relative of the base, so
    * the tower stays the one thing shouting, but now an actual quotation rather
    * than a number that passed a test.
@@ -321,7 +321,7 @@ export const THEMES: Theme[] = [
   {
     id: "tahoe",
     label: "Tahoe ashlar",
-    note: "Sawn limestone and bronze plate under near-black cedar",
+    note: "Sawn limestone and steel plate under near-black cedar",
     site: "concrete-smooth",
     plinth: "stone-ashlar-sawn",
     base: "timber-charred",
@@ -427,7 +427,7 @@ export function shippedScheme(model: HouseModel): FixedScheme {
   return {
     id: "shipped",
     label: "Original",
-    note: "Charcoal and larch over fibre cement — the scheme this model opens with",
+    note: "Charcoal and larch over fiber cement — the scheme this model opens with",
     swatches: swatchesOf(scheme.finishOf),
     finishOf: scheme.finishOf,
     roofFinish: scheme.roofFinish,
