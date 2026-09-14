@@ -1121,10 +1121,15 @@ export const FINISHES: Finish[] = [
    */
   verticalBoards(
     "timber-composite",
-    "Composite wood cladding",
-    "#8e6d49",
-    "#6d5238",
-    0.2,
+    "Composite wood cladding, teak-matched",
+    // Teak's own colour, deliberately. The specification is that the composite
+    // MATCHES the oiled teak kept at the front door and the garage, so the two
+    // read as one material across the building; only the substrate differs.
+    "#a97a41",
+    "#734d22",
+    // Fainter and more even than the real teak's 0.32: an extruded grain is
+    // printed, not grown.
+    0.22,
     0.583,
     153,
     0.06,
