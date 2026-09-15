@@ -41,9 +41,19 @@ export function RoomList({
    * stands alone and needs a heading of its own.
    */
   heading = true,
+  onFocus,
+  onWalk,
 }: {
   model: HouseModel;
   heading?: boolean;
+  /**
+   * Frame this room in the 3D view. Absent in the WebGL-unavailable fallback,
+   * where there is no view to frame — the row then stays plain text rather
+   * than offering a control that would do nothing.
+   */
+  onFocus?: (room: RoomSummary) => void;
+  /** Start the walkthrough standing in this room. */
+  onWalk?: (room: RoomSummary) => void;
 }) {
   const all = useMemo(() => roomSummaries(model), [model]);
   const [query, setQuery] = useState("");
@@ -86,7 +96,7 @@ export function RoomList({
             </h3>
             <ul className="space-y-1.5">
               {rooms.map((room) => (
-                <Row key={room.num} room={room} />
+                <Row key={room.num} room={room} onFocus={onFocus} onWalk={onWalk} />
               ))}
             </ul>
           </section>
@@ -110,10 +120,29 @@ export function RoomList({
   );
 }
 
-function Row({ room }: { room: RoomSummary }) {
+function Row({
+  room,
+  onFocus,
+  onWalk,
+}: {
+  room: RoomSummary;
+  onFocus?: (room: RoomSummary) => void;
+  onWalk?: (room: RoomSummary) => void;
+}) {
   const shared = room.sharedWith.length > 0;
+  /*
+   * No label anchor, nothing to aim at.
+   *
+   * Three rooms carry no label on the drawing, so there is no point in the
+   * model that is inside them. The controls are rendered disabled with the
+   * reason on them rather than hidden, because a row that silently lacks the
+   * buttons its neighbours have reads as a bug in the list.
+   */
+  const anchored = room.labelAt !== null;
+  const why = anchored ? undefined : "This room carries no label on the drawing, so the model has no point inside it";
+
   return (
-    <li className="text-sm">
+    <li className="group text-sm">
       <div className="flex items-baseline gap-2">
         <span className="w-9 shrink-0 font-mono text-xs text-neutral-500">{room.num}</span>
         <span className="text-neutral-900">{room.name}</span>
@@ -150,7 +179,72 @@ function Row({ room }: { room: RoomSummary }) {
           </span>
         )}
         {shared && <span>with {room.sharedWith.join(", ")}</span>}
+        {(onFocus || onWalk) && (
+          <span className="ml-auto flex shrink-0 items-center gap-1">
+            {onFocus && (
+              <RowAction
+                onClick={() => onFocus(room)}
+                disabled={!anchored}
+                title={why ?? `Frame ${room.name} in the 3D view`}
+              >
+                Show
+              </RowAction>
+            )}
+            {onWalk && (
+              <RowAction
+                onClick={() => onWalk(room)}
+                disabled={!anchored}
+                title={why ?? `Start the walkthrough in ${room.name}`}
+              >
+                Walk here
+              </RowAction>
+            )}
+          </span>
+        )}
       </div>
     </li>
+  );
+}
+
+/**
+ * A row's control.
+ *
+ * Quiet until the row is hovered or the button is focused, so forty rooms do
+ * not read as eighty buttons — but always present in the accessibility tree
+ * and always reachable by keyboard, which is why this is opacity and not
+ * `display`.
+ *
+ * The hiding is gated on `(hover: hover)`. A touch device never hovers, so an
+ * unconditional `opacity-0` would leave these invisible and still tappable —
+ * the worst of both. There, they simply stay visible.
+ */
+function RowAction({
+  onClick,
+  disabled,
+  title,
+  children,
+}: {
+  onClick: () => void;
+  disabled: boolean;
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      title={title}
+      className={
+        "rounded border px-1.5 py-0.5 text-[11px] transition focus:outline-none " +
+        "focus-visible:ring-2 focus-visible:ring-neutral-900 " +
+        "[@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 " +
+        (disabled
+          ? "cursor-not-allowed border-neutral-200 text-neutral-300"
+          : "border-neutral-300 text-neutral-600 hover:border-neutral-500 hover:text-neutral-900")
+      }
+    >
+      {children}
+    </button>
   );
 }

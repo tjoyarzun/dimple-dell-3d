@@ -49,6 +49,16 @@ export interface SceneProps {
   onPickWall?: (wallId: string | null) => void;
   /** Bump to snap the camera back to the overview. */
   recentreNonce?: number;
+  /**
+   * A point to frame the orbit camera on, with a nonce so the same room can be
+   * framed twice. Null leaves the camera alone.
+   */
+  focus?: RoomFocus | null;
+  /**
+   * Where to drop the player when a walk starts, in PLAN coordinates. Null
+   * falls back to the level's most central room.
+   */
+  walkSpawn?: readonly [number, number] | null;
   furniture?: FurniturePiece[];
   selectedFurniture?: string | null;
   /** Null when a click landed on nothing, which clears the selection. */
@@ -81,6 +91,18 @@ interface TargetControls {
  * is exactly when CameraRig re-runs — that crash was the "Esc kills the page"
  * bug. Check the shape rather than trusting whatever is currently default.
  */
+/**
+ * A request to frame the orbit camera on a point.
+ *
+ * The nonce is the instruction; the point is where. Two clicks on the same
+ * room carry the same point and different nonces, and both must move the
+ * camera — see `CameraRig`.
+ */
+export interface RoomFocus {
+  at: [number, number, number];
+  nonce: number;
+}
+
 function hasTarget(c: unknown): c is TargetControls {
   return (
     typeof c === "object" &&
@@ -94,6 +116,7 @@ function CameraRig({
   view,
   extent,
   recentreNonce,
+  focus,
 }: {
   view: string;
   extent: number;
@@ -106,6 +129,7 @@ function CameraRig({
    * would only work by falling through `presetById`'s default.
    */
   recentreNonce: number;
+  focus: RoomFocus | null;
 }) {
   const camera = useThree((s) => s.camera);
   const controls = useThree((s) => s.controls);
@@ -114,15 +138,53 @@ function CameraRig({
     const preset = presetById(view);
     const [x, y, z] = presetPosition(preset, extent);
     camera.position.set(x, y, z);
-    if (hasTarget(controls)) {
-      controls.target.set(...preset.target);
-      controls.update();
-    } else {
-      camera.lookAt(...preset.target);
-    }
+    aim(camera, controls, preset.target);
   }, [view, extent, camera, controls, recentreNonce]);
 
+  /*
+   * Framing one room, on its own effect and keyed on the NONCE.
+   *
+   * Separate from the preset effect because the two answer different
+   * questions, and keyed on a nonce rather than the point so that asking for
+   * the same room twice works — the second click has to move the camera back
+   * after you have orbited away, which is the usual reason for clicking again.
+   */
+  useEffect(() => {
+    if (!focus) return;
+    const [x, y, z] = focus.at;
+    camera.position.set(x + ROOM_VIEW_OFFSET[0], y + ROOM_VIEW_OFFSET[1], z + ROOM_VIEW_OFFSET[2]);
+    aim(camera, controls, focus.at);
+    // `focus.at` is deliberately not a dependency: the nonce is what says
+    // "frame it now", and including the point would re-fire on an identity
+    // change that carries no new instruction.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus?.nonce, camera, controls]);
+
   return null;
+}
+
+/**
+ * Where the camera sits relative to a framed room, in feet.
+ *
+ * From the south-east and above, which is the sense of the `iso` overview, so
+ * framing a room does not also spin the building round. Steeper than the
+ * overview's 11 degrees — at 32 you look down INTO the room rather than at the
+ * wall in front of it.
+ */
+const ROOM_VIEW_OFFSET: [number, number, number] = [20, 18, 20];
+
+/** Point the camera at a target, through the controls when there are any. */
+function aim(
+  camera: THREE.Camera,
+  controls: unknown,
+  target: readonly [number, number, number],
+): void {
+  if (hasTarget(controls)) {
+    controls.target.set(...target);
+    controls.update();
+  } else {
+    camera.lookAt(...target);
+  }
 }
 
 /**
@@ -195,6 +257,8 @@ export function Scene({
   roofFinish,
   onPickWall,
   recentreNonce = 0,
+  focus = null,
+  walkSpawn = null,
   furniture = [],
   selectedFurniture = null,
   onSelectFurniture,
@@ -292,7 +356,7 @@ export function Scene({
     >
       <Backdrop extent={extent} />
       {walkLevel === null && (
-        <CameraRig view={view} extent={extent} recentreNonce={recentreNonce} />
+        <CameraRig view={view} extent={extent} recentreNonce={recentreNonce} focus={focus} />
       )}
       <Lighting azimuth={sunAzimuth} elevation={sunElevation} extent={extent} />
       {compassDial && <CameraBearing dialRef={compassDial} />}
@@ -338,6 +402,7 @@ export function Scene({
           onExit={onExitWalk}
           onRoomChange={onRoomChange}
           onLevelChange={onWalkLevelChange}
+          spawnAt={walkSpawn}
         />
       )}
 

@@ -17,6 +17,11 @@ export interface WalkModeProps {
   onRoomChange: (room: string | null) => void;
   /** Called when the player walks a stair onto another level. */
   onLevelChange: (levelId: string) => void;
+  /**
+   * Where to drop the player, in PLAN coordinates. Null falls back to the
+   * level's most central room.
+   */
+  spawnAt?: readonly [number, number] | null;
 }
 
 interface StairZone {
@@ -47,7 +52,45 @@ interface StairZone {
  * come from model.stairConnections, which pairs the same physical stair as it
  * is drawn on both sheets.
  */
-export function WalkMode({ model, levelId, onExit, onRoomChange, onLevelChange }: WalkModeProps) {
+/**
+ * Where a walk starts, in world XZ.
+ *
+ * An asked-for room wins over the central one: "Walk here" in the room list is
+ * the only caller that knows where you wanted to begin, and without it every
+ * walk started mid-floor and you had to find your way to the room you were
+ * already looking at. Null when there is neither — no request and no traced
+ * room — in which case the camera is left where it is rather than dropped at
+ * the world origin, which on this lot is outside the building.
+ */
+export function spawnPoint(
+  spawnAt: readonly [number, number] | null,
+  rooms: readonly { x: number; z: number }[],
+  toWorld: (p: [number, number]) => [number, number],
+): [number, number] | null {
+  if (spawnAt) return toWorld([spawnAt[0], spawnAt[1]]);
+  if (rooms.length === 0) return null;
+  const cx = rooms.reduce((s, r) => s + r.x, 0) / rooms.length;
+  const cz = rooms.reduce((s, r) => s + r.z, 0) / rooms.length;
+  let best = rooms[0]!;
+  let bestD = Infinity;
+  for (const r of rooms) {
+    const d = Math.hypot(r.x - cx, r.z - cz);
+    if (d < bestD) {
+      bestD = d;
+      best = r;
+    }
+  }
+  return [best.x, best.z];
+}
+
+export function WalkMode({
+  model,
+  levelId,
+  onExit,
+  onRoomChange,
+  onLevelChange,
+  spawnAt = null,
+}: WalkModeProps) {
   const camera = useThree((s) => s.camera);
   const keys = useRef<Record<string, boolean>>({});
   const lastRoom = useRef<string | null>(null);
@@ -122,22 +165,15 @@ export function WalkMode({ model, levelId, onExit, onRoomChange, onLevelChange }
   // Drop the player at the level's most central room rather than the origin,
   // which may be outside the building.
   useEffect(() => {
-    if (spawned.current || rooms.length === 0) return;
+    if (spawned.current) return;
+    const at = spawnPoint(spawnAt, rooms, (p) => planToWorldXZ(p, off));
+    if (!at) return; // no request and no traced room: leave the camera be
     spawned.current = true;
-    const cx = rooms.reduce((s, r) => s + r.x, 0) / rooms.length;
-    const cz = rooms.reduce((s, r) => s + r.z, 0) / rooms.length;
-    let best = rooms[0]!;
-    let bestD = Infinity;
-    for (const r of rooms) {
-      const d = Math.hypot(r.x - cx, r.z - cz);
-      if (d < bestD) {
-        bestD = d;
-        best = r;
-      }
-    }
-    const safe = resolveCollisions(best.x, best.z, barriers);
+    // Still collision-resolved: a label anchor can sit inside a partition, and
+    // spawning inside a wall is how a walkthrough starts in the dark.
+    const safe = resolveCollisions(at[0], at[1], barriers);
     camera.position.set(safe.x, floorY + EYE_HEIGHT_FT, safe.z);
-  }, [rooms, barriers, camera, floorY]);
+  }, [rooms, barriers, camera, floorY, spawnAt, off]);
 
   useEffect(() => {
     const down = (e: KeyboardEvent): void => {

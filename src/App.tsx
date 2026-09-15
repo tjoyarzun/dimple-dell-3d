@@ -12,7 +12,9 @@ import { loadModel } from "./model/loadModel";
 import type { HouseModel } from "./model/schema";
 import { Scene } from "./scene/Scene";
 import { RoomList } from "./ui/RoomList";
-import { areaCoverage, roomSummaries } from "./rooms/summary";
+import type { RoomFocus } from "./scene/Scene";
+import { planOffset, planToWorldXZ } from "./geometry/coords";
+import { areaCoverage, roomSummaries, type RoomSummary } from "./rooms/summary";
 import { Controls } from "./ui/Controls";
 import {
   Panel,
@@ -556,6 +558,8 @@ function Viewer({ model }: { model: HouseModel }) {
     setRecentreNonce((n) => n + 1);
   }, []);
 
+
+
   /*
    * The roof takes one covering for the whole mesh, so this is a single value
    * rather than an entry in `finishOf`. Undefined means the model's default.
@@ -595,6 +599,44 @@ function Viewer({ model }: { model: HouseModel }) {
     (id: string | null) => {
       setWalkLevel(id);
       if (id !== null) revealLevel(id);
+    },
+    [revealLevel],
+  );
+
+  /*
+   * Framing one room from the room list.
+   *
+   * The list held every number the house knows and did nothing when clicked,
+   * which made it a table beside the model rather than a way into it. Framing
+   * also isolates the room's level and drops the roof, because a room framed
+   * under a roof and a floor above it is a picture of a roof.
+   */
+  const [focus, setFocus] = useState<RoomFocus | null>(null);
+  const focusRoom = useCallback(
+    (room: RoomSummary) => {
+      if (!room.labelAt) return; // no anchor: nothing to aim at
+      const level = model.levels.find((l) => l.id === room.level);
+      if (!level) return;
+      const off = planOffset(model);
+      const [x, z] = planToWorldXZ([room.labelAt[0], room.labelAt[1]], off);
+      // Eye height above the room's own floor, so the target is in the room
+      // rather than on the slab under it.
+      const y = level.elevation + off.y + 5;
+      setVisibleLevels([room.level]);
+      setShowRoof(false);
+      setFocus((cur) => ({ at: [x, y, z], nonce: (cur?.nonce ?? 0) + 1 }));
+    },
+    [model],
+  );
+
+  /** Start a walk standing in a particular room, rather than mid-floor. */
+  const [walkSpawn, setWalkSpawn] = useState<readonly [number, number] | null>(null);
+  const walkFromRoom = useCallback(
+    (room: RoomSummary) => {
+      if (!room.labelAt) return;
+      setWalkSpawn(room.labelAt);
+      setWalkLevel(room.level);
+      revealLevel(room.level);
     },
     [revealLevel],
   );
@@ -687,7 +729,7 @@ function Viewer({ model }: { model: HouseModel }) {
         <p className="mb-6 text-sm text-neutral-600">
           This viewer needs WebGL2. The room schedule below is the same information in text form.
         </p>
-        <RoomList model={model} />
+        <RoomList model={model} onFocus={focusRoom} onWalk={walkFromRoom} />
       </main>
     );
   }
@@ -708,6 +750,8 @@ function Viewer({ model }: { model: HouseModel }) {
           roofFinish={scheme.roofFinish}
           onPickWall={onPickWall}
           recentreNonce={recentreNonce}
+          focus={focus}
+          walkSpawn={walkSpawn}
           furniture={scheme.furniture}
           selectedFurniture={selectedPiece}
           onSelectFurniture={setSelectedPiece}
@@ -997,7 +1041,7 @@ function Viewer({ model }: { model: HouseModel }) {
             </IconButton>
           </PanelHeader>
           <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
-            <RoomList model={model} heading={false} />
+            <RoomList model={model} heading={false} onFocus={focusRoom} onWalk={walkFromRoom} />
           </div>
         </Panel>
       )}
