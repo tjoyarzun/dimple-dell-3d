@@ -14,7 +14,8 @@
     "test:watch": "vitest",
     "model:build": "tsx tools/10-dxf-model.ts",
     "dxf:convert": "bash tools/09-dwg-to-dxf.sh",
-    "model:audit": "tsx tools/11-audit.ts"
+    "model:audit": "tsx tools/11-audit.ts",
+    "schedule": "bash tools/schedule.sh"
   },
   "dependencies": {
     "@react-three/drei": "^9.114.0",
