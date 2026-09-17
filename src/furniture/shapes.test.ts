@@ -15,10 +15,11 @@ import { CATALOGUE } from "./catalogue";
 
 const itemOf = (kind: string) => CATALOGUE.find((i) => i.kind === kind)!;
 const sizeOf = (kind: string) => itemOf(kind).size;
+const heightOf = (kind: string) => itemOf(kind).heightFt;
 
 /** Which of the four plan quadrants a piece's parts actually occupy. */
 function occupiedCorners(kind: string): Record<string, boolean> {
-  const parts = partsFor(kind, sizeOf(kind));
+  const parts = partsFor(kind, sizeOf(kind), heightOf(kind));
   const probe = (x: number, z: number): boolean =>
     parts.some(
       (p) =>
@@ -36,7 +37,7 @@ describe("furniture shapes stay inside their footprint", () => {
   it("keeps every part of every catalogue kind within the unit box", () => {
     const strays: string[] = [];
     for (const item of CATALOGUE) {
-      for (const [i, part] of partsFor(item.kind, item.size).entries()) {
+      for (const [i, part] of partsFor(item.kind, item.size, item.heightFt).entries()) {
         const half = (n: number): number => n / 2;
         const checks: [string, number, number, number][] = [
           ["x", part.at[0], half(part.size[0]), 0.5],
@@ -120,15 +121,15 @@ describe("furniture shapes stay inside their footprint", () => {
     // Anything else unshaped is a gap, listed so it is a decision not a
     // surprise.
     expect(plain.sort()).toEqual(["box", "rug-5x8", "rug-8x10", "rug-9x12", "runner"]);
-    expect(partsFor("rug-5x8", [5, 8])).toEqual(PLAIN_BOX);
-    expect(partsFor("not-a-real-kind", [3, 3])).toEqual(PLAIN_BOX);
+    expect(partsFor("rug-5x8", [5, 8], 0.1)).toEqual(PLAIN_BOX);
+    expect(partsFor("not-a-real-kind", [3, 3], 3)).toEqual(PLAIN_BOX);
   });
 
   it("keeps the part count modest, since every piece is one mesh", () => {
     // A draw call per piece is the budget; triangles are not free either. The
     // most elaborate thing here is a car at fourteen parts.
     for (const item of CATALOGUE) {
-      expect(partsFor(item.kind, item.size).length, `${item.kind} has too many parts`).toBeLessThanOrEqual(20);
+      expect(partsFor(item.kind, item.size, item.heightFt).length, `${item.kind} has too many parts`).toBeLessThanOrEqual(20);
     }
   });
 });
@@ -140,7 +141,7 @@ describe("the back of a piece faces plan north", () => {
      * are found by looking for the part that hugs the -z face.
      */
     for (const kind of ["bed-king", "sofa", "toilet"]) {
-      const parts = partsFor(kind, sizeOf(kind));
+      const parts = partsFor(kind, sizeOf(kind), heightOf(kind));
       const backmost = parts.reduce((a, b) =>
         a.at[2] - a.size[2] / 2 <= b.at[2] - b.size[2] / 2 ? a : b,
       );
@@ -150,7 +151,7 @@ describe("the back of a piece faces plan north", () => {
 
   it("puts a screen and a drawer front at +z, where you stand", () => {
     for (const kind of ["tv-65", "dresser", "fridge"]) {
-      const parts = partsFor(kind, sizeOf(kind));
+      const parts = partsFor(kind, sizeOf(kind), heightOf(kind));
       const frontmost = parts.reduce((a, b) =>
         a.at[2] + a.size[2] / 2 >= b.at[2] + b.size[2] / 2 ? a : b,
       );
@@ -224,7 +225,7 @@ describe("the L sectional is an L", () => {
 
   it("covers about two thirds of the rectangle, not all of it", () => {
     for (const kind of ["sectional", "sectional-r"]) {
-      const parts = partsFor(kind, sizeOf(kind));
+      const parts = partsFor(kind, sizeOf(kind), heightOf(kind));
       const N = 60;
       let hit = 0;
       for (let i = 0; i < N; i++) {
@@ -261,16 +262,16 @@ describe("the L sectional is an L", () => {
       expect(Math.abs(ft - 3.2), `${label} is ${ft.toFixed(2)} ft deep`).toBeLessThan(0.3);
     };
     const item = itemOf("sectional");
-    const parts = partsFor("sectional", item.size);
+    const parts = partsFor("sectional", item.size, item.heightFt);
     near(parts[0]!.size[2] * item.size[1], "the back arm");
     near(parts[1]!.size[0] * item.size[0], "the chaise");
 
     // And a resized one keeps that depth rather than scaling it.
-    const wide = partsFor("sectional", [14, 7.1]);
+    const wide = partsFor("sectional", [14, 7.1], 2.5);
     near(wide[1]!.size[0] * 14, "a widened chaise");
     // Portrait too, where the recipe is transposed.
     const r = itemOf("sectional-r");
-    const mirrored = partsFor("sectional-r", r.size);
+    const mirrored = partsFor("sectional-r", r.size, r.heightFt);
     near(mirrored[0]!.size[0] * r.size[0], "the mirrored back arm");
   });
 });
@@ -302,7 +303,7 @@ describe("kitchen cabinetry is wood carrying a stone worktop", () => {
 
   it("puts the quartzite on the worktop and nowhere else", () => {
     for (const kind of ["cabinet-base", "island", "peninsula"]) {
-      const stone = partsFor(kind, sizeOf(kind)).filter((p) => p.color === QUARTZITE);
+      const stone = partsFor(kind, sizeOf(kind), heightOf(kind)).filter((p) => p.color === QUARTZITE);
       expect(stone, `${kind} has no stone worktop`).toHaveLength(1);
       const slab = stone[0]!;
       // The slab is the top of the piece, not a shelf buried inside it.
@@ -311,7 +312,7 @@ describe("kitchen cabinetry is wood carrying a stone worktop", () => {
     }
     // A wall or tall cabinet has no worktop, so nothing should be stone.
     for (const kind of ["cabinet-wall", "cabinet-tall"]) {
-      const stone = partsFor(kind, sizeOf(kind)).filter((p) => p.color);
+      const stone = partsFor(kind, sizeOf(kind), heightOf(kind)).filter((p) => p.color);
       expect(stone, `${kind} should be all cabinet`).toHaveLength(0);
     }
   });
@@ -347,5 +348,65 @@ describe("kitchen cabinetry is wood carrying a stone worktop", () => {
     expect(b.min.y, "wall cabinets sit out of reach").toBeLessThan(60 / 12);
     expect(b.max.y).toBeCloseTo(item.heightFt, 5);
     geo.dispose();
+  });
+});
+
+describe("cabinetry is sized in real inches, not in fractions", () => {
+  /*
+   * Everything else here is proportional on purpose — a resized sofa stays a
+   * sofa. Cabinetry is the exception, and these are the dimensions that make
+   * it one: they are set by the human body and the counter, not by the piece.
+   */
+  const WALL = sizeOf("cabinet-wall");
+
+  it("grows a wall run upward, keeping its underside at 54 in", () => {
+    /*
+     * The point of an 11 ft kitchen: the run reaches the ceiling and the
+     * clearance over the counter does not move. A proportional recipe would
+     * lift the underside to 7 ft at an 11 ft height and put the worktop in a
+     * cupboard, which is exactly what this catches.
+     */
+    for (const heightFt of [7, 9, 11]) {
+      const geo = pieceGeometry("cabinet-wall", WALL, heightFt, "#d9c8a6")!;
+      geo.computeBoundingBox();
+      const b = geo.boundingBox!;
+      expect(b.min.y, `underside moved at ${heightFt} ft`).toBeCloseTo(54 / 12, 6);
+      expect(b.max.y, `top is not the declared height at ${heightFt} ft`).toBeCloseTo(heightFt, 6);
+      geo.dispose();
+    }
+  });
+
+  it("keeps a toe kick 4 in tall whatever the run's height", () => {
+    const cases: [string, number][] = [
+      ["cabinet-base", 3],
+      ["cabinet-base", 3.5],
+      ["cabinet-tall", 7.5],
+      ["cabinet-tall", 11],
+    ];
+    for (const [kind, heightFt] of cases) {
+      const kick = partsFor(kind, [8, 2], heightFt)[0]!;
+      expect(kick.size[1] * heightFt * 12, `${kind} at ${heightFt} ft`).toBeCloseTo(4, 6);
+    }
+  });
+
+  it("banks a run over the head line instead of hanging one enormous door", () => {
+    // A 30 in cabinet is one bank; a 78 in run to an 11 ft ceiling is two.
+    for (const kind of ["cabinet-wall", "cabinet-tall"]) {
+      const short = partsFor(kind, sizeOf(kind), heightOf(kind)).length;
+      const tall = partsFor(kind, sizeOf(kind), 11).length;
+      expect(tall, `${kind} did not gain a bank at 11 ft`).toBeGreaterThan(short);
+    }
+  });
+
+  it("still fits the unit box at an 11 ft ceiling", () => {
+    // The footprint invariant has to survive the heights this feature is for.
+    const strays: string[] = [];
+    for (const kind of ["cabinet-base", "cabinet-wall", "cabinet-tall"]) {
+      for (const [i, p] of partsFor(kind, sizeOf(kind), 11).entries()) {
+        if (p.at[1] - p.size[1] / 2 < -1e-9) strays.push(`${kind} part ${i} below the floor`);
+        if (p.at[1] + p.size[1] / 2 > 1 + 1e-9) strays.push(`${kind} part ${i} above its height`);
+      }
+    }
+    expect(strays, strays.join("  |  ")).toEqual([]);
   });
 });

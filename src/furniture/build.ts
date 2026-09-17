@@ -86,7 +86,7 @@ export function pieceGeometry(
   heightFt: number,
   colour: string,
 ): THREE.BufferGeometry | null {
-  const parts = partsFor(kind, size);
+  const parts = partsFor(kind, size, heightFt);
   const base = new THREE.Color(colour);
   const built: THREE.BufferGeometry[] = [];
 

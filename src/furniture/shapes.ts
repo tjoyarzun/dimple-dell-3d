@@ -457,19 +457,67 @@ function frontsAcross(width: number, y: number, h: number, each: number): Part[]
 }
 
 /*
- * Cabinetry runs, at the proportions cabinets are actually built to.
+ * Cabinetry runs.
  *
- * The fractions below are written as real inches over the piece's real height
- * — `4 / 36` rather than `0.111` — because that is the only form in which they
- * can be checked against a spec sheet. A 36 in base run is a 4 in toe kick, a
- * 30.5 in carcass and a 1.5 in slab, and it stays in those proportions when
- * the run is resized to a 34 in bar height.
+ * Unlike every other recipe here, cabinetry is NOT purely proportional, and it
+ * is the one place where that would be wrong. A toe kick is 4 in in a 36 in
+ * base run and 4 in in an 11 ft pantry; a wall cabinet's underside sits 54 in
+ * off the floor — 18 in of backsplash over a 36 in counter — whether the run
+ * stops at 7 ft or carries on to the ceiling. Scaling those with the piece
+ * would float the toe kick and lift the counter clearance out of reach.
+ *
+ * So these recipes take the piece's real height and convert real inches into
+ * the fraction that height makes them. Raising a wall run's height therefore
+ * extends it UPWARD, leaving the bottom where it belongs.
  */
 
+/** Real inches as a fraction of a piece's real height. */
+function frac(inches: number, heightFt: number): number {
+  return inches / Math.max(heightFt * 12, 1);
+}
+
+/** Toe kick, and the stone slab on a base run. */
+const KICK_IN = 4;
+const SLAB_IN = 1.5;
+
+/**
+ * Clear wall under a wall cabinet: an 18 in backsplash over a 36 in counter.
+ * The one dimension in the kitchen you cannot scale — it is set by the counter
+ * it has to clear and by what a person can reach over it.
+ */
+const WALL_CLEAR_IN = 54;
+
+/**
+ * The door head line cabinetry aligns to.
+ *
+ * Runs taller than this are built as two banks with a reveal here, not as one
+ * very tall door — which is what makes an 11 ft kitchen read as cabinetry
+ * rather than as a wall of veneer.
+ */
+const HEAD_IN = 84;
+
+/** The shortest band worth giving its own doors; below this, don't split. */
+const MIN_BAND_IN = 10;
+
+/**
+ * Door bands between `lo` and `hi`, split on the head line when there is room
+ * for a real bank above it.
+ */
+function bands(lo: number, hi: number, heightFt: number): [number, number][] {
+  const head = frac(HEAD_IN, heightFt);
+  const min = frac(MIN_BAND_IN, heightFt);
+  return head > lo + min && hi - head >= min
+    ? [
+        [lo, head],
+        [head, hi],
+      ]
+    : [[lo, hi]];
+}
+
 /** A run of base cabinets under a stone worktop. 36 in high, 24 in deep. */
-function baseRun(size: Footprint): Part[] {
-  const kick = 4 / 36;
-  const slab = 1.5 / 36;
+function baseRun(size: Footprint, heightFt: number): Part[] {
+  const kick = frac(KICK_IN, heightFt);
+  const slab = frac(SLAB_IN, heightFt);
   const face = 1 - kick - slab;
   return [
     { at: [0, kick / 2, -0.06], size: [0.88, kick, 0.88], shade: -0.4 },
@@ -480,36 +528,38 @@ function baseRun(size: Footprint): Part[] {
 }
 
 /**
- * The cabinet part of a 30 in wall cabinet hung over an 18 in backsplash.
+ * A run of wall cabinets, hung clear of the counter below.
  *
- * Five fourteenths of an 84 in floor-to-top height, which is where the 30 in
- * box lands once you leave 54 in of clear wall under it. The piece's declared
- * height is floor to the TOP of the cabinet, not the cabinet's own height, so
- * that the box it occupies is honest about the wall it needs — and so that a
- * run hung at 8 ft is just the same recipe with a taller declared height.
+ * The declared height is floor to the TOP of the run, not the cabinet's own
+ * height, so the box the piece occupies is honest about the wall it needs.
+ * Raise it and the run grows upward from a fixed 54 in underside: set 11 ft
+ * and you get a 78 in run to the ceiling, banked at the head line.
  */
-const WALL_CABINET = 5 / 14;
-
-/** A run of wall cabinets, floating clear of the counter below. */
-function wallRun(size: Footprint): Part[] {
-  const mid = 1 - WALL_CABINET / 2;
-  return [
-    { at: [0, mid, -0.02], size: [1, WALL_CABINET, 0.96], shade: -0.1 },
-    ...frontsAcross(size[0], mid, WALL_CABINET * 0.94, 2),
+function wallRun(size: Footprint, heightFt: number): Part[] {
+  // Never let the clearance eat the whole piece, however short it is declared.
+  const bottom = Math.min(frac(WALL_CLEAR_IN, heightFt), 0.8);
+  const out: Part[] = [
+    { at: [0, (bottom + 1) / 2, -0.02], size: [1, 1 - bottom, 0.96], shade: -0.1 },
   ];
+  for (const [lo, hi] of bands(bottom, 1, heightFt)) {
+    out.push(...frontsAcross(size[0], (lo + hi) / 2, (hi - lo) * 0.94, 2));
+  }
+  return out;
 }
 
-/** Floor-to-near-ceiling pantry cabinets: tall doors over a bank of drawers. */
-function tallRun(size: Footprint): Part[] {
-  const kick = 4 / 90;
-  const face = 1 - kick;
-  const split = kick + face * 0.28;
-  return [
+/** Floor-to-ceiling pantry cabinets: a drawer bank under tall doors. */
+function tallRun(size: Footprint, heightFt: number): Part[] {
+  const kick = frac(KICK_IN, heightFt);
+  const drawers = Math.min(kick + frac(26, heightFt), 0.5);
+  const out: Part[] = [
     { at: [0, kick / 2, -0.06], size: [0.88, kick, 0.88], shade: -0.4 },
-    { at: [0, kick + face / 2, -0.02], size: [1, face, 0.96], shade: -0.1 },
-    ...frontsAcross(size[0], (kick + split) / 2, (split - kick) * 0.94, 1.6),
-    ...frontsAcross(size[0], (split + 1) / 2, (1 - split) * 0.97, 1.6),
+    { at: [0, kick + (1 - kick) / 2, -0.02], size: [1, 1 - kick, 0.96], shade: -0.1 },
+    ...frontsAcross(size[0], (kick + drawers) / 2, (drawers - kick) * 0.94, 1.6),
   ];
+  for (const [lo, hi] of bands(drawers, 1, heightFt)) {
+    out.push(...frontsAcross(size[0], (lo + hi) / 2, (hi - lo) * 0.97, 1.6));
+  }
+  return out;
 }
 
 /** Cabinet, worktop, and a basin sunk into it. */
@@ -750,7 +800,7 @@ function drum(): Part[] {
  * from this table falls back to a plain box, which is the right answer for a
  * rug and an honest placeholder for anything new.
  */
-const RECIPES: Record<string, (size: Footprint) => Part[]> = {
+const RECIPES: Record<string, (size: Footprint, heightFt: number) => Part[]> = {
   "bed-king": () => bed(2),
   "bed-cal-king": () => bed(2),
   "bed-queen": () => bed(2),
@@ -839,11 +889,13 @@ export const PLAIN_BOX: Part[] = [{ at: [0, 0.5, 0], size: [1, 1, 1] }];
  *
  * The footprint is passed in because a shape may legitimately depend on its
  * proportions — the L-sectional does, since both its arms have to be a real
- * seat deep. Every other recipe ignores it.
+ * seat deep. The height is passed for the same reason, and cabinetry is why:
+ * a toe kick and a wall cabinet's 54 in clearance are real inches, not
+ * fractions, so those recipes have to know what the fractions are OF.
  */
-export function partsFor(kind: string, size: Footprint): Part[] {
+export function partsFor(kind: string, size: Footprint, heightFt: number): Part[] {
   const recipe = RECIPES[kind];
-  return recipe ? recipe(size) : PLAIN_BOX;
+  return recipe ? recipe(size, heightFt) : PLAIN_BOX;
 }
 
 /** Kinds with a recipe of their own, for the tests and the catalogue audit. */
