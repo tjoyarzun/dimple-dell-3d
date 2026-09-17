@@ -9,7 +9,7 @@
  */
 import { describe, it, expect } from "vitest";
 import * as THREE from "three";
-import { partsFor, PLAIN_BOX, SHAPED_KINDS } from "./shapes";
+import { partsFor, PLAIN_BOX, SHAPED_KINDS, QUARTZITE } from "./shapes";
 import { pieceGeometry } from "./build";
 import { CATALOGUE } from "./catalogue";
 
@@ -272,5 +272,80 @@ describe("the L sectional is an L", () => {
     const r = itemOf("sectional-r");
     const mirrored = partsFor("sectional-r", r.size);
     near(mirrored[0]!.size[0] * r.size[0], "the mirrored back arm");
+  });
+});
+
+describe("kitchen cabinetry is wood carrying a stone worktop", () => {
+  /*
+   * One mesh per piece is the draw-call budget, so two materials on one piece
+   * can only be carried by the vertex colors. These three tests are the chain
+   * that makes that true end to end: the recipe names a stone, the stone is
+   * NOT a shade of the cabinet, and the stone survives the merge into the
+   * geometry the renderer actually draws.
+   */
+
+  /** Every vertex color in a piece, deduplicated, as a "r,g,b" key. */
+  function tonesIn(kind: string): Set<string> {
+    const item = itemOf(kind);
+    const geo = pieceGeometry(kind, item.size, item.heightFt, item.color)!;
+    const c = geo.getAttribute("color");
+    const out = new Set<string>();
+    for (let i = 0; i < c.count; i++) {
+      out.add([c.getX(i), c.getY(i), c.getZ(i)].map((n) => n.toFixed(4)).join(","));
+    }
+    geo.dispose();
+    return out;
+  }
+
+  const key = (c: THREE.Color): string =>
+    [c.r, c.g, c.b].map((n) => n.toFixed(4)).join(",");
+
+  it("puts the quartzite on the worktop and nowhere else", () => {
+    for (const kind of ["cabinet-base", "island", "peninsula"]) {
+      const stone = partsFor(kind, sizeOf(kind)).filter((p) => p.color === QUARTZITE);
+      expect(stone, `${kind} has no stone worktop`).toHaveLength(1);
+      const slab = stone[0]!;
+      // The slab is the top of the piece, not a shelf buried inside it.
+      const top = slab.at[1] + slab.size[1] / 2;
+      expect(top, `${kind}'s worktop is not its top surface`).toBeGreaterThan(0.99);
+    }
+    // A wall or tall cabinet has no worktop, so nothing should be stone.
+    for (const kind of ["cabinet-wall", "cabinet-tall"]) {
+      const stone = partsFor(kind, sizeOf(kind)).filter((p) => p.color);
+      expect(stone, `${kind} should be all cabinet`).toHaveLength(0);
+    }
+  });
+
+  it("carries the stone through to the geometry, unshaded by the cabinet color", () => {
+    /*
+     * The one that would catch `build.ts` ignoring `Part.color`. Without it the
+     * slab comes out as a pale OAK — which still looks like a light worktop at
+     * a glance, so only an exact color comparison finds it.
+     */
+    const tones = tonesIn("cabinet-base");
+    expect(tones.has(key(new THREE.Color(QUARTZITE))), "no quartzite in the mesh").toBe(true);
+
+    // And the cabinet is still wood: more than one tone, none of them the
+    // stone masquerading as the whole piece.
+    expect(tones.size, "cabinet-base is monochrome").toBeGreaterThan(2);
+    const oak = new THREE.Color(itemOf("cabinet-base").color);
+    expect(tones.has(key(oak)) || tones.size > 3, "no cabinet tone at all").toBe(true);
+  });
+
+  it("hangs wall cabinets clear of the counter under them", () => {
+    /*
+     * The whole point of a wall cabinet is the clear wall beneath it. A run
+     * whose geometry started at the floor would look plausible in the 3D view
+     * from across the room and be wrong about the only thing it is for.
+     */
+    const item = itemOf("cabinet-wall");
+    const geo = pieceGeometry(item.kind, item.size, item.heightFt, item.color)!;
+    geo.computeBoundingBox();
+    const b = geo.boundingBox!;
+    // Above a 36 in counter plus a backsplash, and below standing reach.
+    expect(b.min.y, "wall cabinets sit too low").toBeGreaterThan(36 / 12);
+    expect(b.min.y, "wall cabinets sit out of reach").toBeLessThan(60 / 12);
+    expect(b.max.y).toBeCloseTo(item.heightFt, 5);
+    geo.dispose();
   });
 });

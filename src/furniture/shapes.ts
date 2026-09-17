@@ -54,6 +54,20 @@ export interface Part {
    * have curved silhouettes and no rims, so they merge into one mass.
    */
   round?: "x" | "y" | "z" | "blob";
+  /**
+   * An absolute color for this part, instead of a shade of the piece's own.
+   *
+   * `shade` can only mix the piece's color toward black or white, which is
+   * enough for a sofa's darker legs but cannot express a part made of a
+   * DIFFERENT material — a white quartzite slab on a light oak cabinet comes
+   * out as bleached oak, not stone. Vertex colors already carry arbitrary RGB,
+   * so this costs nothing: the piece is still one mesh and one draw call.
+   *
+   * Use it only where the part is genuinely another material. Everything that
+   * is the same material in a different light should stay on `shade`, so a
+   * recolored piece still recolors as a whole.
+   */
+  color?: string;
 }
 
 /** A piece's real plan dimensions in feet, `[width, depth]`. */
@@ -401,12 +415,100 @@ function appliance(split: 1 | 2, handle: "bar" | "port" = "bar"): Part[] {
   return out;
 }
 
+/**
+ * Taj Mahal quartzite: a warm creamy white.
+ *
+ * Absolute rather than a shade, because a worktop is the one part of a cabinet
+ * run that is not made of the cabinet. See `Part.color`.
+ */
+export const QUARTZITE = "#f1ece1";
+
 /** A worktop overhanging a base, as an island does. */
 function counter(): Part[] {
   return [
     { at: [0, 0.46, 0], size: [0.92, 0.92, 0.9], shade: -0.12 },
-    { at: [0, 0.96, 0], size: [1, 0.08, 1], shade: 0.28 },
+    { at: [0, 0.96, 0], size: [1, 0.08, 1], color: QUARTZITE },
     { at: [0, 0.04, 0], size: [0.86, 0.08, 0.84], shade: -0.35 },
+  ];
+}
+
+/**
+ * Handleless slab fronts spread across a run's width.
+ *
+ * The count comes from the run's REAL width, not from a fixed number, so a
+ * 96 in run reads as four doors and a 36 in one as two — rather than a single
+ * enormous door stretched to whatever length the run happens to be. `each` is
+ * the target width of one front in feet.
+ *
+ * No handles, deliberately: that is what the Scandinavian look turns on, and
+ * it is also the only detail at this scale that would read as clutter.
+ */
+function frontsAcross(width: number, y: number, h: number, each: number): Part[] {
+  const n = Math.max(1, Math.min(6, Math.round(width / each)));
+  const out: Part[] = [];
+  for (let i = 0; i < n; i++) {
+    out.push({
+      at: [-0.5 + (i + 0.5) / n, y, 0.47],
+      size: [(1 / n) * 0.94, h, 0.06],
+      shade: 0.16,
+    });
+  }
+  return out;
+}
+
+/*
+ * Cabinetry runs, at the proportions cabinets are actually built to.
+ *
+ * The fractions below are written as real inches over the piece's real height
+ * — `4 / 36` rather than `0.111` — because that is the only form in which they
+ * can be checked against a spec sheet. A 36 in base run is a 4 in toe kick, a
+ * 30.5 in carcass and a 1.5 in slab, and it stays in those proportions when
+ * the run is resized to a 34 in bar height.
+ */
+
+/** A run of base cabinets under a stone worktop. 36 in high, 24 in deep. */
+function baseRun(size: Footprint): Part[] {
+  const kick = 4 / 36;
+  const slab = 1.5 / 36;
+  const face = 1 - kick - slab;
+  return [
+    { at: [0, kick / 2, -0.06], size: [0.88, kick, 0.88], shade: -0.4 },
+    { at: [0, kick + face / 2, -0.02], size: [1, face, 0.96], shade: -0.1 },
+    ...frontsAcross(size[0], kick + face / 2, face * 0.97, 2),
+    { at: [0, 1 - slab / 2, 0], size: [1, slab, 1], color: QUARTZITE },
+  ];
+}
+
+/**
+ * The cabinet part of a 30 in wall cabinet hung over an 18 in backsplash.
+ *
+ * Five fourteenths of an 84 in floor-to-top height, which is where the 30 in
+ * box lands once you leave 54 in of clear wall under it. The piece's declared
+ * height is floor to the TOP of the cabinet, not the cabinet's own height, so
+ * that the box it occupies is honest about the wall it needs — and so that a
+ * run hung at 8 ft is just the same recipe with a taller declared height.
+ */
+const WALL_CABINET = 5 / 14;
+
+/** A run of wall cabinets, floating clear of the counter below. */
+function wallRun(size: Footprint): Part[] {
+  const mid = 1 - WALL_CABINET / 2;
+  return [
+    { at: [0, mid, -0.02], size: [1, WALL_CABINET, 0.96], shade: -0.1 },
+    ...frontsAcross(size[0], mid, WALL_CABINET * 0.94, 2),
+  ];
+}
+
+/** Floor-to-near-ceiling pantry cabinets: tall doors over a bank of drawers. */
+function tallRun(size: Footprint): Part[] {
+  const kick = 4 / 90;
+  const face = 1 - kick;
+  const split = kick + face * 0.28;
+  return [
+    { at: [0, kick / 2, -0.06], size: [0.88, kick, 0.88], shade: -0.4 },
+    { at: [0, kick + face / 2, -0.02], size: [1, face, 0.96], shade: -0.1 },
+    ...frontsAcross(size[0], (kick + split) / 2, (split - kick) * 0.94, 1.6),
+    ...frontsAcross(size[0], (split + 1) / 2, (1 - split) * 0.97, 1.6),
   ];
 }
 
@@ -703,6 +805,9 @@ const RECIPES: Record<string, (size: Footprint) => Part[]> = {
   "stacked-wd": () => appliance(2, "port"),
   island: counter,
   peninsula: counter,
+  "cabinet-base": baseRun,
+  "cabinet-wall": wallRun,
+  "cabinet-tall": tallRun,
 
   "vanity-48": () => vanity(1),
   "vanity-72": () => vanity(2),

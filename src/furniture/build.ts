@@ -92,7 +92,9 @@ export function pieceGeometry(
 
   for (const part of parts) {
     const geo = partGeometry(part, size[0], heightFt, size[1]);
-    const tone = shaded(base, part.shade ?? 0);
+    // An explicit color wins over a shade of the piece's own, which is what
+    // lets one mesh carry two materials — a stone worktop on a wood cabinet.
+    const tone = part.color ? new THREE.Color(part.color) : shaded(base, part.shade ?? 0);
     const count = geo.getAttribute("position").count;
     const colours = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {

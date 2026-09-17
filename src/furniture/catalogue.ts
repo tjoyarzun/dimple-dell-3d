@@ -38,6 +38,14 @@ export interface CatalogueItem {
 /** Inches to feet, for legibility in the table below. */
 const ft = (inches: number): number => Number((inches * IN).toFixed(4));
 
+/**
+ * Light Scandinavian oak, shared by every piece of kitchen cabinetry so the
+ * room reads as one fitted job rather than as furniture that happens to touch.
+ * The worktops are stone and are set on the parts themselves — see `QUARTZITE`
+ * in `shapes.ts`, which is why the island is this color too and not a taupe.
+ */
+const OAK = "#d9c8a6";
+
 export const CATALOGUE: CatalogueItem[] = [
   // ── Beds ────────────────────────────────────────────────────────────────
   {
@@ -221,7 +229,7 @@ export const CATALOGUE: CatalogueItem[] = [
     category: "Kitchen",
     size: [ft(84), ft(42)],
     heightFt: ft(36),
-    color: "#c9bda8",
+    color: OAK,
   },
   {
     kind: "washer",
@@ -345,7 +353,10 @@ export const CATALOGUE: CatalogueItem[] = [
   { kind: "dining-chair", label: "Dining chair", category: "Dining", size: [ft(19), ft(21)], heightFt: ft(34), color: "#c9bda8" },
 
   // ── Kitchen, extended ───────────────────────────────────────────────────
-  { kind: "peninsula", label: "Peninsula", category: "Kitchen", size: [ft(60), ft(30)], heightFt: ft(36), color: "#c9bda8" },
+  { kind: "peninsula", label: "Peninsula", category: "Kitchen", size: [ft(60), ft(30)], heightFt: ft(36), color: OAK },
+  { kind: "cabinet-base", label: "Base cabinets", category: "Kitchen", size: [ft(96), ft(25)], heightFt: ft(36), color: OAK },
+  { kind: "cabinet-wall", label: "Wall cabinets", category: "Kitchen", size: [ft(96), ft(13)], heightFt: ft(84), color: OAK },
+  { kind: "cabinet-tall", label: "Tall pantry cabinets", category: "Kitchen", size: [ft(36), ft(25)], heightFt: ft(90), color: OAK },
   { kind: "wine-fridge", label: "Wine fridge", category: "Kitchen", size: [ft(24), ft(24)], heightFt: ft(34), color: "#cfd4d8" },
   { kind: "double-oven", label: "Double oven", category: "Kitchen", size: [ft(30), ft(26)], heightFt: ft(50), color: "#cfd4d8" },
   { kind: "stacked-wd", label: "Washer/dryer stacked", category: "Kitchen", size: [ft(27), ft(31)], heightFt: ft(76), color: "#cfd4d8" },
