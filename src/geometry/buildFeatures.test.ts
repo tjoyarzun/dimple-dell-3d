@@ -164,7 +164,8 @@ describe("withoutStairs", () => {
         (r) =>
           r.level === level.id &&
           r.treads.some(
-            (_, i) => level.elevation + r.baseOffsetFt + (i + 1) * r.riseFt <= level.elevation - 0.1,
+            (_, i) =>
+              level.elevation + r.baseOffsetFt + (i + 1) * r.riseFt <= level.elevation - 0.1,
           ),
       );
       if (descends) expect(area(cut), `${level.id} deck was not opened`).toBeLessThan(area(deck));
@@ -180,7 +181,8 @@ describe("withoutStairs", () => {
      * deck over a stair for a stair with no deck to arrive at.
      */
     const l1 = model.levels.find((l) => l.id === "L1")!;
-    const opening = area(closeSeams(l1.deck)) - area(withoutStairs(closeSeams(l1.deck), model, l1.elevation));
+    const opening =
+      area(closeSeams(l1.deck)) - area(withoutStairs(closeSeams(l1.deck), model, l1.elevation));
     expect(opening).toBeGreaterThan(5);
     expect(opening, "more than one stair is being cut out").toBeLessThan(80);
   });
@@ -295,26 +297,24 @@ describe("horizontal surfaces never fight for the depth buffer", () => {
     ["driveway", built.driveway],
     ["grade", built.grade],
     ["roof", built.roof],
-    ...model.levels.flatMap(
-      (l): [string, THREE.BufferGeometry | undefined][] => [
-        [`slab ${l.id}`, floors.byLevel[l.id]],
-        [`deck ${l.id}`, built.decks[l.id]],
-        [`steps ${l.id}`, built.stairs[l.id]],
-        /*
-         * The FLOOR FINISHES, which this list was missing.
-         *
-         * That omission is why the living-room floor went on flickering after
-         * the footings were fixed: all three finish plates sit at one height,
-         * and two of them were drawing the same 473 SF because the rooms
-         * sharing that region disagreed about the finish. A test that checks
-         * every horizontal group except the ones stacked at the same height
-         * checks the easy half of the problem.
-         */
-        ...Object.entries(floors.finishes[l.id] ?? {}).map(
-          ([mat, g]): [string, THREE.BufferGeometry | undefined] => [`finish ${l.id} ${mat}`, g],
-        ),
-      ],
-    ),
+    ...model.levels.flatMap((l): [string, THREE.BufferGeometry | undefined][] => [
+      [`slab ${l.id}`, floors.byLevel[l.id]],
+      [`deck ${l.id}`, built.decks[l.id]],
+      [`steps ${l.id}`, built.stairs[l.id]],
+      /*
+       * The FLOOR FINISHES, which this list was missing.
+       *
+       * That omission is why the living-room floor went on flickering after
+       * the footings were fixed: all three finish plates sit at one height,
+       * and two of them were drawing the same 473 SF because the rooms
+       * sharing that region disagreed about the finish. A test that checks
+       * every horizontal group except the ones stacked at the same height
+       * checks the easy half of the problem.
+       */
+      ...Object.entries(floors.finishes[l.id] ?? {}).map(
+        ([mat, g]): [string, THREE.BufferGeometry | undefined] => [`finish ${l.id} ${mat}`, g],
+      ),
+    ]),
   ];
 
   it("has no pair of groups sharing a plane where they overlap", () => {
@@ -373,7 +373,9 @@ describe("every floor region has exactly one finish", () => {
           if ((g!.getAttribute("normal")?.getY(t) ?? 0) < 0.9) continue;
           const key = `${Math.round(pos.getX(t) * 4)},${Math.round(pos.getZ(t) * 4)}`;
           const prev = seen.get(key);
-          expect(prev ?? mat, `${level.id}: ${prev} and ${mat} both cover the same floor`).toBe(mat);
+          expect(prev ?? mat, `${level.id}: ${prev} and ${mat} both cover the same floor`).toBe(
+            mat,
+          );
           seen.set(key, mat);
         }
       }
@@ -448,10 +450,16 @@ describe("railings", () => {
      *
      * Counted in vertices, because the geometry is merged per level and that is
      * all there is left to count. L1 was 39,384 with them, L2 5,904.
+     *
+     * 3,564 became 3,240 for one rail: #37, the L2 guard A102 draws along the
+     * ADU stairwell's south wall (324 vertices). That wall stands on L1 and
+     * rakes with the stair, so the rail hung flat at L2 over the flight, 7 ft up
+     * at its foot. A stairwell wall from the other floor now stands in for any
+     * rail along it.
      */
     // 39,384 on L1 and 5,904 on L2 before either rule.
     expect(built.railings["L1"]!.attributes.position!.count).toBeLessThan(23000);
-    expect(built.railings["L2"]!.attributes.position!.count).toBe(3564);
+    expect(built.railings["L2"]!.attributes.position!.count).toBe(3240);
   });
 
   it("keeps a rail that starts inside a wall and runs out into the open", () => {

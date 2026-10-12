@@ -10,7 +10,6 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { effectiveSill, type HouseModel, type Wall } from "../model/schema";
 import { frameToPage, frameToWorldXZ, planOffset, planToWorldXZ, type PlanOffset } from "./coords";
 import { nearestTread, rakeProfile, stairAlong, stairProfile } from "./stairHeight";
-import { wallTop } from "./buildWalls";
 
 const DECK_THICKNESS_FT = 0.5;
 /**
@@ -685,26 +684,12 @@ function buriedInWall(
   if (!level) return false;
   const walls = model.walls.filter((w) => w.level === levelId || w.stairwell);
   /*
-   * A stairwell wall stands on the floor below whatever it guards — S5 is
-   * measured from L2 and the concrete beside it from L1 — so one from another
-   * floor counts too, by its raked top where the rail passes rather than its
-   * flat height: the ADU well's walls reach L2 + 3 ft only at the stair's head.
+   * A stairwell wall from the other floor is the guard for anything along it.
+   * S5 is measured from L2 and the concrete beside it from L1, and the ADU
+   * well's walls stand on L1 and rake with its stair: a rail drawn along them
+   * at L2 either duplicates that concrete or hangs over the flight — 7 ft up
+   * at the foot of the ADU stair. The concrete is drawn; the rail is not.
    */
-  const topAt = (w: Wall, seg: { a: [number, number]; b: [number, number] }, p: [number, number]): number => {
-    if (w.level === levelId) return wallBuiltHeight(model, w);
-    const base = (model.levels.find((l) => l.id === w.level)?.elevation ?? 0) - level.elevation;
-    const { profile, height } = wallTop(model, w);
-    if (!profile) return base + height;
-    const vx = seg.b[0] - seg.a[0];
-    const vy = seg.b[1] - seg.a[1];
-    const u = Math.max(0, Math.min(1, ((p[0] - seg.a[0]) * vx + (p[1] - seg.a[1]) * vy) / (vx * vx + vy * vy || 1)));
-    const k = profile.findIndex((q) => q[0] >= u);
-    if (k === -1) return base + profile[profile.length - 1]![1];
-    if (k === 0) return base + profile[0]![1];
-    const [u0, h0] = profile[k - 1]!;
-    const [u1, h1] = profile[k]!;
-    return base + h0 + ((h1 - h0) * (u - u0)) / (u1 - u0 || 1);
-  };
 
   for (let i = 0; i <= samples; i++) {
     const t = i / samples;
@@ -718,10 +703,7 @@ function buriedInWall(
       const seg = wallSegment(model, wall);
       if (!seg) continue;
       if (distToSegment(p, seg.a, seg.b) > wall.thickness / 2 + RAIL_IN_WALL_FT) continue;
-      // Half a foot across floors: the wall and the rail rake along the same
-      // flight from different samples, and S5's differ by up to 0.3 ft.
-      const slack = wall.level === levelId ? 0.1 : 0.5;
-      if (topAt(wall, seg, p) >= railTop - slack) {
+      if (wall.level !== levelId || wallBuiltHeight(model, wall) >= railTop - 0.1) {
         covered = true;
         break;
       }
