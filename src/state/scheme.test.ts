@@ -373,8 +373,15 @@ describe("surviving a model rebuild", () => {
     walls: model.walls.map((w, i) => ({ ...w, id: assignWallIds(model.walls, model.frames)[i]! })),
   };
   const legacyPairs = Object.entries(LEGACY_WALL_IDS);
+  /** The garage apron's four 3 ft walls, demolished as built (tools/data/as-built.ts). */
+  const demolished = new Set([
+    "W-L2-550x261-080",
+    "W-L2-547x261-170",
+    "W-L2-550x258-010",
+    "W-L2-556x258-010",
+  ]);
 
-  it("recovers all but one legacy id, and the one lost was never paintable", () => {
+  it("recovers every legacy id but the one never paintable and the four demolished", () => {
     /*
      * The map was captured from a 131-wall model. Since then nine walls were
      * added for orphan doors, and two of the walls the map names moved:
@@ -387,6 +394,10 @@ describe("surviving a model rebuild", () => {
      * the palette and no saved scheme could carry a finish for it. That is why
      * the loss is acceptable rather than merely small, and it is asserted here
      * so a future absorption of a PAINTABLE wall fails instead of passing.
+     *
+     * Four more are gone on purpose: the garage apron's 3 ft walls, which the
+     * contractor took out. A finish saved on a wall that no longer exists has
+     * nowhere to go.
      */
     const report = { exact: 0, remapped: 0, dropped: 0 };
     const scheme = fromWire(
@@ -394,11 +405,12 @@ describe("surviving a model rebuild", () => {
       rebuilt,
       report,
     );
-    expect(report.remapped).toBe(130);
-    expect(report.dropped).toBe(1);
-    // 130 ids onto 128 walls: S2's cheek walls were two pieces a side, each
+    expect(legacyPairs.filter(([, next]) => demolished.has(next))).toHaveLength(4);
+    expect(report.remapped).toBe(126);
+    expect(report.dropped).toBe(1 + 4);
+    // 126 ids onto 124 walls: S2's cheek walls were two pieces a side, each
     // pair now one wall that both of its old ids land on.
-    expect(Object.keys(scheme.finishOf).length).toBe(128);
+    expect(Object.keys(scheme.finishOf).length).toBe(124);
 
     const paintable = paintableWalls(model);
     const unrecoverable = legacyPairs.filter(
@@ -422,15 +434,16 @@ describe("surviving a model rebuild", () => {
     const fi: Record<string, string[]> = { "pale-limestone": legacyPairs.map(([o]) => o) };
     const report = { exact: 0, remapped: 0, dropped: 0 };
     const scheme = fromWire({ fi, p: [] }, rebuilt, report);
-    expect(report.dropped).toBe(1);
+    // The never-paintable partition, and the four walls demolished as built.
+    expect(report.dropped).toBe(1 + 4);
     /*
      * A literal, not `legacyPairs.length`. Deriving the expectation from the
      * same map under test made this pass with the map EMPTY — nothing in,
      * nothing out, zero equals zero. The count is the model's wall count and
      * the point is that every one of them survives.
      */
-    expect(Object.keys(scheme.finishOf).length).toBe(128);
-    expect(model.walls.length).toBe(136);
+    expect(Object.keys(scheme.finishOf).length).toBe(124);
+    expect(model.walls.length).toBe(132);
   });
 
   it("re-resolves a placed id whose wall has shifted a foot", () => {
@@ -484,8 +497,9 @@ describe("the shipped default scheme", () => {
     expect(report.dropped, "the shipped default names walls this model does not have").toBe(0);
     // Tommys v4 - Final: 90 walls as saved, less two interior partitions that
     // `buildWalls` never paints, so the entries could not be seen or undone,
-    // and less two more since S2's four cheek-wall pieces became two walls.
-    expect(Object.keys(scheme.finishOf).length).toBe(86);
+    // two more since S2's four cheek-wall pieces became two walls, and the
+    // garage apron's four walls, demolished as built.
+    expect(Object.keys(scheme.finishOf).length).toBe(82);
     expect(scheme.furniture).toHaveLength(57);
   });
 
@@ -514,7 +528,7 @@ describe("the shipped default scheme", () => {
 
   it("is too large for a share link, and that is a deliberate trade", () => {
     /*
-     * 86 painted walls plus 57 pieces of furniture does not fit the 6 KB URL
+     * 82 painted walls plus 57 pieces of furniture does not fit the 6 KB URL
      * ceiling; 30 pieces would, at 5,207 characters. The alternative was to
      * trim the arrangement until it fitted, which means deleting work someone
      * did — so the furniture stays and "Copy link" degrades the way it already

@@ -628,13 +628,16 @@ describe("walls on the weather", () => {
      * 3 ft retaining walls outside the building have a face on the weather
      * too, and stretching one to a storey would wall in the stairwell.
      */
-    // The east site stairs' walls were the ones with a weather face; they are
-    // raked now, so the garage surround stands in, told it is weathered.
-    const retaining = model.walls.filter((w) => w.height === 3);
-    expect(retaining.length).toBeGreaterThan(0);
-    for (const w of retaining) {
-      expect(wallTop(model, w, undefined, true).height, w.id).toBeCloseTo(3, 2);
-    }
+    // None is left flat in the model — the east stairs' walls are raked and the
+    // garage apron's came out as built — so a real foundation wall stands in,
+    // given A002's 3 ft and told it is weathered.
+    const wall = model.walls.find((w) => w.kind === "foundation" && !w.stairwell && faces.get(w.id)?.outer != null);
+    expect(wall, "no weathered foundation wall to stand in").toBeTruthy();
+    // Not `risesToRoof`: that follows the roof whatever the drawing states.
+    const site = { ...wall!, risesToRoof: false };
+    expect(wallTop(model, { ...site, height: 3 }, undefined, true).height).toBeCloseTo(3, 2);
+    // Control: the same wall with no stated height does rise with the envelope.
+    expect(wallTop(model, { ...site, height: null }, undefined, true).height).toBeGreaterThan(3);
   });
 });
 

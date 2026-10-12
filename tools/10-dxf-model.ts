@@ -61,6 +61,7 @@ import { UNDRAWN_DOORS } from "./data/undrawn-doors.ts";
 import { STAIR_FACTS } from "./data/stair-facts.ts";
 import { LANDING_PADS } from "./data/landing-pads.ts";
 import { DECK_CLEARINGS } from "./data/deck-clearings.ts";
+import { AS_BUILT } from "./data/as-built.ts";
 import { ELEVATION_SILLS, elevationSill } from "./data/elevation-sills.ts";
 import { registerRcp, ceilingCallouts, assignCeilings } from "./lib/rcp.ts";
 import { readDimensions, type PlanDimension } from "./lib/dimensions.ts";
@@ -1046,6 +1047,57 @@ const walls = loaded.flatMap(({ segs, level, ents }) => {
     console.log(
       `   site retaining walls: ${merged} duplicate stub${merged === 1 ? "" : "s"} removed, ` +
         `${deepened} run${deepened === 1 ? "" : "s"} taken down to the lower floor`,
+    );
+  }
+}
+
+/*
+ * As built: what the contractor changed after the drawings were issued. See
+ * tools/data/as-built.ts. Applied before the ids are assigned, so a wall that
+ * moved is measured where it now stands.
+ */
+{
+  const rad = (w: (typeof walls)[number]): number =>
+    ((frames.find((f) => f.id === w.frame)?.rotationDeg ?? 0) * Math.PI) / 180;
+  const toPlan = (w: (typeof walls)[number], p: readonly [number, number]): [number, number] => {
+    const r = rad(w);
+    return [p[0] * Math.cos(r) - p[1] * Math.sin(r), p[0] * Math.sin(r) + p[1] * Math.cos(r)];
+  };
+  const toFrame = (w: (typeof walls)[number], p: readonly [number, number]): [number, number] => {
+    const r = rad(w);
+    return [
+      Number((p[0] * Math.cos(r) + p[1] * Math.sin(r)).toFixed(4)),
+      Number((-p[0] * Math.sin(r) + p[1] * Math.cos(r)).toFixed(4)),
+    ];
+  };
+  for (const change of AS_BUILT) {
+    for (const r of change.remove ?? []) {
+      const hits = walls.filter((w) => {
+        if (w.level !== r.level) return false;
+        const [a, b] = [toPlan(w, w.start), toPlan(w, w.end)];
+        return Math.hypot((a[0] + b[0]) / 2 - r.near[0], (a[1] + b[1]) / 2 - r.near[1]) <= 1;
+      });
+      if (hits.length !== 1) {
+        throw new Error(`as built ${change.id}: ${hits.length} ${r.level} walls at ${r.near.join(",")}, expected one`);
+      }
+      walls.splice(walls.indexOf(hits[0]!), 1);
+    }
+    let moved = 0;
+    if (change.move) {
+      const { levels, from, to } = change.move;
+      for (const w of walls) {
+        if (!levels.includes(w.level)) continue;
+        for (const k of ["start", "end"] as const) {
+          const p = toPlan(w, w[k]);
+          if (Math.hypot(p[0] - from[0], p[1] - from[1]) > 0.5) continue;
+          w[k] = toFrame(w, to);
+          moved++;
+        }
+      }
+      if (moved < levels.length) throw new Error(`as built ${change.id}: no wall ends at ${from.join(",")}`);
+    }
+    console.log(
+      `   as built (${change.id}): ${change.remove?.length ?? 0} walls removed, ${moved} wall ends moved — ${change.because}`,
     );
   }
 }
@@ -2266,6 +2318,12 @@ for (const level of Object.keys(slabs)) {
     );
   }
 }
+// As built: floor where a wall moved outward. See tools/data/as-built.ts.
+for (const change of AS_BUILT) {
+  for (const level of change.floor?.levels ?? []) {
+    slabs[level] = remeshRects(unionRects(slabs[level] ?? [], outlineCells(change.floor!.outline)));
+  }
+}
 for (const level of Object.keys(decks)) {
   // NOT hole-filled. A deck legitimately has openings — it wraps around the
   // building and around stair wells, and those read as enclosed voids. Filling
@@ -2347,6 +2405,10 @@ for (const c of DECK_CLEARINGS) {
   const { kept, cut } = clearDeck(decks[c.level] ?? [], c.outline);
   decks[c.level] = kept;
   console.log(`   ${c.level} deck: cleared ${cut.toFixed(1)} SF — ${c.because}`);
+}
+// As built: paving added where walls came out. See tools/data/as-built.ts.
+for (const change of AS_BUILT) {
+  if (change.pave) driveway.rects = unionRects(driveway.rects, outlineCells(change.pave));
 }
 {
   const occupied = [...Object.values(slabs).flat(), ...Object.values(decks).flat()];
@@ -2457,3 +2519,26 @@ console.log(
 );
 console.log(`  rooms:    ${ROOMS.length} (polygons still to be authored)`);
 console.log(`  railings: ${railings.length}   stairs: ${stairs.length} runs`);
+
+/** The 3 in cells, on the slab's lattice, whose centres fall inside `outline`. */
+function outlineCells(outline: [number, number][]): SlabRect[] {
+  const C = 0.25;
+  const xs = outline.map((p) => p[0]);
+  const ys = outline.map((p) => p[1]);
+  const inside = (x: number, y: number): boolean => {
+    let hit = false;
+    for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) {
+      const [xi, yi] = outline[i]!;
+      const [xj, yj] = outline[j]!;
+      if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hit = !hit;
+    }
+    return hit;
+  };
+  const out: SlabRect[] = [];
+  for (let x = Math.floor(Math.min(...xs) / C) * C; x < Math.max(...xs); x += C) {
+    for (let y = Math.floor(Math.min(...ys) / C) * C; y < Math.max(...ys); y += C) {
+      if (inside(x + C / 2, y + C / 2)) out.push([x, y, C, C]);
+    }
+  }
+  return remeshRects(out);
+}

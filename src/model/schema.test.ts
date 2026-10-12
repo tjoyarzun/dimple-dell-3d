@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { loadModel, parseModel, ModelError } from "./loadModel";
 import { DOORS, WINDOWS, ROOMS, parseFeetInches } from "../../tools/data/a501-schedules";
 import { roofUndersideAt } from "../geometry/roofHeight";
+import { wallTop } from "../geometry/buildWalls";
 
 describe("house.model.json", () => {
   it("parses against the schema", () => {
@@ -345,11 +346,14 @@ describe("wall joints and site walls", () => {
     // any other wall, so without an explicit height they stood a full storey.
     const model = loadModel();
     const short = model.walls.filter((w) => w.height === 3);
-    // The garage surround. The east site stairs' walls are 3 ft above the
-    // stair beside them instead, which is a raked top, not a flat one: see the
-    // stairwell test below.
-    expect(short.length).toBeGreaterThanOrEqual(4);
-    for (const w of short) expect(w.kind).toBe("foundation");
+    /*
+     * None flat any more. The east site stairs' walls are 3 ft above the stair
+     * beside them, a raked top (see the stairwell test below), and the last
+     * flat runs — the garage apron's four — came out as built
+     * (tools/data/as-built.ts). A002's 3 ft survives as the stairwell guard.
+     */
+    expect(short.map((w) => w.id)).toEqual([]);
+    for (const w of model.walls.filter((x) => x.stairwell)) expect(w.kind).toBe("foundation");
   });
 
   it("takes the ADU stairwell's walls down to the floor the stair reaches", () => {
@@ -442,8 +446,10 @@ describe("wall joints and site walls", () => {
      * T.O. ROOF is correct — but the retaining walls must still be 3 ft.
      */
     const model = loadModel();
-    const short = model.walls.filter((w) => w.height === 3);
-    expect(short.length).toBeGreaterThanOrEqual(4);
+    // Short where they stand at all: raked 3 ft above their stair, never a storey.
+    for (const w of model.walls.filter((x) => x.stairwell)) {
+      expect(wallTop(model, w).profile, w.id).not.toBeNull();
+    }
 
     const tower = model.roof.find((r) => r.tower);
     expect(tower, "expected a tower plane").toBeTruthy();
