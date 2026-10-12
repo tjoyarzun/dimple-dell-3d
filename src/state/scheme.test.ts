@@ -396,7 +396,9 @@ describe("surviving a model rebuild", () => {
     );
     expect(report.remapped).toBe(130);
     expect(report.dropped).toBe(1);
-    expect(Object.keys(scheme.finishOf).length).toBe(130);
+    // 130 ids onto 128 walls: S2's cheek walls were two pieces a side, each
+    // pair now one wall that both of its old ids land on.
+    expect(Object.keys(scheme.finishOf).length).toBe(128);
 
     const paintable = paintableWalls(model);
     const unrecoverable = legacyPairs.filter(
@@ -427,8 +429,8 @@ describe("surviving a model rebuild", () => {
      * nothing out, zero equals zero. The count is the model's wall count and
      * the point is that every one of them survives.
      */
-    expect(Object.keys(scheme.finishOf).length).toBe(130);
-    expect(model.walls.length).toBe(138);
+    expect(Object.keys(scheme.finishOf).length).toBe(128);
+    expect(model.walls.length).toBe(136);
   });
 
   it("re-resolves a placed id whose wall has shifted a foot", () => {
@@ -481,8 +483,9 @@ describe("the shipped default scheme", () => {
     const scheme = fromWire(DEFAULT_SCHEME_WIRE, model, report);
     expect(report.dropped, "the shipped default names walls this model does not have").toBe(0);
     // Tommys v4 - Final: 90 walls as saved, less two interior partitions that
-    // `buildWalls` never paints, so the entries could not be seen or undone.
-    expect(Object.keys(scheme.finishOf).length).toBe(88);
+    // `buildWalls` never paints, so the entries could not be seen or undone,
+    // and less two more since S2's four cheek-wall pieces became two walls.
+    expect(Object.keys(scheme.finishOf).length).toBe(86);
     expect(scheme.furniture).toHaveLength(57);
   });
 
@@ -511,7 +514,7 @@ describe("the shipped default scheme", () => {
 
   it("is too large for a share link, and that is a deliberate trade", () => {
     /*
-     * 88 painted walls plus 57 pieces of furniture does not fit the 6 KB URL
+     * 86 painted walls plus 57 pieces of furniture does not fit the 6 KB URL
      * ceiling; 30 pieces would, at 5,207 characters. The alternative was to
      * trim the arrangement until it fitted, which means deleting work someone
      * did — so the furniture stays and "Copy link" degrades the way it already

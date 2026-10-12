@@ -70,6 +70,39 @@ export const STAIR_FACTS: StairFact[] = [
       "D101A's A201 sill (6.7135 ft) is the 11th riser (6.722 ft).",
   },
   /*
+   * S2 — the site stair from the back yard up to the landing outside D101A.
+   *
+   * ONE straight flight of 15 lines, 11" apart (A101's "12'-10""): A101 draws
+   * lines 1-10, A102 lines 8-15. Read plainly it became two flights to L2 with
+   * an invented landing between them, 4.3 ft above the landing it really
+   * reaches. A102 labels it DN from the south, so it climbs south.
+   *
+   * A301 Section 1 cuts it (plan t = 11.71 ft) and states the rest: tread tops
+   * every 0.4813 ft from -10.538 down the sheet, the cut tread at -5.725, and
+   * grade at its foot drawn at -11.5. From -11.5 the 12th riser is -5.729 and
+   * the 15th is -4.284 — the D101A landing, -4.2865. The cheek walls in that
+   * section stand 41.9" above the nosing line: A301's "42" MIN. FROM TOE OF
+   * STAIR SLOPE".
+   */
+  {
+    stairId: "S2",
+    outline: [
+      [-522.508, 286.95],
+      [-517.819, 285.215],
+      [-512.615, 299.283],
+      [-517.304, 301.018],
+    ],
+    foot: [-515.407, 299.517],
+    level: "L1",
+    bottomFt: -0.5,
+    topFt: 6.7135,
+    risers: 15,
+    spansLevels: false,
+    because:
+      "A301 Section 1: tread tops every 0.4813 ft, cut tread -5.725, grade -11.5 — 15 risers to the " +
+      "D101A landing (-4.2865); the plans draw 15 lines, 1-10 on A101 and 8-15 on A102.",
+  },
+  /*
    * S5 — the site stair down to the east entrance. A102 labels it DN from the
    * east, so it descends WEST onto the landing outside D101A, and A201
    * dimensions that landing 4.2865 ft below the SECOND LEVEL datum. Its top is

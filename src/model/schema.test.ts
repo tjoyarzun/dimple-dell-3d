@@ -345,9 +345,10 @@ describe("wall joints and site walls", () => {
     // any other wall, so without an explicit height they stood a full storey.
     const model = loadModel();
     const short = model.walls.filter((w) => w.height === 3);
-    expect(short.length).toBeGreaterThan(10);
-    // Every one is a foundation wall — the two clusters are the east stairwells
-    // and the garage surround.
+    // The garage surround. The east site stairs' walls are 3 ft above the
+    // stair beside them instead, which is a raked top, not a flat one: see the
+    // stairwell test below.
+    expect(short.length).toBeGreaterThanOrEqual(4);
     for (const w of short) expect(w.kind).toBe("foundation");
   });
 
@@ -365,8 +366,10 @@ describe("wall joints and site walls", () => {
      * the levels AND runs under the roof is inside the envelope, so the ground
      * beside it has been cut to the lower floor and something must hold it. A
      * stair entirely outside the roof is a path down a slope, where the grade
-     * follows it — the east stair spans the levels but has no tread under any
-     * roof, and Tommy already confirmed 3 ft is right there.
+     * follows it — and Tommy confirmed 3 ft above that grade for the east
+     * stair. Kept on L2 as flat 3 ft stubs, those walls stood on nothing above
+     * a stair that tops out 4.29 ft below L2, so they now stand on L1 too and
+     * rake 3 ft above S2, S5 and the D101A landing between them.
      */
     const model = loadModel();
     const lower = model.levels.reduce((a, b) => (a.elevation <= b.elevation ? a : b));
@@ -380,14 +383,30 @@ describe("wall joints and site walls", () => {
     );
     expect(wellWalls.length, "the ADU stairwell is walled").toBeGreaterThanOrEqual(4);
 
-    // Each one runs alongside the stair it retains.
-    const adu = model.stairs.filter((st) => st.spansLevels);
-    const treadEnds = adu.flatMap((st) =>
-      st.treads.flatMap((t): [number, number][] => [
-        [t[0], t[1]],
-        [t[2], t[3]],
-      ]),
+    // Each one runs alongside the stair it retains: a level-spanning one, or
+    // the east site stairs and the landing between them.
+    const retained = model.stairs.filter(
+      (st) => st.spansLevels || st.stairId === "S2" || st.stairId === "S5",
     );
+    const treadEnds = [
+      ...retained.flatMap((st) =>
+        st.treads.flatMap((t): [number, number][] => [
+          [t[0], t[1]],
+          [t[2], t[3]],
+        ]),
+      ),
+      // The landing's edges, every foot.
+      ...model.pads.flatMap((p) =>
+        p.outline.flatMap((a, i) => {
+          const b = p.outline[(i + 1) % p.outline.length]!;
+          const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]));
+          return Array.from({ length: n + 1 }, (_, k): [number, number] => [
+            a[0] + ((b[0] - a[0]) * k) / n,
+            a[1] + ((b[1] - a[1]) * k) / n,
+          ]);
+        }),
+      ),
+    ];
     for (const w of wellWalls) {
       const f = model.frames.find((q) => q.id === w.frame)!;
       const r = (f.rotationDeg * Math.PI) / 180;
@@ -406,7 +425,7 @@ describe("wall joints and site walls", () => {
           return Math.hypot(q[0] - (a[0] + t * (b[0] - a[0])), q[1] - (a[1] + t * (b[1] - a[1])));
         }),
       );
-      expect(near, `${w.id} is not beside a level-spanning stair`).toBeLessThan(2);
+      expect(near, `${w.id} is not beside a stair it retains`).toBeLessThan(2);
     }
 
     // And the duplicate stubs are gone: no run is now counted on both levels.
@@ -424,7 +443,7 @@ describe("wall joints and site walls", () => {
      */
     const model = loadModel();
     const short = model.walls.filter((w) => w.height === 3);
-    expect(short.length).toBeGreaterThan(10);
+    expect(short.length).toBeGreaterThanOrEqual(4);
 
     const tower = model.roof.find((r) => r.tower);
     expect(tower, "expected a tower plane").toBeTruthy();
@@ -1203,7 +1222,8 @@ describe("storey containment", () => {
        * A stairwell wall is the exception, and a deliberate one: it retains
        * the whole storey the stair descends and its upper counterpart was
        * dropped, so there is no wall above for an opening to continue into.
-       * Four walls around the ADU stair are in that state.
+       * Four walls around the ADU stair are in that state, and six along the
+       * east site stairs and the D101A landing.
        */
       if (wall.stairwell) continue;
       const h = wall.height ?? sorted[i]!.defaultCeilingHeight;
@@ -1214,7 +1234,7 @@ describe("storey containment", () => {
     expect(over).toEqual([]);
   });
 
-  it("grants that exemption only to stairwell walls, and only four of them", () => {
+  it("grants that exemption only to stairwell walls, and only the ten that retain a stair", () => {
     // The carve-out above is load-bearing, so it is pinned. If it ever covers
     // more walls, the cap has been lost somewhere else and this says so.
     const sorted = [...model.levels].sort((a, b) => a.elevation - b.elevation);
@@ -1227,6 +1247,12 @@ describe("storey containment", () => {
       return h > above.elevation - sorted[i]!.elevation + 1e-6;
     });
     expect(exempt.map((w) => w.id).sort()).toEqual([
+      "W-L1-514x277-160",
+      "W-L1-516x292-070",
+      "W-L1-517x282-070",
+      "W-L1-517x286-160",
+      "W-L1-518x274-160",
+      "W-L1-519x294-070",
       "W-L1-570x259-170",
       "W-L1-579x261-170",
       "W-L1-580x278-080",

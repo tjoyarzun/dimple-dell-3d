@@ -415,8 +415,14 @@ describe("railings", () => {
      * for exactly one reason, checked rail by rail: #3, the guard across the
      * west mouth of the well, now reads its height off step 1 and is drawn
      * (2,052 vertices). #12 is still dropped; every other rail is unchanged.
+     *
+     * 18,036 became 15,948 when S2 became one flight with cheek walls raked
+     * 3 ft above it, for one reason: #15, S2's west guard (2,088 vertices), now
+     * runs against that wall and is dropped as its guard drawn twice, as the
+     * ADU well's are. #12 no longer hovers — S2's real rake meets it — and is
+     * dropped for the same reason, so no rail in the model trips this rule now.
      */
-    expect(built.railings["L1"]!.attributes.position!.count).toBe(18036);
+    expect(built.railings["L1"]!.attributes.position!.count).toBe(15948);
   });
 
   it("drops the two rails that cut through a flat wall's top edge", () => {
@@ -464,9 +470,10 @@ describe("railings", () => {
      *
      * Both are matched to a stair, so both went. #3 no longer needs to: it
      * sat at the main stair's west turn, which the model now has as a real
-     * step, so its rake reads (flat, on step 1) and it is drawn. #16 remains.
-     * A rail matched to NO stair still flattens to the floor, which is right
-     * for a terrace guard.
+     * step, so its rake reads (flat, on step 1) and it is drawn. #16 sat at
+     * the east stair's invented landing; S2 is one flight now, so its rake
+     * reads too and none is left. A rail matched to NO stair still flattens to
+     * the floor, which is right for a terrace guard.
      */
     const flatOnGround = model.railings.filter((r) => {
       const stair = stairAlong(model, r.a, r.b, 3, 0.6, r.level);
@@ -477,10 +484,10 @@ describe("railings", () => {
       const run = Math.hypot(r.b[0] - r.a[0], r.b[1] - r.a[1]);
       return run > 0.01 && Math.abs(tops[tops.length - 1]! - tops[0]!) / run > 1.5;
     });
-    expect(flatOnGround).toHaveLength(1);
+    expect(flatOnGround).toHaveLength(0);
   });
 
-  it("still finds the two rails whose rake no stair could have", () => {
+  it("finds no rail left whose rake no stair could have", () => {
     /*
      * `stairProfile` answers with the nearest TREAD, so a short stub at a
      * switchback samples treads from both flights and returns the two heights
@@ -490,7 +497,8 @@ describe("railings", () => {
      *
      * Asserted against the model, so it stays meaningful if the railing
      * extraction changes what it finds. There were two; #3 reads now that the
-     * main stair's west turning step exists.
+     * main stair's west turning step exists, and #16 since S2 lost the landing
+     * it never had.
      */
     const steep: string[] = [];
     for (const [i, r] of model.railings.entries()) {
@@ -504,6 +512,6 @@ describe("railings", () => {
       const rake = Math.abs(tops[tops.length - 1]! - tops[0]!) / run;
       if (rake > 1.5) steep.push(`#${i} rake ${rake.toFixed(1)} over ${run.toFixed(1)} ft`);
     }
-    expect(steep).toHaveLength(1);
+    expect(steep).toHaveLength(0);
   });
 });

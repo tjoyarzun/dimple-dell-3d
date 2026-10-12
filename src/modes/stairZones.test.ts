@@ -28,8 +28,7 @@ function mainStairChain() {
  * Walk the chain in 3" steps, as WalkMode does: follow the surface under the
  * player's feet, change level only at an end that is a floor.
  */
-function climb(zones: ReturnType<typeof stairZones>) {
-  const chain = mainStairChain();
+function climb(zones: ReturnType<typeof stairZones>, chain = mainStairChain()) {
   const path = chain.flatMap((c) => [c.bottom, c.top]);
   let foot = L1;
   let level = "L1";
@@ -79,5 +78,37 @@ describe("walking the main stair", () => {
         hit.zone.bottomY + (hit.zone.topY - hit.zone.bottomY) * Math.max(0, Math.min(1, hit.t));
       expect(Math.abs(y - L1), "lifted toward the second floor").toBeLessThanOrEqual(MAX_STEP_FT);
     }
+  });
+});
+
+/**
+ * The east site stairs: up S2 from the back yard, across the landing outside
+ * D101A, and up S5 to the L2 deck.
+ */
+function eastChain() {
+  const all = model.stairConnections;
+  const s2 = all.find((c) => c.arrivesAtBottom && Math.abs(c.bottomFt - -11.5) < 0.01)!;
+  // Exactly S2's height: the main stair's upper landing is 0.009 ft from it.
+  const s5 = all.find((c) => c.arrivesAtTop && c.bottomFt === s2.topFt)!;
+  // The strip between them, at their shared height; walked end to end, S2's
+  // head to S5's foot, as a player crossing the landing would.
+  const across = all.find((c) => c.topFt === c.bottomFt && c.topFt === s2.topFt)!;
+  return [s2, { ...across, bottom: s2.top, top: s5.bottom }, s5];
+}
+
+describe("walking the east site stairs", () => {
+  it("climbs from the back yard to the L2 deck by S2, the landing and S5", () => {
+    const chain = eastChain();
+    expect(chain.every(Boolean), "a piece of the route is missing").toBe(true);
+    const walk = climb(stairZones(model, off), chain);
+    expect(walk.fell, "the player dropped off the route").toBe(false);
+    expect(walk.worstStep, "a jump bigger than a riser").toBeLessThan(MAX_STEP_FT);
+    expect(walk.level).toBe("L2");
+    expect(walk.foot).toBeCloseTo(L2, 2);
+  });
+
+  it("needs the strip across the landing to do it", () => {
+    const flatsGone = stairZones(model, off).filter((z) => z.topY !== z.bottomY);
+    expect(climb(flatsGone, eastChain()).fell).toBe(true);
   });
 });

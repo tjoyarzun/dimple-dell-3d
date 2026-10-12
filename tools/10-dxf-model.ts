@@ -60,6 +60,7 @@ import { CLERESTORY } from "./data/clerestory.ts";
 import { UNDRAWN_DOORS } from "./data/undrawn-doors.ts";
 import { STAIR_FACTS } from "./data/stair-facts.ts";
 import { LANDING_PADS } from "./data/landing-pads.ts";
+import { DECK_CLEARINGS } from "./data/deck-clearings.ts";
 import { ELEVATION_SILLS, elevationSill } from "./data/elevation-sills.ts";
 import { registerRcp, ceilingCallouts, assignCeilings } from "./lib/rcp.ts";
 import { readDimensions, type PlanDimension } from "./lib/dimensions.ts";
@@ -331,6 +332,28 @@ const stairs = assembled.map((a) => ({
   ...(a.goingFt !== undefined ? { goingFt: Number(a.goingFt.toFixed(4)) } : {}),
   ...(a.coveredAbove ? { coveredAbove: true } : {}),
 }));
+
+/*
+ * A rail along a site stair belongs to the floor that stair is measured from.
+ * A102 draws the top of S2's west handrail the way it draws S2's walls, so it
+ * was placed on L2 and stood flat at 0 ft over a flight that tops out at -4.29.
+ */
+{
+  const near = (p: [number, number], t: [number, number, number, number]): number => {
+    const l2 = (t[2] - t[0]) ** 2 + (t[3] - t[1]) ** 2 || 1;
+    const u = Math.max(0, Math.min(1, ((p[0] - t[0]) * (t[2] - t[0]) + (p[1] - t[1]) * (t[3] - t[1])) / l2));
+    return Math.hypot(p[0] - (t[0] + u * (t[2] - t[0])), p[1] - (t[1] + u * (t[3] - t[1])));
+  };
+  const site = stairs.filter((st) => !st.spansLevels && STAIR_FACTS.some((f) => f.stairId === st.stairId));
+  for (const r of railings) {
+    const st = site.find(
+      (s) => s.level !== r.level && [r.a, r.b].every((p) => s.treads.some((t) => near(p, t) <= 1)),
+    );
+    if (!st) continue;
+    console.log(`   railing on ${r.level} along ${st.stairId} moved to ${st.level}, the floor it is measured from`);
+    r.level = st.level;
+  }
+}
 
 {
   const byStair = new Map<string, typeof stairs>();
@@ -878,6 +901,36 @@ const walls = loaded.flatMap(({ segs, level, ents }) => {
   /** How close a run must be to such a stair to be its stairwell wall. */
   const WELL_REACH_FT = 1.5;
 
+  /*
+   * The east site stairs and the landing between them are the same kind of
+   * wall from the other side: A301's "CAST-IN-PLACE CONCRETE STAIR RETAINING
+   * WALL, MIN. HEIGHT 42" FROM TOE OF STAIR SLOPE", which Section 1 shows
+   * standing 41.9" above S2's nosings. Kept at L2 as 3 ft stubs they stood on
+   * nothing, 4.3 ft above the landing and 11 ft above S2's foot, with a 3 ft
+   * gap where A101's copy had been dropped. A stair or landing a fact or pad
+   * states is between the floors, so whatever runs beside it is raked like a
+   * stairwell wall — even drawn on one sheet only.
+   */
+  const siteIds = new Set(STAIR_FACTS.filter((f) => !f.spansLevels).map((f) => f.stairId));
+  const siteTreads = stairs
+    .filter((st) => siteIds.has(st.stairId))
+    .flatMap((st) => st.treads.flatMap((t): [number, number][] => [[t[0], t[1]], [t[2], t[3]]]));
+  const toSegment = (q: readonly [number, number], c: readonly [number, number], d: readonly [number, number]): number => {
+    const l2 = (d[0] - c[0]) ** 2 + (d[1] - c[1]) ** 2 || 1;
+    const t = Math.max(0, Math.min(1, ((q[0] - c[0]) * (d[0] - c[0]) + (q[1] - c[1]) * (d[1] - c[1])) / l2));
+    return Math.hypot(q[0] - (c[0] + t * (d[0] - c[0])), q[1] - (c[1] + t * (d[1] - c[1])));
+  };
+  const siteKept = new Set<(typeof walls)[number]>();
+  const besidePad = (o: (typeof walls)[number]): boolean => {
+    const [c, d] = planEnds(o);
+    const pts: [number, number][] = [c, d, [(c[0] + d[0]) / 2, (c[1] + d[1]) / 2]];
+    return LANDING_PADS.some((pad) =>
+      pts.every((q) =>
+        pad.outline.some((a, i) => toSegment(q, a, pad.outline[(i + 1) % pad.outline.length]!) <= WELL_REACH_FT),
+      ),
+    );
+  };
+
   const retaining = walls.filter((w) => w.height === RETAINING_WALL_FT);
   const seen = new Set<(typeof walls)[number]>();
   let merged = 0;
@@ -906,7 +959,10 @@ const walls = loaded.flatMap(({ segs, level, ents }) => {
       return hi > -2 && lo < len + 2;
     });
     for (const o of run) seen.add(o);
-    if (run.length < 2) continue;
+    const site = run.some(
+      (o) => besidePad(o) || siteTreads.some((q) => toSegment(q, ...planEnds(o)) <= WELL_REACH_FT),
+    );
+    if (run.length < 2 && !site) continue;
 
     const nearWell = run.some((o) => {
       const [c, d] = planEnds(o);
@@ -918,13 +974,20 @@ const walls = loaded.flatMap(({ segs, level, ents }) => {
     });
 
     // Keep the level whose floor the wall's base sits on, drop the other copy.
-    const keepLevel = nearWell ? lowerId : upperId;
-    const keep = run.filter((o) => o.level === keepLevel);
-    const drop = run.filter((o) => o.level !== keepLevel);
+    const deep = nearWell || site;
+    const keepLevel = deep ? lowerId : upperId;
+    let keep = run.filter((o) => o.level === keepLevel);
+    let drop = run.filter((o) => o.level !== keepLevel);
+    // Drawn on A102 alone, it still stands on the ground below the landing.
+    if (keep.length === 0 && site) {
+      for (const o of run) o.level = lowerId;
+      [keep, drop] = [run, []];
+    }
     if (keep.length === 0) continue;
     for (const o of drop) walls.splice(walls.indexOf(o), 1);
     merged += drop.length;
-    if (nearWell) {
+    if (site) for (const o of keep) siteKept.add(o);
+    if (deep) {
       for (const o of keep) {
         o.height = Number((storeyFt + RETAINING_WALL_FT).toFixed(4));
         // The renderer rakes these along the stair; see Wall.stairwell.
@@ -934,8 +997,49 @@ const walls = loaded.flatMap(({ segs, level, ents }) => {
       console.log(
         `   stairwell wall: ${keep.map((o) => o.id).join(", ")} raised to ` +
           `${(storeyFt + RETAINING_WALL_FT).toFixed(2)} ft — it retains the storey the ` +
-          `ADU stair descends (dropped ${drop.map((o) => o.id).join(", ") || "nothing"})`,
+          `${nearWell ? "ADU stair descends" : "east site stairs and landing climb"} ` +
+          `(dropped ${drop.map((o) => o.id).join(", ") || "nothing"})`,
       );
+    }
+  }
+  /*
+   * And joined. A101 draws S2's cheek walls broken where its plan cuts the
+   * stair, so each came out as two pieces with 3 to 4.6 ft of nothing between
+   * them; A002 draws both continuous from the landing to the foot. Pieces in
+   * one frame, on one line, within 6 ft end to end, become one wall.
+   */
+  const pieces = [...siteKept];
+  for (const w of pieces) {
+    if (!walls.includes(w)) continue;
+    const alongX = Math.abs(w.start[1] - w.end[1]) < 1e-6;
+    const fixed = (o: (typeof walls)[number]): number => (alongX ? o.start[1] : o.start[0]);
+    const span = (o: (typeof walls)[number]): [number, number] => {
+      const [p, q] = alongX ? [o.start[0], o.end[0]] : [o.start[1], o.end[1]];
+      return [Math.min(p, q), Math.max(p, q)];
+    };
+    const line = pieces.filter(
+      (o) =>
+        walls.includes(o) &&
+        o.frame === w.frame &&
+        o.level === w.level &&
+        (alongX ? Math.abs(o.start[1] - o.end[1]) < 1e-6 : Math.abs(o.start[0] - o.end[0]) < 1e-6) &&
+        Math.abs(fixed(o) - fixed(w)) <= 1,
+    );
+    line.sort((p, q) => span(p)[0] - span(q)[0]);
+    for (let i = 1; i < line.length; i++) {
+      const [a, b] = [line[i - 1]!, line[i]!];
+      const gap = span(b)[0] - span(a)[1];
+      if (gap > 6) continue;
+      const [lo, hi] = [Math.min(span(a)[0], span(b)[0]), Math.max(span(a)[1], span(b)[1])];
+      const k = fixed(a);
+      const forward = alongX ? a.start[0] <= a.end[0] : a.start[1] <= a.end[1];
+      const [from, to] = forward ? [lo, hi] : [hi, lo];
+      a.start = alongX ? [from, k] : [k, from];
+      a.end = alongX ? [to, k] : [k, to];
+      a.thickness = Math.max(a.thickness, b.thickness);
+      walls.splice(walls.indexOf(b), 1);
+      line.splice(i--, 1);
+      console.log(`   site retaining wall: joined two pieces across a ${gap.toFixed(1)} ft break`);
     }
   }
   if (merged > 0) {
@@ -1240,8 +1344,11 @@ const stairConnections: {
     (t[1] + t[3]) / 2,
   ];
   const byStair = new Map<string, typeof stairs>();
+  // And the east site stairs, which climb between the floors by way of the
+  // D101A landing rather than floor to floor: walked, not just looked at.
+  const siteFacts = new Set(STAIR_FACTS.filter((f) => !f.spansLevels).map((f) => f.stairId));
   for (const f of stairs) {
-    if (!f.spansLevels) continue;
+    if (!f.spansLevels && !siteFacts.has(f.stairId)) continue;
     if (!byStair.has(f.stairId)) byStair.set(f.stairId, []);
     byStair.get(f.stairId)!.push(f);
   }
@@ -1274,11 +1381,22 @@ const stairConnections: {
        * wide as the landing, so walking across one does not drop the player to
        * the floor below.
        */
-      const upper = LEVELS.find((l) => l.id !== first.level)?.id ?? first.level;
       const floorFt = LEVELS.find((l) => l.id === first.level)?.elevation ?? 0;
       const built = assembled.filter((a) => a.stairId === first.stairId);
       const r3 = (v: number): number => Number(v.toFixed(3));
       const len = (l: number[]): number => Math.hypot(l[2]! - l[0]!, l[3]! - l[1]!);
+      /*
+       * The floors it runs between, from its own heights rather than the level
+       * it is measured from: S5 is measured from L2 and climbs to it from the
+       * landing, so it runs L1 to L2 like the rest of the route. An end hands
+       * the player between floors only where it IS a floor — within a step.
+       */
+      const last = built[built.length - 1]!;
+      const ends = [floorFt + built[0]!.baseOffsetFt, floorFt + last.baseOffsetFt + last.risers!.length * last.riseFt];
+      const isFloor = (ft: number): boolean => LEVELS.some((l) => Math.abs(l.elevation - ft) <= 0.75);
+      const byHeight = [...LEVELS].sort((a, b) => a.elevation - b.elevation);
+      const lower = [...byHeight].reverse().find((l) => l.elevation <= ends[0]! + 0.75)?.id ?? first.level;
+      const upper = byHeight.find((l) => l.elevation >= ends[1]! - 0.75)?.id ?? first.level;
       built.forEach((f, i) => {
         const rs = f.risers!;
         const top = f.baseOffsetFt + rs.length * f.riseFt;
@@ -1289,14 +1407,14 @@ const stairConnections: {
         const half = span / (rs.length - 1) / 2;
         stairConnections.push({
           id: `SC-${++n}`,
-          fromLevel: first.level,
+          fromLevel: lower,
           toLevel: upper,
           bottom: [r3(m0[0] - dir[0] * half), r3(m0[1] - dir[1] * half)],
           top: [r3(m1[0] + dir[0] * half), r3(m1[1] + dir[1] * half)],
           bottomFt: r3(floorFt + f.baseOffsetFt),
           topFt: r3(floorFt + top),
-          arrivesAtBottom: i === 0,
-          arrivesAtTop: i === built.length - 1,
+          arrivesAtBottom: i === 0 && isFloor(ends[0]!),
+          arrivesAtTop: i === built.length - 1 && isFloor(ends[1]!),
           widthFt: r3(len(rs[0]!)),
         });
         const next = built[i + 1];
@@ -1318,7 +1436,7 @@ const stairConnections: {
           : [at((u0 + u1) / 2, v0), at((u0 + u1) / 2, v1)];
         stairConnections.push({
           id: `SC-${++n}`,
-          fromLevel: first.level,
+          fromLevel: lower,
           toLevel: upper,
           bottom: p,
           top: q,
@@ -1351,6 +1469,57 @@ const stairConnections: {
         arrivesAtTop: i === flights.length - 1,
         widthFt: Number(Math.hypot(w[2] - w[0], w[3] - w[1]).toFixed(3)),
       });
+    }
+  }
+
+  /*
+   * A flat strip across each landing pad, from every flight that arrives on it
+   * to every flight that leaves it — S2's head to S5's foot — or the walk drops
+   * to the floor below halfway across, as it did on the main stair's landings.
+   * Both ends must be on the pad: the main stair's upper landing is within a
+   * hundredth of a foot of the same height, on the far side of a wall.
+   */
+  for (const pad of LANDING_PADS) {
+    const at = (LEVELS.find((l) => l.id === pad.level)?.elevation ?? 0) + pad.offsetFt;
+    const onPad = (q: [number, number]): boolean => {
+      let hit = false;
+      for (let i = 0, j = pad.outline.length - 1; i < pad.outline.length; j = i++) {
+        const [xi, yi] = pad.outline[i]!;
+        const [xj, yj] = pad.outline[j]!;
+        if (yi > q[1] !== yj > q[1] && q[0] < ((xj - xi) * (q[1] - yi)) / (yj - yi) + xi) hit = !hit;
+      }
+      return hit;
+    };
+    const ramps = stairConnections.filter((c) => c.topFt !== c.bottomFt);
+    const heads = ramps.filter((c) => Math.abs(c.topFt - at) < 0.01 && onPad(c.top));
+    const feet = ramps.filter((c) => Math.abs(c.bottomFt - at) < 0.01 && onPad(c.bottom));
+    for (const h of heads) {
+      for (const f of feet) {
+        /*
+         * Shortened by its own overshoot. A zone reaches a fifth of its length
+         * past each end (see zoneAt), and the nearest height wins: a 10 ft strip
+         * ran 2 ft up S5 and held the player flat until S5 was a step above
+         * them, and they fell. This way the strip's reach ends where S2 ends and
+         * S5 begins, and the ramps' own reach, held at their end heights, meets it.
+         */
+        const k = 0.2 / 1.4;
+        const pull = (p: [number, number], q: [number, number]): [number, number] => [
+          Number((p[0] + (q[0] - p[0]) * k).toFixed(3)),
+          Number((p[1] + (q[1] - p[1]) * k).toFixed(3)),
+        ];
+        stairConnections.push({
+          id: `SC-${++n}`,
+          fromLevel: h.fromLevel,
+          toLevel: f.toLevel,
+          bottom: pull(h.top, f.bottom),
+          top: pull(f.bottom, h.top),
+          bottomFt: Number(at.toFixed(3)),
+          topFt: Number(at.toFixed(3)),
+          arrivesAtBottom: false,
+          arrivesAtTop: false,
+          widthFt: Math.min(h.widthFt, f.widthFt),
+        });
+      }
     }
   }
 }
@@ -2128,30 +2297,56 @@ for (const level of Object.keys(decks)) {
  * height, and whatever deck was read inside that outline at the level's own
  * height is cleared — otherwise it hangs across the door head above.
  */
+const insideOutline = (outline: [number, number][], x: number, y: number): boolean => {
+  let hit = false;
+  for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) {
+    const [xi, yi] = outline[i]!;
+    const [xj, yj] = outline[j]!;
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hit = !hit;
+  }
+  return hit;
+};
+/**
+ * Deck with every 3 in cell whose centre is inside `outline` removed, and the
+ * area removed. Per cell, not per rectangle: the deck is meshed into rectangles
+ * up to 20 ft long, and testing those by their centres kept the ones that
+ * crossed an outline whole — 10 SF cleared from a landing that needed 50.
+ */
+const clearDeck = (deck: SlabRect[], outline: [number, number][]): { kept: SlabRect[]; cut: number } => {
+  const C = 0.25;
+  const kept: SlabRect[] = [];
+  let cut = 0;
+  for (const [x, y, w, h] of deck) {
+    for (let i = 0; i < Math.round(w / C); i++) {
+      for (let j = 0; j < Math.round(h / C); j++) {
+        const cx = x + i * C;
+        const cy = y + j * C;
+        if (insideOutline(outline, cx + C / 2, cy + C / 2)) cut += C * C;
+        else kept.push([cx, cy, C, C]);
+      }
+    }
+  }
+  return { kept: remeshRects(kept), cut };
+};
 const pads: { id: string; level: string; offsetFt: number; outline: [number, number][]; because: string }[] = [];
 for (const pad of LANDING_PADS) {
-  const inside = (x: number, y: number): boolean => {
-    let hit = false;
-    for (let i = 0, j = pad.outline.length - 1; i < pad.outline.length; j = i++) {
-      const [xi, yi] = pad.outline[i]!;
-      const [xj, yj] = pad.outline[j]!;
-      if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hit = !hit;
-    }
-    return hit;
-  };
-  const deck = decks[pad.level] ?? [];
-  const cleared = deck.filter((r) => inside(r[0] + r[2] / 2, r[1] + r[3] / 2));
-  decks[pad.level] = deck.filter((r) => !cleared.includes(r));
+  const { kept, cut } = clearDeck(decks[pad.level] ?? [], pad.outline);
+  decks[pad.level] = kept;
   pads.push({ id: pad.id, level: pad.level, offsetFt: pad.offsetFt, outline: pad.outline, because: pad.because });
   let area = 0;
   for (let i = 0, j = pad.outline.length - 1; i < pad.outline.length; j = i++) {
     area += pad.outline[j]![0] * pad.outline[i]![1] - pad.outline[i]![0] * pad.outline[j]![1];
   }
-  const cut = cleared.reduce((sum, r) => sum + r[2] * r[3], 0);
   console.log(
     `   pad ${pad.id}: ${Math.abs(area / 2).toFixed(1)} SF at ${pad.offsetFt} ft re ${pad.level}; ` +
-      `cleared ${cleared.length} rects (${cut.toFixed(1)} SF) of ${pad.level} deck from inside it`,
+      `cleared ${cut.toFixed(1)} SF of ${pad.level} deck from inside it`,
   );
+}
+// Deck read where the drawing has none: see tools/data/deck-clearings.ts.
+for (const c of DECK_CLEARINGS) {
+  const { kept, cut } = clearDeck(decks[c.level] ?? [], c.outline);
+  decks[c.level] = kept;
+  console.log(`   ${c.level} deck: cleared ${cut.toFixed(1)} SF — ${c.because}`);
 }
 {
   const occupied = [...Object.values(slabs).flat(), ...Object.values(decks).flat()];

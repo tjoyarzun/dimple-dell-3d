@@ -489,12 +489,19 @@ function stairwellProfile(
   if (!frame) return null;
   const a = frameToPage(wall.start, frame);
   const b = frameToPage(wall.end, frame);
+  // A wall along a landing's edge end to end retains the landing, though the
+  // flight arriving on it may pass within reach of one end.
+  const pad = padProfile(model, a, b, floorFt, flat);
+  if (pad) return pad;
   // A low fraction: these are gated by `Wall.stairwell` already, and the
-  // runs carry on past the well. See stairAlong.
-  const stairId = stairAlong(model, a, b, 4, 0.15, wall.level);
+  // runs carry on past the well. See stairAlong. Its own floor's stair first;
+  // then any floor's, because the east site stair S5 is measured from L2 while
+  // the walls beside it stand on L1.
+  const own = stairAlong(model, a, b, 4, 0.15, wall.level);
+  const stairId = own ?? stairAlong(model, a, b, 4, 0.15);
   if (stairId === null) return null;
 
-  const raw = stairProfile(model, a, b, stairId, wall.level);
+  const raw = stairProfile(model, a, b, stairId, own ? wall.level : undefined);
   if (!raw || raw.length < 2) return null;
   // A wall retaining a cut follows the grade, which falls with the stair in a
   // straight line rather than in tread-sized steps.
@@ -505,6 +512,46 @@ function stairwellProfile(
     // given: the drop it retains is the most it can ever need.
     Math.max(STAIRWELL_GUARD_FT, Math.min(flat, topFt - floorFt + STAIRWELL_GUARD_FT)),
   ]);
+}
+
+/**
+ * A stairwell wall along a landing pad's edge rather than a flight: a level
+ * guard above the pad. Null when it is not.
+ */
+function padProfile(
+  model: HouseModel,
+  a: readonly [number, number],
+  b: readonly [number, number],
+  floorFt: number,
+  flat: number,
+): TopPoint[] | null {
+  const near = (
+    q: readonly [number, number],
+    outline: readonly (readonly [number, number])[],
+  ): boolean =>
+    outline.some((p, i) => {
+      const r = outline[(i + 1) % outline.length]!;
+      const l2 = (r[0] - p[0]) ** 2 + (r[1] - p[1]) ** 2 || 1;
+      const t = Math.max(
+        0,
+        Math.min(1, ((q[0] - p[0]) * (r[0] - p[0]) + (q[1] - p[1]) * (r[1] - p[1])) / l2),
+      );
+      return (
+        Math.hypot(q[0] - (p[0] + t * (r[0] - p[0])), q[1] - (p[1] + t * (r[1] - p[1]))) <= 1.5
+      );
+    });
+  const mid: [number, number] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const pad = model.pads.find((p) => [a, b, mid].every((q) => near(q, p.outline)));
+  const level = pad && model.levels.find((l) => l.id === pad.level);
+  if (!pad || !level) return null;
+  const h = Math.max(
+    STAIRWELL_GUARD_FT,
+    Math.min(flat, level.elevation + pad.offsetFt - floorFt + STAIRWELL_GUARD_FT),
+  );
+  return [
+    [0, h],
+    [1, h],
+  ];
 }
 
 /**
@@ -930,7 +977,13 @@ export function buildWalls(
 
   for (const wall of model.walls) {
     if (levelFilter && wall.level !== levelFilter) continue;
-    const geo = wallGeometry(model, wall, off, joints.get(wall.id), faces.get(wall.id)?.outer != null);
+    const geo = wallGeometry(
+      model,
+      wall,
+      off,
+      joints.get(wall.id),
+      faces.get(wall.id)?.outer != null,
+    );
     if (!geo) continue;
     wallCount++;
 

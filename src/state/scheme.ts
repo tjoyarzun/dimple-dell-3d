@@ -21,7 +21,7 @@
  */
 import type { HouseModel } from "../model/schema";
 import { isLegacyWallId, resolveWallId, type IdFrame, type IdWall } from "../model/wallId";
-import { LEGACY_WALL_IDS } from "../model/wallIdMigration";
+import { LEGACY_WALL_IDS, MOVED_WALL_IDS } from "../model/wallIdMigration";
 import { ROOF_FINISH_IDS } from "../scene/textures";
 import DEFAULT_SCHEME_WIRE from "./defaultScheme.json";
 
@@ -215,6 +215,8 @@ export interface WallIdReport {
  *   1. an exact match, which is the overwhelmingly common case;
  *   2. the legacy map, for ids from before the change — the only record of
  *      what an index-based id meant, captured by `tools/12-idmap.ts`;
+ *      likewise the moved map, for walls that changed level, which the
+ *      measurement below never crosses;
  *   3. measurement, for an id whose wall has since moved slightly — the whole
  *      reason the new form encodes position and bearing;
  *   4. give up, and be counted rather than swallowed.
@@ -237,8 +239,9 @@ function resolveFinishWall(
    * dropped a finish whose wall had shifted one foot, which is exactly the case
    * the placed form exists to survive.
    */
-  const start = isLegacyWallId(wallId) ? LEGACY_WALL_IDS[wallId] : wallId;
-  if (start === undefined) return null;
+  const placed = isLegacyWallId(wallId) ? LEGACY_WALL_IDS[wallId] : wallId;
+  if (placed === undefined) return null;
+  const start = MOVED_WALL_IDS[placed] ?? placed;
   if (known.has(start)) return { id: start, exact: false };
 
   const geometric = resolveWallId(

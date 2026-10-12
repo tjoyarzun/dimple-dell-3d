@@ -11,7 +11,7 @@
  */
 import { describe, it, expect } from "vitest";
 import { nearestTread, rakeProfile, stairAlong, stairProfile } from "./stairHeight";
-import { buildWalls } from "./buildWalls";
+import { buildWalls, wallTop } from "./buildWalls";
 import { buildFeatures } from "./buildFeatures";
 import { loadModel, parseModel } from "../model/loadModel";
 
@@ -298,24 +298,19 @@ describe("the real ADU stairwell", () => {
     for (const w of flagged) expect(w.height).toBeGreaterThan(11);
   });
 
-  it("gives each of them a top that follows the stair down", () => {
+  it("gives each of them a top that follows the stair or landing beside it", () => {
+    /*
+     * Through `wallTop`, which is what the renderer builds from. The ADU's walls
+     * find their stair on their own floor; the east site stairs' walls stand on
+     * L1 beside S5, which is measured from L2, and two of them run along the
+     * D101A landing rather than a flight.
+     */
     for (const w of model.walls) {
       if (!w.stairwell) continue;
-      const frame = model.frames.find((f) => f.id === w.frame)!;
-      const rot = (frame.rotationDeg * Math.PI) / 180;
-      const toPage = (p: readonly [number, number]): [number, number] => [
-        p[0] * Math.cos(rot) - p[1] * Math.sin(rot) + frame.origin[0],
-        p[0] * Math.sin(rot) + p[1] * Math.cos(rot) + frame.origin[1],
-      ];
-      const id = stairAlong(model, toPage(w.start), toPage(w.end), 4, 0.15, w.level);
-      expect(id, `${w.id} found no stair to follow`).not.toBeNull();
-      const tops = stairProfile(model, toPage(w.start), toPage(w.end), id!, w.level)!;
-      expect(tops, `${w.id} profile`).not.toBeNull();
-      const level = model.levels.find((l) => l.id === w.level)!;
-      // Every sample below the flat height it would otherwise stand at.
-      for (const t of tops) {
-        expect(t + 3 - level.elevation, `${w.id}`).toBeLessThanOrEqual(w.height! + 0.01);
-      }
+      const { profile } = wallTop(model, w);
+      expect(profile, `${w.id} found no stair or landing to follow`).not.toBeNull();
+      // Every point below the flat height it would otherwise stand at.
+      for (const [, h] of profile!) expect(h, w.id).toBeLessThanOrEqual(w.height! + 0.01);
     }
   });
 });

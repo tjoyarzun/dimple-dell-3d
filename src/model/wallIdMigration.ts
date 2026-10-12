@@ -148,3 +148,23 @@ export const LEGACY_WALL_IDS: Readonly<Record<string, string>> = {
   "W-L2-060": "W-L2-559x297-160",
   "W-L2-061": "W-L2-560x294-170",
 };
+
+/**
+ * Walls that moved level or were joined, which measurement (2 ft, same level)
+ * cannot follow. Hand-written, unlike the map above.
+ *
+ * 2026-10-11: the retaining walls along the east site stairs and the D101A
+ * landing stood on L2 as 3 ft stubs above nothing. They now stand on L1 and
+ * rake with the stair beside them, at the same place in plan, and S2's two
+ * cheek walls are one wall each instead of two pieces with a gap between.
+ */
+export const MOVED_WALL_IDS: Readonly<Record<string, string>> = {
+  "W-L2-517x282-070": "W-L1-517x282-070",
+  "W-L2-518x274-160": "W-L1-518x274-160",
+  "W-L2-514x277-160": "W-L1-514x277-160",
+  "W-L2-517x286-160": "W-L1-517x286-160",
+  "W-L2-517x289-070": "W-L1-516x292-070",
+  "W-L1-514x297-070": "W-L1-516x292-070",
+  "W-L2-521x291-070": "W-L1-519x294-070",
+  "W-L1-518x298-070": "W-L1-519x294-070",
+};

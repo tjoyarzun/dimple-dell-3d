@@ -35,6 +35,7 @@ import type * as THREE from "three";
 import type { HouseModel } from "../model/schema";
 import { frameToPage, planOffset } from "../geometry/coords";
 import { roofUndersideAt } from "../geometry/roofHeight";
+import { stairAlong } from "../geometry/stairHeight";
 import { paintableWalls, wallFaces } from "../geometry/buildWalls";
 import { materials } from "./Materials";
 import { FINISH_BY_ID } from "./textures";
@@ -136,6 +137,26 @@ export function wallRoles(model: HouseModel): Map<string, WallRole> {
     if (wall.kind === "foundation" && wall.height !== null && wall.height <= SITE_WALL_FT) {
       out.set(wall.id, "site");
       continue;
+    }
+    /*
+     * And so is a stairwell wall that retains no level-spanning stair: the east
+     * site stairs' walls, raked 3 ft above S2, S5 and the D101A landing, are
+     * the same concrete they were as 3 ft stubs. The ADU well's walls retain a
+     * stair inside the building and stay with the walk-out level below.
+     */
+    if (wall.stairwell && frame) {
+      const id = stairAlong(
+        model,
+        frameToPage(wall.start, frame),
+        frameToPage(wall.end, frame),
+        4,
+        0.15,
+        wall.level,
+      );
+      if (!model.stairs.some((st) => st.stairId === id && st.spansLevels)) {
+        out.set(wall.id, "site");
+        continue;
+      }
     }
 
     /*

@@ -628,9 +628,9 @@ describe("walls on the weather", () => {
      * 3 ft retaining walls outside the building have a face on the weather
      * too, and stretching one to a storey would wall in the stairwell.
      */
-    const retaining = model.walls.filter(
-      (w) => w.level === "L1" && faces.get(w.id)?.outer != null && w.height === 3,
-    );
+    // The east site stairs' walls were the ones with a weather face; they are
+    // raked now, so the garage surround stands in, told it is weathered.
+    const retaining = model.walls.filter((w) => w.height === 3);
     expect(retaining.length).toBeGreaterThan(0);
     for (const w of retaining) {
       expect(wallTop(model, w, undefined, true).height, w.id).toBeCloseTo(3, 2);

@@ -22,18 +22,23 @@ export interface LandingPad {
 
 export const LANDING_PADS: LandingPad[] = [
   /*
-   * Outside D101A, between the stairwell's east wall and the foot of S5.
-   * A201 dimensions it 4.2865 ft below the SECOND LEVEL datum (printed
+   * Outside D101A: where S5 comes down from the east and S2 comes up from the
+   * north. A201 dimensions it 4.2865 ft below the SECOND LEVEL datum (printed
    * 4'-3 1/2"), and the door jamb's foot, the slab's top and the head of the
    * wall carrying it all read within an inch of that. See undrawn-doors.ts.
    *
-   * The outline is A102's own lines, in the stairwell's frame (s east along
-   * the stair, t north across it, inches): west, the door's threshold line
-   * (A-FLOR, s 107.6); east, S5's first riser (s 151.6) and then the
-   * foundation wall (S-FNDN, s 153.6) north of t 21; south, the retaining
-   * wall's face (t -17); north, the door's north jamb (t 66.1), where a detail
-   * line runs and the deck slivers stop. The deck read there covered 10 SF of
-   * a landing of 26.
+   * The outline is the walls' own faces, in the stairwell's frame (s east
+   * along the stair, t north across it, inches): west, the door's threshold
+   * line (A-FLOR, s 107.6) and, north of the stairwell, S2's west wall
+   * (S-FNDN, s 77.6) above the foundation wall at t 75.9; east, S5's first
+   * riser (s 151.6) and then the foundation wall (S-FNDN, s 153.6) north of
+   * t 21; south, the retaining wall's face (t -17); north, S2's top riser
+   * (t 116), which A102 also draws as a floor edge.
+   *
+   * It used to stop at the door's north jamb (t 66.1), 4 ft short of S2. A201's
+   * east elevation draws the landing as one line, 11.28 ft long at -4.278, from
+   * the retaining wall to the wall at S2's head (that wall rising 42" above it),
+   * and nothing on either plan divides it.
    */
   {
     id: "PAD-D101A",
@@ -43,10 +48,12 @@ export const LANDING_PADS: LandingPad[] = [
       [-519.658, 275.055],
       [-518.559, 278.025],
       [-518.403, 277.968],
-      [-517.099, 281.492],
-      [-520.694, 282.822],
+      [-515.656, 285.392],
+      [-521.596, 287.59],
+      [-522.756, 284.456],
+      [-520.411, 283.588],
     ],
     offsetFt: -4.2865,
-    because: "A201: landing 4.2865 ft below SECOND LEVEL, at D101A's sill.",
+    because: "A201: landing 4.2865 ft below SECOND LEVEL, at D101A's sill and S2's head.",
   },
 ];

@@ -286,10 +286,7 @@ function orientToClimb(
  * A flight that owns no label keeps the order it was drawn in, which for the
  * upper flight of that switchback is already correct.
  */
-function ownLabels(
-  runs: StairRun[],
-  labels: DirectionLabel[],
-): DirectionLabel[][] {
+function ownLabels(runs: StairRun[], labels: DirectionLabel[]): DirectionLabel[][] {
   const owned: DirectionLabel[][] = runs.map(() => []);
   for (const l of labels) {
     let best = -1;
@@ -400,7 +397,9 @@ export function assembleStairs(
     );
     const built = factStair(fact, runs, levelElevation);
     const replaced = new Set(
-      out.filter((f) => f.treads.every((t) => insidePolygon(midOf(t), fact.outline))).map((f) => f.stairId),
+      out
+        .filter((f) => f.treads.every((t) => insidePolygon(midOf(t), fact.outline)))
+        .map((f) => f.stairId),
     );
     if (replaced.size !== 1 || !replaced.has(fact.stairId)) {
       throw new Error(
@@ -409,7 +408,11 @@ export function assembleStairs(
       );
     }
     const at = out.findIndex((f) => f.stairId === fact.stairId);
-    out = [...out.slice(0, at), ...built, ...out.slice(at).filter((f) => f.stairId !== fact.stairId)];
+    out = [
+      ...out.slice(0, at),
+      ...built,
+      ...out.slice(at).filter((f) => f.stairId !== fact.stairId),
+    ];
   }
   // Flight ids are positional, as before.
   return out.map((f, i) => ({ ...f, id: `ST-${i + 1}` }));
@@ -421,13 +424,15 @@ function insidePolygon(p: [number, number], poly: [number, number][]): boolean {
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     const [xi, yi] = poly[i]!;
     const [xj, yj] = poly[j]!;
-    if (yi > p[1] !== yj > p[1] && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) inside = !inside;
+    if (yi > p[1] !== yj > p[1] && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi)
+      inside = !inside;
   }
   return inside;
 }
 
 type Line = [number, number, number, number];
-const lineDist = (a: [number, number], b: [number, number]): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
+const lineDist = (a: [number, number], b: [number, number]): number =>
+  Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 /** The tread between two riser lines: the line through their midpoints, end for end. */
 function treadBetween(a: Line, b: Line): Line {
@@ -436,6 +441,23 @@ function treadBetween(a: Line, b: Line): Line {
     lineDist([a[0], a[1]], [b[2], b[3]]) + lineDist([a[2], a[3]], [b[0], b[1]]);
   const [b0x, b0y, b1x, b1y] = straight ? b : [b[2], b[3], b[0], b[1]];
   return [(a[0] + b0x) / 2, (a[1] + b0y) / 2, (a[2] + b1x) / 2, (a[3] + b1y) / 2];
+}
+
+const len = (l: Line): number => Math.hypot(l[2] - l[0], l[3] - l[1]);
+
+/** One drawn line, on two sheets: parallel, and centred within 3 in. */
+function sameLine(a: Line, b: Line): boolean {
+  const cross =
+    ((a[2] - a[0]) * (b[3] - b[1]) - (a[3] - a[1]) * (b[2] - b[0])) / (len(a) * len(b) || 1);
+  return Math.abs(cross) < 0.1 && lineDist(midOf(a), midOf(b)) < 0.25;
+}
+
+/** Parallel lines in order across them — the order a flight is climbed in, one way or the other. */
+function alongFlight(lines: Line[]): Line[] {
+  const l = lines[0]!;
+  const n: [number, number] = [-(l[3] - l[1]) / len(l), (l[2] - l[0]) / len(l)];
+  const at = (q: Line): number => midOf(q)[0] * n[0] + midOf(q)[1] * n[1];
+  return [...lines].sort((p, q) => at(p) - at(q));
 }
 
 /**
@@ -464,12 +486,28 @@ function factStair(
       labelled: false,
     });
     const dup = kept.find((k) => sameFlight(as(k.lines), as(r.lines)));
+    /*
+     * A straight flight each sheet shows only PART of: the east site stair is
+     * lines 1-10 on A101 and 8-15 on A102. Sharing two lines is too little for
+     * `sameFlight`, and chaining the halves stacked those two risers twice, so
+     * the drawn lines are pooled instead and each kept once.
+     */
+    const overlap = dup
+      ? undefined
+      : kept.find((k) => r.lines.some((p) => k.lines.some((q) => sameLine(p, q))));
     if (dup) {
       dup.sheets.add(r.level);
       if (r.lines.length > dup.lines.length) dup.lines = r.lines;
+    } else if (overlap) {
+      overlap.sheets.add(r.level);
+      overlap.lines = alongFlight([
+        ...overlap.lines,
+        ...r.lines.filter((p) => !overlap.lines.some((q) => sameLine(p, q))),
+      ]);
     } else kept.push({ lines: r.lines, sheets: new Set([r.level]) });
   }
-  if (kept.length === 0) throw new Error(`stair fact ${fact.stairId}: no drawn lines inside its outline`);
+  if (kept.length === 0)
+    throw new Error(`stair fact ${fact.stairId}: no drawn lines inside its outline`);
 
   // Chain from the foot, turning each flight to face the way it is climbed.
   const facing = (lines: Line[], from: [number, number]): Line[] =>
@@ -485,7 +523,9 @@ function factStair(
     pool.sort((p, q) => nearestEnd(p, from) - nearestEnd(q, from));
     const next = pool.shift()!;
     if (chain.length > 0 && nearestEnd(next, from) > LANDING_REACH_FT) {
-      throw new Error(`stair fact ${fact.stairId}: a flight is ${nearestEnd(next, from).toFixed(1)} ft from the last — not one stair`);
+      throw new Error(
+        `stair fact ${fact.stairId}: a flight is ${nearestEnd(next, from).toFixed(1)} ft from the last — not one stair`,
+      );
     }
     const lines = facing(next.lines, from);
     chain.push({ lines, sheets: next.sheets });
@@ -505,7 +545,8 @@ function factStair(
   let below = 0;
   for (const f of chain) {
     const treads: Line[] = [];
-    for (let i = 0; i + 1 < f.lines.length; i++) treads.push(treadBetween(f.lines[i]!, f.lines[i + 1]!));
+    for (let i = 0; i + 1 < f.lines.length; i++)
+      treads.push(treadBetween(f.lines[i]!, f.lines[i + 1]!));
     out.push({
       id: "",
       stairId: fact.stairId,
@@ -515,7 +556,9 @@ function factStair(
       treads,
       spansLevels: fact.spansLevels,
       ...(treads.length === 1 ? { goingFt: lineDist(midOf(f.lines[0]!), midOf(f.lines[1]!)) } : {}),
-      ...(fact.spansLevels && f.sheets.size === 1 && f.sheets.has(lowest ?? "") ? { coveredAbove: true } : {}),
+      ...(fact.spansLevels && f.sheets.size === 1 && f.sheets.has(lowest ?? "")
+        ? { coveredAbove: true }
+        : {}),
       risers: f.lines,
     });
     below += f.lines.length;
@@ -650,13 +693,17 @@ function assemblePlain(
     const chain: Flight[] = [];
     let current =
       remaining.find(
-        (f) => !remaining.some((o) => o !== f && Math.hypot(...sub(foot(f), head(o))) < LANDING_REACH_FT),
+        (f) =>
+          !remaining.some(
+            (o) => o !== f && Math.hypot(...sub(foot(f), head(o))) < LANDING_REACH_FT,
+          ),
       ) ?? remaining[0]!;
     while (current) {
       chain.push(current);
       remaining.splice(remaining.indexOf(current), 1);
       const h = head(current);
-      current = remaining.find((f) => Math.hypot(...sub(foot(f), h)) < LANDING_REACH_FT) ?? remaining[0]!;
+      current =
+        remaining.find((f) => Math.hypot(...sub(foot(f), h)) < LANDING_REACH_FT) ?? remaining[0]!;
       if (remaining.length === 0) break;
     }
 
@@ -777,7 +824,11 @@ export function joinRailings(
   });
 
   // 3. Join, repeatedly, until nothing more will.
-  const list = work.map((r) => ({ ...r, a: [...r.a] as [number, number], b: [...r.b] as [number, number] }));
+  const list = work.map((r) => ({
+    ...r,
+    a: [...r.a] as [number, number],
+    b: [...r.b] as [number, number],
+  }));
   let merged = 0;
   let changed = true;
   while (changed) {
@@ -789,7 +840,12 @@ export function joinRailings(
         if (gap(bearOf(p), bearOf(q)) > bearingDeg) continue;
 
         // Which ends meet? Try all four pairings.
-        const ends: [readonly [number, number], readonly [number, number], [number, number], [number, number]][] = [
+        const ends: [
+          readonly [number, number],
+          readonly [number, number],
+          [number, number],
+          [number, number],
+        ][] = [
           [p.a, q.a, p.b, q.b],
           [p.a, q.b, p.b, q.a],
           [p.b, q.a, p.a, q.b],

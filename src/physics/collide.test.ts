@@ -211,7 +211,23 @@ describe("stair connections", () => {
     // are removed — a flight drawn twice is one exterior flight seen from both
     // floors, not two.
     const model = loadModel();
-    const exterior = model.stairs.filter((s) => !s.spansLevels);
+    /*
+     * Except the east site stairs, which climb to and from the landing outside
+     * D101A that A201 states, and are walked as one route from the back yard to
+     * the L2 deck: they end on a pad, and yard steps do not.
+     */
+    const padTops = model.pads.map(
+      (p) => model.levels.find((l) => l.id === p.level)!.elevation + p.offsetFt,
+    );
+    const onPad = (s: (typeof model.stairs)[number]): boolean => {
+      const floor = model.levels.find((l) => l.id === s.level)!.elevation;
+      const ends = [
+        floor + s.baseOffsetFt,
+        floor + s.baseOffsetFt + (s.treads.length + 1) * s.riseFt,
+      ];
+      return ends.some((e) => padTops.some((t) => Math.abs(e - t) < 0.01));
+    };
+    const exterior = model.stairs.filter((s) => !s.spansLevels && !onPad(s));
     expect(exterior.length, "expected some exterior steps").toBeGreaterThan(0);
     const connected = new Set(model.stairConnections.map((c) => c.fromLevel + c.toLevel));
     for (const c of model.stairConnections) expect(c.fromLevel).not.toBe(c.toLevel);
@@ -350,7 +366,10 @@ describe("stair connections", () => {
     const bottoms = model.stairConnections.filter((c) => c.arrivesAtBottom);
     const tops = model.stairConnections.filter((c) => c.arrivesAtTop);
     expect(bottoms.length, "one ground-level foot per stair").toBe(tops.length);
-    for (const c of bottoms) expect(c.bottomFt).toBeCloseTo(levels[0]!, 2);
+    // Within a step of the floor: S2's foot is grade, 6 in below L1, as A301
+    // Section 1 draws it, and the walkthrough steps down onto it.
+    for (const c of bottoms)
+      expect(Math.abs(c.bottomFt - levels[0]!), c.id).toBeLessThanOrEqual(0.5);
     for (const c of tops) expect(c.topFt).toBeCloseTo(levels[levels.length - 1]!, 2);
     // Every landing elevation is shared by exactly one head and one foot.
     for (const c of model.stairConnections) {
@@ -392,12 +411,22 @@ describe("stair elevations", () => {
   const topOf = (f: (typeof model.stairs)[number]): number =>
     floorOf(f.level) + f.baseOffsetFt + f.treads.length * f.riseFt;
 
-  it("lands every stair exactly on a floor", () => {
+  /*
+   * Floors, and the landings a sheet states between them. S2 climbs from the
+   * back yard to the landing outside D101A, 4.2865 ft below L2, and that is
+   * where A301 Section 1 says it arrives.
+   */
+  const surfaces = [
+    ...model.levels.map((l) => l.elevation),
+    ...model.pads.map((p) => floorOf(p.level) + p.offsetFt),
+  ];
+
+  it("lands every stair exactly on a floor or a stated landing", () => {
     for (const [id, flights] of byStair) {
       const last = flights[flights.length - 1]!;
       // One more riser past the top tread is the floor you step out onto.
       const arrives = topOf(last) + last.riseFt;
-      const floors = model.levels.map((l) => l.elevation);
+      const floors = surfaces;
       const nearest = floors.reduce((a, b) =>
         Math.abs(b - arrives) < Math.abs(a - arrives) ? b : a,
       );
@@ -412,7 +441,7 @@ describe("stair elevations", () => {
     // which left it 5 ft above one floor and 5 ft below the other. Checked per
     // STAIR, not per flight: a middle flight of a switchback runs landing to
     // landing and correctly touches neither floor.
-    const floors = model.levels.map((l) => l.elevation);
+    const floors = surfaces;
     for (const [id, flights] of byStair) {
       const first = flights[0]!;
       const last = flights[flights.length - 1]!;
