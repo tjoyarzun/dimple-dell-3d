@@ -196,8 +196,10 @@ describe("stair connections", () => {
     for (const c of model.stairConnections) {
       expect(c.fromLevel).not.toBe(c.toLevel);
       // A stairwell has real length in plan; a zero-length one cannot be walked.
+      // The shortest is a single turning step, which ramps across one tread
+      // plus half a tread either side: 1.67 ft on the main stair.
       const run = Math.hypot(c.top[0] - c.bottom[0], c.top[1] - c.bottom[1]);
-      expect(run, c.id).toBeGreaterThan(2);
+      expect(run, c.id).toBeGreaterThan(1);
       expect(c.widthFt, c.id).toBeGreaterThan(2);
     }
   });
@@ -256,9 +258,9 @@ describe("stair connections", () => {
        * floor matters more to the render than being code-legal, so the bounds
        * are generous, and both ends are pressed by a real stair:
        *
-       *   8.25"  the main stair, over the IRC's 7.75" maximum, because each
-       *          sheet is cut at its own floor and shows only part of the
-       *          flight — the assembled stair is a few treads short.
+       *   7.33"  the main stair, 18 risers as A303 Section 5 draws them. It
+       *          read 8.25" until its two turning steps were kept — each is a
+       *          run of only two lines, and those were discarded as noise.
        *   5.74"  the ADU stair, under the garage, whose two flights carry 21
        *          drawn treads between them for one storey. Shallow, but that
        *          is what the drawing has; its 10" going puts the flights
@@ -326,15 +328,16 @@ describe("stair connections", () => {
      * The failure this guards is specific: a connection spanning a whole
      * switchback measured 4.18 ft in plan against an 11 ft rise — a ratio of
      * 2.6, which raised the player like a lift, because a switchback returns
-     * to near where it started. Per flight the worst here is 1.10, the main
-     * stair, which is steep for the same reason its riser is 8.25".
+     * to near where it started. That is a PITCH failure, so pitch is what is
+     * asserted; the plan run only has to be real. The main stair now ramps at
+     * its own pitch everywhere, 7.33" per 10" going — 0.733.
      */
     const model = loadModel();
     expect(model.stairConnections.length).toBeGreaterThan(0);
     for (const c of model.stairConnections) {
       const run = Math.hypot(c.top[0] - c.bottom[0], c.top[1] - c.bottom[1]);
       const rise = Math.abs(c.topFt - c.bottomFt);
-      expect(run, `${c.id} plan run`).toBeGreaterThan(3);
+      expect(run, `${c.id} plan run`).toBeGreaterThan(1);
       expect(rise / run, `${c.id} pitch`).toBeLessThan(1.2);
     }
   });

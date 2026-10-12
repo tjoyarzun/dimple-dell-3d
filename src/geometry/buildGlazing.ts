@@ -28,7 +28,7 @@
  */
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { effectiveSill, type HouseModel } from "../model/schema";
+import { effectiveGlazed, effectiveSill, type HouseModel } from "../model/schema";
 import { frameToWorldXZ, planOffset } from "./coords";
 import { wallFaces, wallJoints, wallTop } from "./buildWalls";
 
@@ -82,9 +82,9 @@ export function buildGlazing(model: HouseModel): BuiltGlazing {
        * Clamped to the wall, exactly as `wallShape` clamps the hole.
        *
        * An opening that crosses a floor line is placed on both stacked walls
-       * and each wall holds its own portion — D101A spans 6.37 to 13.37 ft
-       * above L1's floor, so the L1 wall (11 ft) holds 6.37 to 11 and the L2
-       * wall holds -4.63 to 2.37, of which its own 0 to 2.37 is in the wall.
+       * and each wall holds its own portion — D101A spans 6.71 to 13.71 ft
+       * above L1's floor, so the L1 wall (11 ft) holds 6.71 to 11 and the L2
+       * wall holds -4.29 to 2.71, of which its own 0 to 2.71 is in the wall.
        * The hole was already clamped; the glass was not, so before this the
        * pane stood the full 7 ft proud of an 11 ft wall.
        */
@@ -110,41 +110,41 @@ export function buildGlazing(model: HouseModel): BuiltGlazing {
         return geo;
       };
 
-      if (spec.kind === "window" || spec.glazed) {
+      /*
+       * Rails only where the opening actually ends. One that carries on past
+       * its wall — D101A, through the L2 floor — is held by two walls, and a
+       * full surround on each put a doubled mullion across the door at 11 ft.
+       */
+      const railBelow = sill >= EPS ? FRAME_WIDTH_FT : 0;
+      const railAbove = sill + spec.height <= wallHeight - EPS ? FRAME_WIDTH_FT : 0;
+
+      if (spec.kind === "window" || effectiveGlazed(spec, o)) {
         const pane = new THREE.BoxGeometry(
           Math.max(spec.width - FRAME_WIDTH_FT * 2, 0.1),
-          Math.max(visibleHeight - FRAME_WIDTH_FT * 2, 0.1),
+          Math.max(visibleHeight - railBelow - railAbove, 0.1),
           GLASS_INSET_FT,
         );
+        pane.translate(0, (railBelow - railAbove) / 2, 0);
         (glassParts[level.id] ??= []).push(place(pane));
       }
 
       // A surround on every opening, glazed or not — it is what reads as a
       // window or door from outside rather than a bare hole.
-      const outer = new THREE.Shape();
+      // Built from bars rather than a shape with a hole, so an open edge is
+      // simply a bar left out — a hole touching its outline is degenerate.
+      // Non-indexed, because the merge refuses to mix the two kinds.
+      const depth = Math.max(wall.thickness, FRAME_DEPTH_FT);
       const hw = spec.width / 2;
       const hh = visibleHeight / 2;
-      outer.moveTo(-hw, -hh);
-      outer.lineTo(hw, -hh);
-      outer.lineTo(hw, hh);
-      outer.lineTo(-hw, hh);
-      outer.closePath();
-      const hole = new THREE.Path();
-      const iw = Math.max(hw - FRAME_WIDTH_FT, 0.05);
-      const ih = Math.max(hh - FRAME_WIDTH_FT, 0.05);
-      hole.moveTo(-iw, -ih);
-      hole.lineTo(iw, -ih);
-      hole.lineTo(iw, ih);
-      hole.lineTo(-iw, ih);
-      hole.closePath();
-      outer.holes.push(hole);
-
-      const surround = new THREE.ExtrudeGeometry(outer, {
-        depth: Math.max(wall.thickness, FRAME_DEPTH_FT),
-        bevelEnabled: false,
-      });
-      surround.translate(0, 0, -Math.max(wall.thickness, FRAME_DEPTH_FT) / 2);
-      (frameParts[level.id] ??= []).push(place(surround));
+      const bar = (w: number, h: number, x: number, y: number): void => {
+        const g = new THREE.BoxGeometry(w, h, depth).toNonIndexed();
+        g.translate(x, y, 0);
+        (frameParts[level.id] ??= []).push(place(g));
+      };
+      bar(FRAME_WIDTH_FT, visibleHeight, -hw + FRAME_WIDTH_FT / 2, 0);
+      bar(FRAME_WIDTH_FT, visibleHeight, hw - FRAME_WIDTH_FT / 2, 0);
+      if (railBelow) bar(spec.width - FRAME_WIDTH_FT * 2, FRAME_WIDTH_FT, 0, -hh + FRAME_WIDTH_FT / 2);
+      if (railAbove) bar(spec.width - FRAME_WIDTH_FT * 2, FRAME_WIDTH_FT, 0, hh - FRAME_WIDTH_FT / 2);
     }
   }
 

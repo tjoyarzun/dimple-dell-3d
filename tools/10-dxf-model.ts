@@ -58,6 +58,8 @@ import {
 import { DOORS, WINDOWS, ROOMS, parseFeetInches } from "./data/a501-schedules.ts";
 import { CLERESTORY } from "./data/clerestory.ts";
 import { UNDRAWN_DOORS } from "./data/undrawn-doors.ts";
+import { STAIR_FACTS } from "./data/stair-facts.ts";
+import { LANDING_PADS } from "./data/landing-pads.ts";
 import { ELEVATION_SILLS, elevationSill } from "./data/elevation-sills.ts";
 import { registerRcp, ceilingCallouts, assignCeilings } from "./lib/rcp.ts";
 import { readDimensions, type PlanDimension } from "./lib/dimensions.ts";
@@ -251,7 +253,9 @@ for (const { level, slabSegs, ents, clip, ext } of loaded) {
     labels.push({ word: t === "UP" ? "up" : "down", at: [toFeet(at[0]), toFeet(at[1])] });
   }
 
-  const runs = extractStairs(clip(new Set(["S-STRS"])));
+  // Two lines kept: a turning step is a run of two. `assembleStairs` still
+  // drops them everywhere a stair fact does not claim them.
+  const runs = extractStairs(clip(new Set(["S-STRS"])), 2);
   stairSheets.push({ level, runs, labels });
 
   // The roof is drawn once, on A103, so build it from the upper level only.
@@ -310,6 +314,7 @@ const assembled = assembleStairs(
   stairSheets,
   Object.fromEntries(LEVELS.map((l) => [l.id, l.elevation])),
   FLOOR_TO_FLOOR_FT,
+  STAIR_FACTS,
 );
 
 const stairs = assembled.map((a) => ({
@@ -322,6 +327,9 @@ const stairs = assembled.map((a) => ({
   treads: a.treads.map(
     (t) => t.map((v) => Number(v.toFixed(3))) as [number, number, number, number],
   ),
+  // Only where set, so stairs without a fact emit exactly what they did.
+  ...(a.goingFt !== undefined ? { goingFt: Number(a.goingFt.toFixed(4)) } : {}),
+  ...(a.coveredAbove ? { coveredAbove: true } : {}),
 }));
 
 {
@@ -333,8 +341,9 @@ const stairs = assembled.map((a) => ({
   console.log(`   stairs: ${byStair.size} from ${stairs.length} flights`);
   for (const [id, flights] of byStair) {
     const treads = flights.reduce((n, f) => n + f.treads.length, 0);
-    // One riser per tread plus one per flight: each landing is a step up.
-    const rise = (treads + flights.length) * flights[0]!.riseFt;
+    // Each flight is its treads plus the riser onto whatever is above it.
+    const last = flights[flights.length - 1]!;
+    const rise = last.baseOffsetFt + (last.treads.length + 1) * last.riseFt - flights[0]!.baseOffsetFt;
     console.log(
       `      ${id}: ${flights.length} flight(s), ${treads} treads, riser ` +
         `${(flights[0]!.riseFt * 12).toFixed(2)}", total rise ${rise.toFixed(2)} ft` +
@@ -1251,8 +1260,77 @@ const stairConnections: {
    * teleport anyone upstairs.
    */
   let n = 0;
+  const factIds = new Set(STAIR_FACTS.map((f) => f.stairId));
   for (const flights of byStair.values()) {
     const first = flights[0]!;
+    if (factIds.has(first.stairId)) {
+      /*
+       * A stair built from a fact knows its risers, so each flight ramps from
+       * half a tread BEFORE its first riser to half a tread PAST its last. That
+       * makes the ramp's pitch the stair's own (one riser per going) and puts
+       * its ends exactly at the floor or landing either side — and gives a
+       * one-tread turning step a real length, where tread centre to tread
+       * centre is zero. Each landing gets a flat strip down its middle, as
+       * wide as the landing, so walking across one does not drop the player to
+       * the floor below.
+       */
+      const upper = LEVELS.find((l) => l.id !== first.level)?.id ?? first.level;
+      const floorFt = LEVELS.find((l) => l.id === first.level)?.elevation ?? 0;
+      const built = assembled.filter((a) => a.stairId === first.stairId);
+      const r3 = (v: number): number => Number(v.toFixed(3));
+      const len = (l: number[]): number => Math.hypot(l[2]! - l[0]!, l[3]! - l[1]!);
+      built.forEach((f, i) => {
+        const rs = f.risers!;
+        const top = f.baseOffsetFt + rs.length * f.riseFt;
+        const m0 = midOf(rs[0]!);
+        const m1 = midOf(rs[rs.length - 1]!);
+        const span = Math.hypot(m1[0] - m0[0], m1[1] - m0[1]);
+        const dir: [number, number] = [(m1[0] - m0[0]) / span, (m1[1] - m0[1]) / span];
+        const half = span / (rs.length - 1) / 2;
+        stairConnections.push({
+          id: `SC-${++n}`,
+          fromLevel: first.level,
+          toLevel: upper,
+          bottom: [r3(m0[0] - dir[0] * half), r3(m0[1] - dir[1] * half)],
+          top: [r3(m1[0] + dir[0] * half), r3(m1[1] + dir[1] * half)],
+          bottomFt: r3(floorFt + f.baseOffsetFt),
+          topFt: r3(floorFt + top),
+          arrivesAtBottom: i === 0,
+          arrivesAtTop: i === built.length - 1,
+          widthFt: r3(len(rs[0]!)),
+        });
+        const next = built[i + 1];
+        if (!next) return;
+        // The landing: the box the two riser lines either side of it span,
+        // in the lower flight's own axes, crossed down its longer middle.
+        const a = rs[rs.length - 1]!;
+        const b = next.risers![0]!;
+        const ux = (a[2] - a[0]) / len(a);
+        const uy = (a[3] - a[1]) / len(a);
+        const pts = [[a[0], a[1]], [a[2], a[3]], [b[0], b[1]], [b[2], b[3]]];
+        const us = pts.map(([x, y]) => x! * ux + y! * uy);
+        const vs = pts.map(([x, y]) => -x! * uy + y! * ux);
+        const [u0, u1, v0, v1] = [Math.min(...us), Math.max(...us), Math.min(...vs), Math.max(...vs)];
+        const at = (u: number, v: number): [number, number] => [r3(u * ux - v * uy), r3(u * uy + v * ux)];
+        const alongU = u1 - u0 >= v1 - v0;
+        const [p, q] = alongU
+          ? [at(u0, (v0 + v1) / 2), at(u1, (v0 + v1) / 2)]
+          : [at((u0 + u1) / 2, v0), at((u0 + u1) / 2, v1)];
+        stairConnections.push({
+          id: `SC-${++n}`,
+          fromLevel: first.level,
+          toLevel: upper,
+          bottom: p,
+          top: q,
+          bottomFt: r3(floorFt + top),
+          topFt: r3(floorFt + top),
+          arrivesAtBottom: false,
+          arrivesAtTop: false,
+          widthFt: r3(alongU ? v1 - v0 : u1 - u0),
+        });
+      });
+      continue;
+    }
     const upper = LEVELS.find((l) => l.id !== first.level)?.id ?? first.level;
     const floorFt = LEVELS.find((l) => l.id === first.level)?.elevation ?? 0;
     for (const [i, f] of flights.entries()) {
@@ -1697,6 +1775,96 @@ for (const c of CLERESTORY) {
  * name their wall, and after `openings` is populated, since they reference an
  * existing size-keyed type rather than introducing one.
  */
+/**
+ * The wall over an undrawn door whose head is above its own wall's top.
+ *
+ * D101A starts on a landing and runs 2.71 ft past L1's 11 ft, so its top
+ * belongs to the L2 wall above — which A102 draws stopping at the door's edge,
+ * because the door IS an opening in it. Left alone, the L1 wall holds the lower
+ * part and nothing holds the rest: an open slot from the door's head to the
+ * roof.
+ *
+ * So the L2 wall that stops at the door's edge is extended across the door to
+ * where the wall below ends, and the door's upper part is cut into it at its
+ * sill relative to L2. Its id is then recomputed from where it now is, because
+ * an id is a measurement; saved schemes find it again within 2 ft.
+ */
+function bridgeOverDoor(host: (typeof walls)[number], d: (typeof UNDRAWN_DOORS)[number], widthFt: number, heightFt: number): void {
+  if (d.sillFt + heightFt <= FLOOR_TO_FLOOR_FT + 1e-6) return;
+  const order: string[] = LEVELS.map((l) => l.id);
+  const upperLevel = order[order.indexOf(host.level) + 1];
+  if (!upperLevel) return;
+  const toPlan = (w: (typeof walls)[number], p: readonly [number, number]): [number, number] => {
+    const f = frames.find((fr) => fr.id === w.frame)!;
+    const a = (f.rotationDeg * Math.PI) / 180;
+    return [p[0] * Math.cos(a) - p[1] * Math.sin(a), p[0] * Math.sin(a) + p[1] * Math.cos(a)];
+  };
+  const hs = toPlan(host, host.start);
+  const he = toPlan(host, host.end);
+  const hl = Math.hypot(he[0] - hs[0], he[1] - hs[1]);
+  const u: [number, number] = [(he[0] - hs[0]) / hl, (he[1] - hs[1]) / hl];
+  const along = (p: [number, number]): number => (p[0] - hs[0]) * u[0] + (p[1] - hs[1]) * u[1];
+  const across = (p: [number, number]): number => Math.abs((p[0] - hs[0]) * -u[1] + (p[1] - hs[1]) * u[0]);
+  const near = d.offsetFt;
+  const far = d.offsetFt + widthFt;
+
+  // An upper wall on the host's line that stops at the door's near edge.
+  const upper = walls.find((w) => {
+    if (w.level !== upperLevel) return false;
+    const s = toPlan(w, w.start);
+    const e = toPlan(w, w.end);
+    return across(s) < 1 && across(e) < 1 && Math.abs(Math.max(along(s), along(e)) - near) < 0.25;
+  });
+  if (!upper) {
+    console.log(`   ! undrawn door ${d.mark}: no ${upperLevel} wall stops at its edge — head left open`);
+    return;
+  }
+  // Extend whichever end touches the door out to the far end of the host.
+  const s = toPlan(upper, upper.start);
+  const e = toPlan(upper, upper.end);
+  const endTouches = along(e) > along(s);
+  const reach = Math.max(far, along(he));
+  const f = frames.find((fr) => fr.id === upper.frame)!;
+  const a = (-f.rotationDeg * Math.PI) / 180;
+  // Stay on the UPPER wall's own line: move the free end along it, not the host's.
+  const ul = Math.hypot(e[0] - s[0], e[1] - s[1]);
+  const dir: [number, number] = endTouches ? [(e[0] - s[0]) / ul, (e[1] - s[1]) / ul] : [(s[0] - e[0]) / ul, (s[1] - e[1]) / ul];
+  const grow = reach - Math.max(along(s), along(e));
+  const moved: [number, number] = [(endTouches ? e : s)[0] + dir[0] * grow, (endTouches ? e : s)[1] + dir[1] * grow];
+  const local: [number, number] = [moved[0] * Math.cos(a) - moved[1] * Math.sin(a), moved[0] * Math.sin(a) + moved[1] * Math.cos(a)];
+  if (endTouches) upper.end = local;
+  else upper.start = local;
+
+  // The door, measured along the upper wall from its start.
+  const us = toPlan(upper, upper.start);
+  const ue = toPlan(upper, upper.end);
+  const len = Math.hypot(ue[0] - us[0], ue[1] - us[1]);
+  const uu: [number, number] = [(ue[0] - us[0]) / len, (ue[1] - us[1]) / len];
+  const nearPt: [number, number] = [hs[0] + u[0] * near, hs[1] + u[1] * near];
+  const farPt: [number, number] = [hs[0] + u[0] * far, hs[1] + u[1] * far];
+  const o1 = (nearPt[0] - us[0]) * uu[0] + (nearPt[1] - us[1]) * uu[1];
+  const o2 = (farPt[0] - us[0]) * uu[0] + (farPt[1] - us[1]) * uu[1];
+  upper.openings.push({
+    ref: d.ref,
+    offset: Number(Math.min(o1, o2).toFixed(4)),
+    sill: Number((d.sillFt - FLOOR_TO_FLOOR_FT).toFixed(4)),
+    ...(d.glazed ? { glazed: true } : {}),
+  });
+
+  const was = upper.id;
+  const ids = assignWallIds(walls, frames);
+  const next = ids[walls.indexOf(upper)];
+  if (next && next !== was && walls.some((w) => w !== upper && w.id === next)) {
+    throw new Error(`bridging ${d.mark}: ${was} would become ${next}, which another wall already holds`);
+  }
+  if (next) upper.id = next;
+  console.log(
+    `   wall over ${d.mark}: ${was} extended ${grow.toFixed(2)} ft across the door` +
+      (next && next !== was ? `, now ${next}` : "") +
+      `; head cut in at ${(d.sillFt - FLOOR_TO_FLOOR_FT).toFixed(4)} ft relative to ${upperLevel}`,
+  );
+}
+
 for (const d of UNDRAWN_DOORS) {
   const wall = walls.find((w) => w.id === d.wallId);
   if (!wall) {
@@ -1724,7 +1892,9 @@ for (const d of UNDRAWN_DOORS) {
     ref: d.ref,
     offset: Number(d.offsetFt.toFixed(4)),
     sill: Number(d.sillFt.toFixed(4)),
+    ...(d.glazed ? { glazed: true } : {}),
   });
+  bridgeOverDoor(wall, d, spec.width, spec.height);
   console.log(
     `   undrawn door ${d.mark} (${d.ref}) cut into ${wall.id}: sill ${d.sillFt.toFixed(2)} ft, ` +
       `head ${(d.sillFt + spec.height).toFixed(2)} ft, offset ${d.offsetFt.toFixed(2)} of ${lengthFt.toFixed(2)} ft`,
@@ -1953,6 +2123,36 @@ for (const level of Object.keys(decks)) {
     }
   }
 }
+/*
+ * Landings between the floors: each is its stated outline at its stated
+ * height, and whatever deck was read inside that outline at the level's own
+ * height is cleared — otherwise it hangs across the door head above.
+ */
+const pads: { id: string; level: string; offsetFt: number; outline: [number, number][]; because: string }[] = [];
+for (const pad of LANDING_PADS) {
+  const inside = (x: number, y: number): boolean => {
+    let hit = false;
+    for (let i = 0, j = pad.outline.length - 1; i < pad.outline.length; j = i++) {
+      const [xi, yi] = pad.outline[i]!;
+      const [xj, yj] = pad.outline[j]!;
+      if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hit = !hit;
+    }
+    return hit;
+  };
+  const deck = decks[pad.level] ?? [];
+  const cleared = deck.filter((r) => inside(r[0] + r[2] / 2, r[1] + r[3] / 2));
+  decks[pad.level] = deck.filter((r) => !cleared.includes(r));
+  pads.push({ id: pad.id, level: pad.level, offsetFt: pad.offsetFt, outline: pad.outline, because: pad.because });
+  let area = 0;
+  for (let i = 0, j = pad.outline.length - 1; i < pad.outline.length; j = i++) {
+    area += pad.outline[j]![0] * pad.outline[i]![1] - pad.outline[i]![0] * pad.outline[j]![1];
+  }
+  const cut = cleared.reduce((sum, r) => sum + r[2] * r[3], 0);
+  console.log(
+    `   pad ${pad.id}: ${Math.abs(area / 2).toFixed(1)} SF at ${pad.offsetFt} ft re ${pad.level}; ` +
+      `cleared ${cleared.length} rects (${cut.toFixed(1)} SF) of ${pad.level} deck from inside it`,
+  );
+}
 {
   const occupied = [...Object.values(slabs).flat(), ...Object.values(decks).flat()];
   const before = driveway.rects.reduce((sum, r) => sum + r[2] * r[3], 0);
@@ -2002,6 +2202,7 @@ const model = {
   railings,
   stairs,
   stairConnections,
+  pads,
 };
 
 /*

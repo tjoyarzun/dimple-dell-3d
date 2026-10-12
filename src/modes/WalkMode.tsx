@@ -5,6 +5,7 @@ import * as THREE from "three";
 import type { HouseModel } from "../model/schema";
 import { planOffset, planToWorldXZ } from "../geometry/coords";
 import { buildBarriers, resolveCollisions, EYE_HEIGHT_FT, PLAYER_RADIUS_FT } from "../physics/collide";
+import { stairZones, zoneAt } from "./stairZones";
 
 const WALK_FT_PER_S = 7;
 const RUN_MULTIPLIER = 2;
@@ -24,21 +25,6 @@ export interface WalkModeProps {
   spawnAt?: readonly [number, number] | null;
 }
 
-interface StairZone {
-  fromLevel: string;
-  toLevel: string;
-  /** Foot and head of the climb, in world XZ. */
-  bx: number;
-  bz: number;
-  tx: number;
-  tz: number;
-  halfWidth: number;
-  /** World Y at the foot and head of THIS flight — a floor or a landing. */
-  bottomY: number;
-  topY: number;
-  arrivesAtBottom: boolean;
-  arrivesAtTop: boolean;
-}
 
 /**
  * First-person walkthrough.
@@ -104,34 +90,7 @@ export function WalkMode({
   const level = model.levels.find((l) => l.id === levelId);
   const floorY = (level?.elevation ?? 0) + off.y;
 
-  const zones = useMemo<StairZone[]>(() => {
-    return model.stairConnections.map((c) => {
-      const [bx, bz] = planToWorldXZ(c.bottom, off);
-      const [tx, tz] = planToWorldXZ(c.top, off);
-      return {
-        fromLevel: c.fromLevel,
-        toLevel: c.toLevel,
-        bx,
-        bz,
-        tx,
-        tz,
-        halfWidth: c.widthFt / 2 + 0.5,
-        /*
-         * This FLIGHT's own ends, not the two levels'.
-         *
-         * A zone is one flight, so its foot may be a landing rather than a
-         * floor. Using the level elevations here would make every flight climb
-         * the whole storey, which on a switchback meant walking 4 ft and rising
-         * 11 — and the same numbers then teleported the player upstairs from
-         * the mid-stair landing.
-         */
-        bottomY: c.bottomFt + off.y,
-        topY: c.topFt + off.y,
-        arrivesAtBottom: c.arrivesAtBottom,
-        arrivesAtTop: c.arrivesAtTop,
-      };
-    });
-  }, [model.stairConnections, off]);
+  const zones = useMemo(() => stairZones(model, off), [model, off]);
 
   const rooms = useMemo(
     () =>
@@ -194,22 +153,6 @@ export function WalkMode({
   const forward = useRef(new THREE.Vector3());
   const right = useRef(new THREE.Vector3());
 
-  /** The stairwell containing a point, with how far along it that point is. */
-  const zoneAt = (x: number, z: number): { zone: StairZone; t: number } | null => {
-    for (const zone of zones) {
-      if (zone.fromLevel !== levelId && zone.toLevel !== levelId) continue;
-      const dx = zone.tx - zone.bx;
-      const dz = zone.tz - zone.bz;
-      const len2 = dx * dx + dz * dz;
-      if (len2 < 1e-6) continue;
-      const t = ((x - zone.bx) * dx + (z - zone.bz) * dz) / len2;
-      if (t < -0.2 || t > 1.2) continue;
-      const c = Math.max(0, Math.min(1, t));
-      if (Math.hypot(x - (zone.bx + dx * c), z - (zone.bz + dz * c)) > zone.halfWidth) continue;
-      return { zone, t };
-    }
-    return null;
-  };
 
   useFrame((_, delta) => {
     const k = keys.current;
@@ -234,14 +177,14 @@ export function WalkMode({
       // the player is pinned against the stair walls at the head of the run and
       // simply cannot walk back down -- a stairwell is barely wider than the
       // stair, and the walls around it are modelled from both levels at once.
-      const inZone = zoneAt(nx, nz) !== null;
+      const inZone = zoneAt(zones, nx, nz, camera.position.y - EYE_HEIGHT_FT, levelId) !== null;
       const safe = resolveCollisions(nx, nz, barriers, inZone ? 0.3 : PLAYER_RADIUS_FT);
       camera.position.x = safe.x;
       camera.position.z = safe.z;
     }
 
     // Stairs: ride the slope, and hand over to the other level near either end.
-    const hit = zoneAt(camera.position.x, camera.position.z);
+    const hit = zoneAt(zones, camera.position.x, camera.position.z, camera.position.y - EYE_HEIGHT_FT, levelId);
     if (hit) {
       const { zone, t } = hit;
       const clamped = Math.max(0, Math.min(1, t));

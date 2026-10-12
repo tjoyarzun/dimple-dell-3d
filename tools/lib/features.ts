@@ -202,6 +202,28 @@ export interface AssembledStair {
   treads: [number, number, number, number][];
   /** True when this stair carries you between the two levels. */
   spansLevels: boolean;
+  /** Tread depth, feet — set only where spacing cannot state it (one tread). */
+  goingFt?: number;
+  /** Drawn only on the lower sheet: the floor above covers it. */
+  coveredAbove?: boolean;
+  /**
+   * The drawn lines as RISERS, oriented bottom first — only for a stair built
+   * from a `StairFactInput`, where that reading is established. The walkthrough
+   * ramps between these rather than between tread centres.
+   */
+  risers?: [number, number, number, number][];
+}
+
+/** A section's word on one stair. See `tools/data/stair-facts.ts`. */
+export interface StairFactInput {
+  stairId: string;
+  outline: [number, number][];
+  foot: [number, number];
+  level: string;
+  bottomFt: number;
+  topFt: number;
+  risers?: number;
+  spansLevels: boolean;
 }
 
 const midOf = (t: [number, number, number, number]): [number, number] => [
@@ -351,6 +373,158 @@ const STANDARD_RISER_FT = 7.5 / 12;
  * flights on different sheets are one stair passing through the floor opening.
  */
 export function assembleStairs(
+  perSheet: { level: string; runs: StairRun[]; labels: DirectionLabel[] }[],
+  levelElevation: Record<string, number>,
+  floorToFloorFt: number,
+  facts: StairFactInput[] = [],
+): AssembledStair[] {
+  /*
+   * The plain reading runs exactly as it always has, on runs of three or more
+   * lines, so every stair no fact speaks to comes out byte-identical — label
+   * ownership, grouping and stair ids included. Facts then REPLACE the stairs
+   * they cover. Pulling a fact's runs out first would free its UP/DN labels for
+   * a neighbouring stair to claim, which is how a fix to one stair turns into a
+   * regression in another.
+   */
+  const plain = assemblePlain(
+    perSheet.map((sh) => ({ ...sh, runs: sh.runs.filter((r) => r.treads.length >= 3) })),
+    levelElevation,
+    floorToFloorFt,
+  );
+  let out = plain;
+  for (const fact of facts) {
+    const runs = perSheet.flatMap((sh) =>
+      sh.runs
+        .filter((r) => r.treads.every((t) => insidePolygon(midOf(t), fact.outline)))
+        .map((r) => ({ level: sh.level, lines: r.treads })),
+    );
+    const built = factStair(fact, runs, levelElevation);
+    const replaced = new Set(
+      out.filter((f) => f.treads.every((t) => insidePolygon(midOf(t), fact.outline))).map((f) => f.stairId),
+    );
+    if (replaced.size !== 1 || !replaced.has(fact.stairId)) {
+      throw new Error(
+        `stair fact ${fact.stairId}: its outline covers [${[...replaced].join(", ")}] in the plain ` +
+          `reading — expected exactly ${fact.stairId}. The outline or the stair ids have moved.`,
+      );
+    }
+    const at = out.findIndex((f) => f.stairId === fact.stairId);
+    out = [...out.slice(0, at), ...built, ...out.slice(at).filter((f) => f.stairId !== fact.stairId)];
+  }
+  // Flight ids are positional, as before.
+  return out.map((f, i) => ({ ...f, id: `ST-${i + 1}` }));
+}
+
+/** Ray-cast point-in-polygon, plan feet. */
+function insidePolygon(p: [number, number], poly: [number, number][]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i]!;
+    const [xj, yj] = poly[j]!;
+    if (yi > p[1] !== yj > p[1] && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+type Line = [number, number, number, number];
+const lineDist = (a: [number, number], b: [number, number]): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+/** The tread between two riser lines: the line through their midpoints, end for end. */
+function treadBetween(a: Line, b: Line): Line {
+  const straight =
+    lineDist([a[0], a[1]], [b[0], b[1]]) + lineDist([a[2], a[3]], [b[2], b[3]]) <=
+    lineDist([a[0], a[1]], [b[2], b[3]]) + lineDist([a[2], a[3]], [b[0], b[1]]);
+  const [b0x, b0y, b1x, b1y] = straight ? b : [b[2], b[3], b[0], b[1]];
+  return [(a[0] + b0x) / 2, (a[1] + b0y) / 2, (a[2] + b1x) / 2, (a[3] + b1y) / 2];
+}
+
+/**
+ * A stair assembled from what a section says about it.
+ *
+ * Every drawn line is a RISER here — the fact is what establishes that — so a
+ * flight of n lines is n-1 treads plus the riser onto whatever is above it, and
+ * a turning step is a flight of two lines: one tread. The chain starts at
+ * `foot` and follows head to nearest foot, because on a stair that turns twice
+ * the top flight finishes directly over the bottom step and a nearest-pair
+ * matcher closes the loop the wrong way round.
+ */
+function factStair(
+  fact: StairFactInput,
+  runs: { level: string; lines: Line[] }[],
+  levelElevation: Record<string, number>,
+): AssembledStair[] {
+  // The same flight drawn on both sheets is one flight; keep the longer drawing.
+  const kept: { lines: Line[]; sheets: Set<string> }[] = [];
+  for (const r of runs) {
+    const as = (lines: Line[]): Flight => ({
+      level: r.level,
+      treads: lines,
+      onBothSheets: false,
+      descends: false,
+      labelled: false,
+    });
+    const dup = kept.find((k) => sameFlight(as(k.lines), as(r.lines)));
+    if (dup) {
+      dup.sheets.add(r.level);
+      if (r.lines.length > dup.lines.length) dup.lines = r.lines;
+    } else kept.push({ lines: r.lines, sheets: new Set([r.level]) });
+  }
+  if (kept.length === 0) throw new Error(`stair fact ${fact.stairId}: no drawn lines inside its outline`);
+
+  // Chain from the foot, turning each flight to face the way it is climbed.
+  const facing = (lines: Line[], from: [number, number]): Line[] =>
+    lineDist(midOf(lines[lines.length - 1]!), from) < lineDist(midOf(lines[0]!), from)
+      ? [...lines].reverse()
+      : lines;
+  const nearestEnd = (k: { lines: Line[] }, p: [number, number]): number =>
+    Math.min(lineDist(midOf(k.lines[0]!), p), lineDist(midOf(k.lines[k.lines.length - 1]!), p));
+  const pool = [...kept];
+  const chain: { lines: Line[]; sheets: Set<string> }[] = [];
+  let from = fact.foot;
+  while (pool.length > 0) {
+    pool.sort((p, q) => nearestEnd(p, from) - nearestEnd(q, from));
+    const next = pool.shift()!;
+    if (chain.length > 0 && nearestEnd(next, from) > LANDING_REACH_FT) {
+      throw new Error(`stair fact ${fact.stairId}: a flight is ${nearestEnd(next, from).toFixed(1)} ft from the last — not one stair`);
+    }
+    const lines = facing(next.lines, from);
+    chain.push({ lines, sheets: next.sheets });
+    from = midOf(lines[lines.length - 1]!);
+  }
+
+  const total = chain.reduce((n, f) => n + f.lines.length, 0);
+  if (fact.risers !== undefined && fact.risers !== total) {
+    throw new Error(
+      `stair fact ${fact.stairId}: the section states ${fact.risers} risers but the plans draw ${total} lines`,
+    );
+  }
+  const riseFt = (fact.topFt - fact.bottomFt) / total;
+  const lowest = Object.entries(levelElevation).sort((a, b) => a[1] - b[1])[0]?.[0];
+
+  const out: AssembledStair[] = [];
+  let below = 0;
+  for (const f of chain) {
+    const treads: Line[] = [];
+    for (let i = 0; i + 1 < f.lines.length; i++) treads.push(treadBetween(f.lines[i]!, f.lines[i + 1]!));
+    out.push({
+      id: "",
+      stairId: fact.stairId,
+      level: fact.level,
+      baseOffsetFt: Number((fact.bottomFt + below * riseFt).toFixed(4)),
+      riseFt: Number(riseFt.toFixed(4)),
+      treads,
+      spansLevels: fact.spansLevels,
+      ...(treads.length === 1 ? { goingFt: lineDist(midOf(f.lines[0]!), midOf(f.lines[1]!)) } : {}),
+      ...(fact.spansLevels && f.sheets.size === 1 && f.sheets.has(lowest ?? "") ? { coveredAbove: true } : {}),
+      risers: f.lines,
+    });
+    below += f.lines.length;
+  }
+  return out;
+}
+
+/** The plain reading: every line a tread, one extra riser per flight. */
+function assemblePlain(
   perSheet: { level: string; runs: StairRun[]; labels: DirectionLabel[] }[],
   levelElevation: Record<string, number>,
   floorToFloorFt: number,

@@ -114,13 +114,20 @@ export const OpeningRef = z.object({
    *
    * Negative is legal here and only here. An opening that crosses a floor line
    * is placed on both stacked walls, and on the upper one its sill is genuinely
-   * below that wall's own floor — D101A opens off a stair landing 4.63 ft below
-   * L2, so it reads -4.63 there and 6.37 on the L1 wall beneath. `wallShape`
-   * already clamps a hole to its wall, so each wall renders its own portion.
+   * below that wall's own floor — D101A opens off a landing 4.2865 ft below L2
+   * (A201 dimensions it), so it reads -4.2865 on the L2 wall over it and 6.7135
+   * on the L1 wall beneath. `wallShape` already clamps a hole to its wall, so
+   * each wall renders its own portion.
    *
    * Omitted everywhere the type's sill is right, which is 61 of 62 placements.
    */
   sill: z.number().optional(),
+  /**
+   * Glazing for THIS placement, overriding the type's — for the same reason as
+   * `sill`. `D-36x84` is the east entrance (A501: full-lite, tempered) and an
+   * interior fire-rated door too, so glass on the type glazes both.
+   */
+  glazed: z.boolean().optional(),
 });
 
 export const WallKind = z.enum([
@@ -288,19 +295,39 @@ export const Railing = z.object({
  * `baseOffsetFt` is what makes a switchback work: the upper flight starts where
  * the lower one finished rather than back at the floor.
  */
-export const Stair = z.object({
-  id: z.string(),
-  /** Flights of one stair share this. */
-  stairId: z.string(),
-  /** The level whose floor `baseOffsetFt` is measured from. */
-  level: z.string(),
-  /** Height of the first tread above that floor. 0 for the first flight. */
-  baseOffsetFt: z.number().default(0),
-  riseFt: z.number().positive(),
-  /** True when this stair carries you between the two levels. */
-  spansLevels: z.boolean().default(false),
-  treads: z.array(z.tuple([z.number(), z.number(), z.number(), z.number()])).min(2),
-});
+export const Stair = z
+  .object({
+    id: z.string(),
+    /** Flights of one stair share this. */
+    stairId: z.string(),
+    /** The level whose floor `baseOffsetFt` is measured from. */
+    level: z.string(),
+    /** Height of the first tread above that floor. 0 for the first flight. */
+    baseOffsetFt: z.number().default(0),
+    riseFt: z.number().positive(),
+    /** True when this stair carries you between the two levels. */
+    spansLevels: z.boolean().default(false),
+    /**
+     * Tread lines, ordered bottom first. Normally two or more; a turning step
+     * between two landings is a flight of ONE tread, and is only possible when
+     * `goingFt` says how deep it is.
+     */
+    treads: z.array(z.tuple([z.number(), z.number(), z.number(), z.number()])).min(1),
+    /**
+     * Depth of one tread, feet. Omitted where tread spacing states it; required
+     * for a single-tread flight, which has no spacing to read.
+     */
+    goingFt: z.number().positive().optional(),
+    /**
+     * The floor above covers this flight, so no opening is cut over it. True of
+     * a flight drawn only on the lower sheet — the upper plan looks down through
+     * every opening, so a flight it does not draw is under its floor.
+     */
+    coveredAbove: z.boolean().default(false),
+  })
+  .refine((s) => s.treads.length >= 2 || s.goingFt !== undefined, {
+    message: "a single-tread flight needs goingFt",
+  });
 
 /**
  * A stairwell joining two levels, as a walkable transition zone.
@@ -336,6 +363,28 @@ export const StairConnection = z.object({
   /** The head of this flight IS the upper floor. False at a mid-stair landing. */
   arrivesAtTop: z.boolean().default(true),
   widthFt: z.number().positive(),
+});
+
+/**
+ * An outdoor landing at an elevation that is neither floor.
+ *
+ * Decks sit at their level's elevation, and the landing outside D101A does not:
+ * A201 dimensions it 4.2865 ft below L2. Drawn on A102, its few deck slivers
+ * were read as L2 deck and rendered across the door's head, with nothing under
+ * its sill. An outline rather than deck rectangles, because the deck raster
+ * barely covers it — the landing is bounded by walls and a stair, not by the
+ * deck-edge lines the raster follows.
+ */
+export const Pad = z.object({
+  id: z.string(),
+  /** Level whose elevation `offsetFt` is measured from. */
+  level: z.string(),
+  /** Height of the walking surface relative to that level, feet. */
+  offsetFt: z.number(),
+  /** Footprint, plan feet, as drawn on the sheet that bounds it. */
+  outline: z.array(Point).min(3),
+  /** Why this elevation. */
+  because: z.string(),
 });
 
 /**
@@ -415,6 +464,7 @@ export const HouseModel = z
     railings: z.array(Railing).default([]),
     stairs: z.array(Stair).default([]),
     stairConnections: z.array(StairConnection).default([]),
+    pads: z.array(Pad).default([]),
   })
   // Referential integrity is part of parsing, not a later step. A dangling
   // reference is a transcription mistake from A501 and must fail loudly.
@@ -475,6 +525,9 @@ export const HouseModel = z
       if (!levels.has(c.toLevel))
         fail(["stairConnections", i, "toLevel"], `unknown level "${c.toLevel}"`);
     });
+    m.pads.forEach((p, i) => {
+      if (!levels.has(p.level)) fail(["pads", i, "level"], `unknown level "${p.level}"`);
+    });
   });
 
 export type Dimension = z.infer<typeof Dimension>;
@@ -488,6 +541,7 @@ export type Roof = z.infer<typeof Roof>;
 export type Railing = z.infer<typeof Railing>;
 export type Stair = z.infer<typeof Stair>;
 export type StairConnection = z.infer<typeof StairConnection>;
+export type Pad = z.infer<typeof Pad>;
 export type OpeningRef = z.infer<typeof OpeningRef>;
 export type HouseModel = z.infer<typeof HouseModel>;
 
@@ -505,4 +559,12 @@ export function effectiveSill(
   ref: Pick<OpeningRef, "sill">,
 ): number | null {
   return ref.sill ?? spec.sill;
+}
+
+/** Whether a placement carries glass: its own word, else its type's. */
+export function effectiveGlazed(
+  spec: Pick<Opening, "glazed">,
+  ref: Pick<OpeningRef, "glazed">,
+): boolean {
+  return ref.glazed ?? spec.glazed;
 }

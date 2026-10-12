@@ -13,7 +13,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { HouseModel } from "../model/schema";
 import { planOffset, type PlanOffset } from "./coords";
-import { withoutStairs, SLAB_THICKNESS_FT } from "./buildFeatures";
+import { withoutDoorways, withoutStairs, SLAB_THICKNESS_FT } from "./buildFeatures";
 
 /** Slab thickness. Thin enough to read as a floor, thick enough to catch light. */
 
@@ -91,7 +91,7 @@ export function buildFloors(model: HouseModel): BuiltFloors {
        * neither trace knows about the other. The upper floor was laid straight
        * across the main stairwell, so the flight arrived under it.
        */
-      const open = withoutStairs(level.slab, model, level.elevation);
+      const open = withoutDoorways(withoutStairs(level.slab, model, level.elevation), model, level.elevation);
       const geo = slabGeometry(open, level.elevation, off);
       if (geo) {
         byLevel[level.id] = geo;
@@ -150,7 +150,7 @@ export function buildFloors(model: HouseModel): BuiltFloors {
       if (rects.length === 0) continue;
       // Cut to match the slab, or the finish plate covers the hole the slab
       // just opened and nothing has changed.
-      const open = withoutStairs(rects, model, level.elevation);
+      const open = withoutDoorways(withoutStairs(rects, model, level.elevation), model, level.elevation);
       if (open.length === 0) continue;
       // A hair above the slab so the finish wins the depth test.
       const geo = slabGeometry(open, level.elevation + 0.02, off);

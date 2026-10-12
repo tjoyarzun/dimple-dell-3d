@@ -218,20 +218,28 @@ describe("floors are opened for the stairs beneath them", () => {
     const l2 = model.levels.find((l) => l.id === "L2")!;
     const open = withoutStairs(l2.slab, model, l2.elevation);
 
-    // The landing between the main stair's two flights, from the model's own
-    // tread lines: the midpoint between the lower flight's last tread and the
-    // upper flight's first.
+    // Each landing of the main stair, from the model's own tread lines: the
+    // point between the lower flight's last tread and the upper flight's first.
     const flights = model.stairs
       .filter((r) => r.stairId === "S1" && r.level === "L1")
       .sort((a, b) => a.baseOffsetFt - b.baseOffsetFt);
-    expect(flights.length).toBe(2);
-    const last = flights[0]!.treads[flights[0]!.treads.length - 1]!;
-    const first = flights[1]!.treads[0]!;
-    const cx = (last[0] + last[2] + first[0] + first[2]) / 4;
-    const cy = (last[1] + last[3] + first[1] + first[3]) / 4;
-
-    expect(covers(l2.slab, cx, cy), "the landing was not under the floor to begin with").toBe(true);
-    expect(covers(open, cx, cy), "floor still covers the landing").toBe(false);
+    expect(flights.length, "a U that turns twice: step, flight, step, flight").toBe(4);
+    let opened = 0;
+    for (let i = 1; i < flights.length; i++) {
+      const last = flights[i - 1]!.treads[flights[i - 1]!.treads.length - 1]!;
+      const first = flights[i]!.treads[0]!;
+      const cx = (last[0] + last[2] + first[0] + first[2]) / 4;
+      const cy = (last[1] + last[3] + first[1] + first[3]) / 4;
+      if (!covers(l2.slab, cx, cy)) continue;
+      if (flights[i - 1]!.coveredAbove || flights[i]!.coveredAbove) {
+        // The west landing is under storage 215: A102 does not draw its step.
+        expect(covers(open, cx, cy), `landing ${i}: storage 215's floor was cut`).toBe(true);
+      } else {
+        expect(covers(open, cx, cy), `landing ${i}: floor still covers it`).toBe(false);
+        opened++;
+      }
+    }
+    expect(opened, "no landing was under the floor to begin with").toBeGreaterThan(0);
   });
 
   it("leaves the lowest floor alone", () => {
@@ -402,8 +410,13 @@ describe("railings", () => {
      *
      * Threshold has room in it — every other rail sits within 0.69 ft of its
      * treads, so 1 ft catches exactly this one. 18,612 vertices with it.
+     *
+     * 15,984 became 18,036 when the main stair gained its turning steps, and
+     * for exactly one reason, checked rail by rail: #3, the guard across the
+     * west mouth of the well, now reads its height off step 1 and is drawn
+     * (2,052 vertices). #12 is still dropped; every other rail is unchanged.
      */
-    expect(built.railings["L1"]!.attributes.position!.count).toBe(15984);
+    expect(built.railings["L1"]!.attributes.position!.count).toBe(18036);
   });
 
   it("drops the two rails that cut through a flat wall's top edge", () => {
@@ -449,8 +462,11 @@ describe("railings", () => {
      * stair 10.3 and 8.1 ft overhead: stray fence panels in the middle of the
      * paving. An omission is honest; a rail at an arbitrary height is not.
      *
-     * Both are matched to a stair, so both go. A rail matched to NO stair
-     * still flattens to the floor, which is right for a terrace guard.
+     * Both are matched to a stair, so both went. #3 no longer needs to: it
+     * sat at the main stair's west turn, which the model now has as a real
+     * step, so its rake reads (flat, on step 1) and it is drawn. #16 remains.
+     * A rail matched to NO stair still flattens to the floor, which is right
+     * for a terrace guard.
      */
     const flatOnGround = model.railings.filter((r) => {
       const stair = stairAlong(model, r.a, r.b, 3, 0.6, r.level);
@@ -461,7 +477,7 @@ describe("railings", () => {
       const run = Math.hypot(r.b[0] - r.a[0], r.b[1] - r.a[1]);
       return run > 0.01 && Math.abs(tops[tops.length - 1]! - tops[0]!) / run > 1.5;
     });
-    expect(flatOnGround).toHaveLength(2);
+    expect(flatOnGround).toHaveLength(1);
   });
 
   it("still finds the two rails whose rake no stair could have", () => {
@@ -473,7 +489,8 @@ describe("railings", () => {
      * A 7"/8" stair is 0.875, so anything past MAX_STAIR_RAKE is a mis-match.
      *
      * Asserted against the model, so it stays meaningful if the railing
-     * extraction changes what it finds.
+     * extraction changes what it finds. There were two; #3 reads now that the
+     * main stair's west turning step exists.
      */
     const steep: string[] = [];
     for (const [i, r] of model.railings.entries()) {
@@ -487,6 +504,6 @@ describe("railings", () => {
       const rake = Math.abs(tops[tops.length - 1]! - tops[0]!) / run;
       if (rake > 1.5) steep.push(`#${i} rake ${rake.toFixed(1)} over ${run.toFixed(1)} ft`);
     }
-    expect(steep).toHaveLength(2);
+    expect(steep).toHaveLength(1);
   });
 });

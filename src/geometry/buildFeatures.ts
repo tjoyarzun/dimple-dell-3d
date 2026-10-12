@@ -7,7 +7,7 @@
  */
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import type { HouseModel, Wall } from "../model/schema";
+import { effectiveSill, type HouseModel, type Wall } from "../model/schema";
 import { frameToPage, frameToWorldXZ, planOffset, planToWorldXZ, type PlanOffset } from "./coords";
 import { nearestTread, rakeProfile, stairAlong, stairProfile } from "./stairHeight";
 
@@ -344,12 +344,13 @@ export function withoutStairs(
   const under = (topFt: number): boolean => topFt <= elevationFt - 0.1;
 
   const treads = model.stairs.filter((run) =>
+    !run.coveredAbove &&
     run.treads.some((_, i) => {
       const level = model.levels.find((l) => l.id === run.level);
       return level ? under(level.elevation + run.baseOffsetFt + (i + 1) * run.riseFt) : false;
     }),
   );
-  const pads = landingQuads(model).filter((l) => under(l.topFt));
+  const pads = landingQuads(model).filter((l) => !l.covered && under(l.topFt));
   if (treads.length === 0 && pads.length === 0) return keep(rects);
 
   const r = rasterOf(rects, 1);
@@ -359,7 +360,7 @@ export function withoutStairs(
   for (const run of treads) {
     const level = model.levels.find((l) => l.id === run.level);
     if (!level) continue;
-    const reach = (flightGoing(run.treads) / 2) * STEP_OVERLAP;
+    const reach = (goingOf(run) / 2) * STEP_OVERLAP;
     run.treads.forEach((t, idx) => {
       if (!under(level.elevation + run.baseOffsetFt + (idx + 1) * run.riseFt)) return;
       const ax = t[0];
@@ -411,6 +412,65 @@ export function withoutStairs(
   return rectsOf(r);
 }
 
+
+/**
+ * A floor with the doorways that pass THROUGH it cut out.
+ *
+ * Almost every opening sits on its own floor and never meets another. D101A
+ * does not: it starts on the main stair's upper landing, 4.29 ft below L2, and
+ * runs 2.71 ft past it — and the L2 slab, which reaches into the wall to meet
+ * the facade, ran straight across the glass at 11 ft. The cut is the opening's
+ * width along its wall and the wall's thickness plus 6" across it.
+ */
+export function withoutDoorways(
+  rects: readonly (readonly [number, number, number, number])[],
+  model: HouseModel,
+  elevationFt: number,
+): [number, number, number, number][] {
+  const keep = (q: readonly (readonly [number, number, number, number])[]) =>
+    q.map((r) => [...r] as [number, number, number, number]);
+  if (rects.length === 0) return [];
+
+  const cuts: { ax: number; ay: number; ux: number; uy: number; len: number; half: number }[] = [];
+  for (const w of model.walls) {
+    const level = model.levels.find((l) => l.id === w.level);
+    const frame = model.frames.find((f) => f.id === w.frame);
+    if (!level || !frame) continue;
+    const a = frameToPage(w.start, frame);
+    const b = frameToPage(w.end, frame);
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (len < 1e-6) continue;
+    const ux = (b[0] - a[0]) / len;
+    const uy = (b[1] - a[1]) / len;
+    for (const o of w.openings) {
+      const spec = model.openings[o.ref];
+      const sill = spec ? effectiveSill(spec, o) : null;
+      if (!spec || sill === null) continue;
+      const lo = level.elevation + sill;
+      if (!(lo < elevationFt - 0.1 && lo + spec.height > elevationFt + 0.1)) continue;
+      cuts.push({ ax: a[0] + ux * o.offset, ay: a[1] + uy * o.offset, ux, uy, len: spec.width, half: w.thickness / 2 + 0.5 });
+    }
+  }
+  if (cuts.length === 0) return keep(rects);
+
+  const r = rasterOf(rects, 1);
+  if (!r) return keep(rects);
+  const G = PAVING_GRID_FT;
+  for (const c of cuts) {
+    for (let j = 0; j < r.h; j++) {
+      for (let i = 0; i < r.w; i++) {
+        const k = j * r.w + i;
+        if (!r.cell[k]) continue;
+        const px = r.x0 + (i + 0.5) * G - c.ax;
+        const py = r.y0 + (j + 0.5) * G - c.ay;
+        const along = px * c.ux + py * c.uy;
+        const across = -px * c.uy + py * c.ux;
+        if (along >= 0 && along <= c.len && Math.abs(across) <= c.half) r.cell[k] = 0;
+      }
+    }
+  }
+  return rectsOf(r);
+}
 
 function rectsGeometry(
   rects: readonly (readonly [number, number, number, number])[],
@@ -785,6 +845,52 @@ function flightGoing(treads: readonly (readonly number[])[]): number {
   return going > 0.1 ? going : TREAD_DEPTH_FT;
 }
 
+/** A flight's tread depth: stated for a single tread, measured otherwise. */
+function goingOf(run: HouseModel["stairs"][number]): number {
+  return run.goingFt ?? flightGoing(run.treads);
+}
+
+/**
+ * Which way a flight climbs, in plan.
+ *
+ * Bottom tread to top tread where there are two. A single turning step has no
+ * second tread, so it climbs across its own line, toward the flight after it —
+ * or away from the one before, at the head of a stair.
+ */
+function travelOf(
+  flight: HouseModel["stairs"][number],
+  prev?: HouseModel["stairs"][number],
+  next?: HouseModel["stairs"][number],
+): [number, number] {
+  const t = flight.treads;
+  if (t.length >= 2) {
+    const a = treadMid(t[0]!);
+    const b = treadMid(t[t.length - 1]!);
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+  }
+  const line = t[0]!;
+  const l = Math.hypot(line[2] - line[0], line[3] - line[1]) || 1;
+  const n: [number, number] = [-(line[3] - line[1]) / l, (line[2] - line[0]) / l];
+  const m = treadMid(line);
+  let toward: [number, number] = m;
+  if (next) toward = treadMid(next.treads[0]!);
+  else if (prev) {
+    const p = treadMid(prev.treads[prev.treads.length - 1]!);
+    toward = [2 * m[0] - p[0], 2 * m[1] - p[1]];
+  }
+  const s = (toward[0] - m[0]) * n[0] + (toward[1] - m[1]) * n[1];
+  return s >= 0 ? n : [-n[0], -n[1]];
+}
+
+/** A tread line moved along the climb by `shiftFt`: the riser at that edge. */
+function riserAt(line: readonly number[], travel: [number, number], shiftFt: number): [number, number][] {
+  return [
+    [line[0]! + travel[0] * shiftFt, line[1]! + travel[1] * shiftFt],
+    [line[2]! + travel[0] * shiftFt, line[3]! + travel[1] * shiftFt],
+  ];
+}
+
 /**
  * The landing where one flight turns into the next.
  *
@@ -799,7 +905,7 @@ function flightGoing(treads: readonly (readonly number[])[]): number {
  * without needing a landing to be stated anywhere in the model.
  */
 /** A landing's footprint and the height of its top surface. */
-interface Landing {
+export interface Landing {
   /** The level whose floor its flights are measured from. */
   level: string;
   /** Absolute elevation of the walking surface, feet. */
@@ -808,6 +914,8 @@ interface Landing {
   riseFt: number;
   /** Plan quad, ordered so it does not cross itself. */
   quad: [number, number][];
+  /** Under the floor above (a flight either side is), so no opening is cut. */
+  covered: boolean;
 }
 
 /**
@@ -818,7 +926,7 @@ interface Landing {
  * be open over the treads. Deriving it twice would mean a floor whose hole
  * stops short of the turn.
  */
-function landingQuads(model: HouseModel): Landing[] {
+export function landingQuads(model: HouseModel): Landing[] {
   const byStair = new Map<string, HouseModel["stairs"]>();
   for (const run of model.stairs) {
     const key = `${run.level}:${run.stairId}`;
@@ -841,6 +949,32 @@ function landingQuads(model: HouseModel): Landing[] {
       if (Math.hypot(upperStart[0] - lowerEnd[0], upperStart[1] - lowerEnd[1]) > LANDING_REACH_FT) {
         continue;
       }
+      const covered = lower.coveredAbove || upper.coveredAbove;
+
+      /*
+       * A QUARTER TURN: the landing is the box between the riser that arrives
+       * on it and the riser that leaves it, in the lower flight's own axes. The
+       * quad below joins tread to tread, which for a turn through 90 degrees
+       * gives a sliver of a triangle across one corner of the landing and
+       * nothing over the rest.
+       */
+      const ta = travelOf(lower, sorted[i - 2], upper);
+      const tb = travelOf(upper, lower, sorted[i + 1]);
+      if (Math.abs(ta[0] * tb[0] + ta[1] * tb[1]) < 0.5) {
+        const pts = [...riserAt(last, ta, goingOf(lower) / 2), ...riserAt(first, tb, -goingOf(upper) / 2)];
+        const us = pts.map((p) => p[0] * ta[0] + p[1] * ta[1]);
+        const vs = pts.map((p) => -p[0] * ta[1] + p[1] * ta[0]);
+        const [u0, u1, v0, v1] = [Math.min(...us), Math.max(...us), Math.min(...vs), Math.max(...vs)];
+        const at = (u: number, v: number): [number, number] => [u * ta[0] - v * ta[1], u * ta[1] + v * ta[0]];
+        out.push({
+          level: level.id,
+          topFt: level.elevation + upper.baseOffsetFt,
+          riseFt: upper.riseFt,
+          quad: [at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)],
+          covered,
+        });
+        continue;
+      }
 
       // Order the quad so it does not cross itself: join each end of the lower
       // tread to the nearer end of the upper one.
@@ -857,6 +991,7 @@ function landingQuads(model: HouseModel): Landing[] {
         topFt: level.elevation + upper.baseOffsetFt,
         riseFt: upper.riseFt,
         quad: straight <= crossed ? [a1, a2, b1, b2] : [a1, a2, b2, b1],
+        covered,
       });
     }
   }
@@ -1008,7 +1143,29 @@ export function buildFeatures(model: HouseModel): BuiltFeatures {
       DECK_THICKNESS_FT,
       off,
     );
-    if (deck) decks[level.id] = deck;
+    /*
+     * Landings between the floors, read as this level's deck but standing at
+     * their own height — the one outside D101A sits 4.29 ft below L2.
+     */
+    const padParts = model.pads
+      .filter((p) => p.level === level.id)
+      .map((p) => {
+        // Same construction as a landing slab: shape in (worldX, -worldZ),
+        // extruded and laid flat, so the outline is not mirrored.
+        const shape = new THREE.Shape();
+        p.outline.forEach((pt, k) => {
+          const [wx, wz] = planToWorldXZ(pt, off);
+          if (k === 0) shape.moveTo(wx, -wz);
+          else shape.lineTo(wx, -wz);
+        });
+        shape.closePath();
+        const geo = new THREE.ExtrudeGeometry(shape, { depth: DECK_THICKNESS_FT, bevelEnabled: false });
+        geo.rotateX(-Math.PI / 2);
+        geo.translate(0, floorY + p.offsetFt - DECK_THICKNESS_FT, 0);
+        return geo;
+      });
+    const deckAll = merge([...(deck ? [deck] : []), ...padParts]);
+    if (deckAll) decks[level.id] = deckAll;
 
     const railParts: THREE.BufferGeometry[] = [];
     for (const r of model.railings) {
@@ -1084,7 +1241,7 @@ export function buildFeatures(model: HouseModel): BuiltFeatures {
     const stepParts: THREE.BufferGeometry[] = [];
     for (const run of model.stairs) {
       if (run.level !== level.id) continue;
-      const going = flightGoing(run.treads);
+      const going = goingOf(run);
       run.treads.forEach((t, i) => {
         // Every flight climbs from treads[0]. `baseOffsetFt` carries the height
         // reached by the flight below, so a switchback's upper flight starts at

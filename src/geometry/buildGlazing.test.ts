@@ -21,6 +21,7 @@ import { wallTop } from "./buildWalls";
 import { planOffset } from "./coords";
 import { loadModel } from "../model/loadModel";
 import type { HouseModel } from "../model/schema";
+import { effectiveGlazed } from "../model/schema";
 import { DOORS, parseFeetInches } from "../../tools/data/a501-schedules";
 
 const house = loadModel();
@@ -101,20 +102,27 @@ describe("which doors are glazed", () => {
 
 describe("buildGlazing", () => {
   it("puts glass in every window and in the glazed doors, and nowhere else", () => {
-    const withoutRefs = (drop: (s: HouseModel["openings"][string]) => boolean) => ({
+    // Glass is the PLACEMENT's word over its type's (D101A shares D-36x84 with
+    // an interior fire-rated door), so the filter has to ask the placement.
+    const withoutRefs = (
+      drop: (
+        s: HouseModel["openings"][string],
+        o: HouseModel["walls"][number]["openings"][number],
+      ) => boolean,
+    ) => ({
       ...house,
       walls: house.walls.map((w) => ({
         ...w,
         openings: w.openings.filter((o) => {
           const s = house.openings[o.ref];
-          return !s || !drop(s);
+          return !s || !drop(s, o);
         }),
       })),
     });
 
     expect(paneCount(house)).toBeGreaterThan(0);
     // Strip everything the model marks as glass-carrying: no panes may survive.
-    expect(paneCount(withoutRefs((s) => s.kind === "window" || s.glazed))).toBe(0);
+    expect(paneCount(withoutRefs((s, o) => s.kind === "window" || effectiveGlazed(s, o)))).toBe(0);
     // Strip only the windows: the bi-fold and slider must still be there.
     expect(paneCount(withoutRefs((s) => s.kind === "window"))).toBeGreaterThan(0);
   });
@@ -137,7 +145,7 @@ describe("buildGlazing", () => {
         ...w,
         openings: w.openings.filter((o) => {
           const s = house.openings[o.ref];
-          return s?.kind === "door" && !s.glazed;
+          return s?.kind === "door" && !effectiveGlazed(s, o);
         }),
       })),
     };

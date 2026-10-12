@@ -31,6 +31,8 @@ export interface UndrawnDoor {
    * 3'-0" x 7'-0" doors that sit on their floors at 0. See `OpeningRef.sill`.
    */
   sillFt: number;
+  /** Glass in this door, overriding its size-keyed type. See `OpeningRef.glazed`. */
+  glazed?: boolean;
   /** Why this wall, this offset and this sill. */
   because: string;
 }
@@ -62,18 +64,14 @@ export const UNDRAWN_DOORS: UndrawnDoor[] = [
    * So the sill is 4.2865 ft below L2, which is 11 - 4.2865 = 6.7135 ft above
    * L1's floor, and the head is 13.7135 — 2.7135 ft above L2's floor.
    *
-   * WHAT IS STILL MISSING. Only the lower 4.29 ft of this door has a wall to
-   * be cut into. `wallShape` clamps the hole to its wall, so W-L1-522x280-070
-   * holds 6.7135..10.98 and the remaining 2.71 ft needs an L2 wall spanning
-   * the same gap — which does not exist, because wall detection correctly
-   * refused to bridge a 3 ft opening. Synthesising that header wall is the
-   * "host walls for orphan doors" work, not this entry's job.
+   * THE WALL OVER IT. Only the lower 4.29 ft of this door sits in its L1
+   * wall; the top 2.71 ft is in L2's, which A102 draws stopping at the door's
+   * edge — so the build extends that L2 wall across the gap and cuts the door's
+   * upper part into it. See "the wall over an undrawn door" in 10-dxf-model.ts.
    *
-   * The door renders unglazed. A501 calls it SINGLE - SWINGING FULL-LITE with
-   * tempered glass, but `glazed` lives on the size-keyed type and `D-36x84`
-   * matches three A501 rows (D101A, D115 exterior; D217B interior), so
-   * glazing it here would put glass in an interior fire-rated door too. An
-   * unglazed opening is the honest reading — door leaves are not modelled.
+   * GLASS. A501 calls it SINGLE - SWINGING FULL-LITE, tempered. `D-36x84` also
+   * matches D115 and the interior fire-rated D217B, so the glass is set on this
+   * placement rather than on the shared type.
    */
   {
     mark: "D101A",
@@ -81,6 +79,7 @@ export const UNDRAWN_DOORS: UndrawnDoor[] = [
     ref: "D-36x84",
     offsetFt: 4.4542,
     sillFt: 6.7135,
+    glazed: true,
     because:
       "A102 draws a 3.0000 ft gap (7 face lines, zero spread) at t 4.4542..7.4542 with the " +
       "D101A tag inside it; A201 dimensions the landing 4.2865 ft below the SECOND LEVEL datum.",
