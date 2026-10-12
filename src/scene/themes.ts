@@ -417,7 +417,7 @@ function swatchesOf(finishOf: Readonly<Record<string, string>>, take = 5): strin
  * other. Its finishes are read from `defaultScheme` rather than duplicated, so
  * the list and the opening frame cannot disagree.
  *
- * FINISHES AND ROOF ONLY. `defaultScheme` also carries 46 pieces of furniture,
+ * FINISHES AND ROOF ONLY. `defaultScheme` also carries furniture (57 pieces),
  * and every other entry in this list leaves furniture alone — a scheme button
  * that quietly rearranged the rooms would be the one destructive control in
  * the panel.
@@ -427,7 +427,7 @@ export function shippedScheme(model: HouseModel): FixedScheme {
   return {
     id: "shipped",
     label: "Original",
-    note: "Charcoal and larch over fiber cement — the scheme this model opens with",
+    note: "Fiber cement and white stucco, charcoal, teak and steel — the scheme this model opens with",
     swatches: swatchesOf(scheme.finishOf),
     finishOf: scheme.finishOf,
     roofFinish: scheme.roofFinish,

@@ -238,7 +238,7 @@ describe("the shipped scheme", () => {
   });
 
   it("carries no furniture, because a scheme button must not rearrange rooms", () => {
-    // `defaultScheme` has 46 pieces; a FixedScheme deliberately has no way to
+    // `defaultScheme` has 57 pieces; a FixedScheme deliberately has no way to
     // express them, so the type is what stops this rather than a convention.
     expect(defaultScheme(model).furniture.length).toBeGreaterThan(0);
     expect(shipped).not.toHaveProperty("furniture");

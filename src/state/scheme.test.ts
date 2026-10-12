@@ -480,8 +480,10 @@ describe("the shipped default scheme", () => {
     const report = { exact: 0, remapped: 0, dropped: 0 };
     const scheme = fromWire(DEFAULT_SCHEME_WIRE, model, report);
     expect(report.dropped, "the shipped default names walls this model does not have").toBe(0);
+    // Tommys v4 - Final: 90 walls as saved, less two interior partitions that
+    // `buildWalls` never paints, so the entries could not be seen or undone.
     expect(Object.keys(scheme.finishOf).length).toBe(88);
-    expect(scheme.furniture).toHaveLength(46);
+    expect(scheme.furniture).toHaveLength(57);
   });
 
   it("puts furniture on both levels, so either level shows something", () => {
@@ -509,7 +511,7 @@ describe("the shipped default scheme", () => {
 
   it("is too large for a share link, and that is a deliberate trade", () => {
     /*
-     * 88 painted walls plus 46 pieces of furniture does not fit the 6 KB URL
+     * 88 painted walls plus 57 pieces of furniture does not fit the 6 KB URL
      * ceiling; 30 pieces would, at 5,207 characters. The alternative was to
      * trim the arrangement until it fitted, which means deleting work someone
      * did — so the furniture stays and "Copy link" degrades the way it already
