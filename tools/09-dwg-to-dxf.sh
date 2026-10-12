@@ -30,6 +30,10 @@ convert() { # <source basename> <output stem>
   local src="$SRC/$1.dwg" dst="$OUT/$2.dxf"
   if [ ! -f "$src" ]; then echo "  missing: $1.dwg" >&2; return 1; fi
   echo "  $1.dwg -> out/$2.dxf"
+  # dwg2dxf REFUSES to overwrite ("WRITE ERROR") and still exits 0, and the
+  # size check below cannot tell a stale file from a fresh one. Without this
+  # the script silently keeps last month's DXF when the DWG set is reissued.
+  rm -f "$dst"
   # LibreDWG warns loudly on AC1032; only a non-zero exit is fatal.
   dwg2dxf -o "$dst" "$src" >/dev/null 2>&1 || {
     echo "    (dwg2dxf reported errors; checking output)" >&2
@@ -37,17 +41,28 @@ convert() { # <source basename> <output stem>
   if [ ! -s "$dst" ]; then echo "    FAILED: no output for $1" >&2; return 1; fi
 }
 
-convert "A101 - FIRST LEVEL FLOOR PLAN"  a101
-convert "A102 - SECOND LEVEL FLOOR PLAN" a102
-convert "A103 - ROOF PLAN"               a103
-convert "A301 - BUILDING SECTIONS"       a301
-# Reflected ceiling plans: the only source for per-room ceiling heights.
-convert "A401 - FIRST LEVEL REFLECTED CEILING PLAN"  a401
-convert "A402 - SECOND LEVEL REFLECTED CEILING PLAN" a402
-# Site plan: states the retaining-wall heights (36" and 42" minimum), which is
-# what keeps the walls at the garage and the east stairs from standing full
-# storey height.
-convert "A002 - SITE PLAN"               a002
+# The whole set. The stem is the sheet code lowercased — A101 becomes a101 —
+# which is what 10-dxf-model.ts already reads, so converting everything does not
+# rename anything it depends on.
+#
+# Which sheets carry what, for whoever reads this next:
+#   a101/a102  the floor plans, the source of walls, rooms and openings
+#   a401/a402  reflected ceiling plans, the only source of per-room ceiling heights
+#   a002       site plan; states the retaining-wall heights (36" and 42" minimum),
+#              which keeps the garage and east-stair walls below full storey height
+#   a201/a202  exterior elevations, where sills and heads are read off the datums
+#   a501       the room finish, window and door schedules
+failed=""
+for src in "$SRC"/*.dwg; do
+  base="$(basename "$src" .dwg)"
+  stem="$(printf '%s' "${base%% *}" | tr '[:upper:]' '[:lower:]')"
+  convert "$base" "$stem" || failed="$failed $stem"
+done
 
 echo
 ls -la "$OUT"/*.dxf
+if [ -n "$failed" ]; then
+  echo >&2
+  echo "FAILED to convert:$failed" >&2
+  exit 1
+fi
