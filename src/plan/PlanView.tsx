@@ -29,6 +29,8 @@ import {
 import type { HouseModel, Point } from "../model/schema";
 import { frameToPage } from "../geometry/coords";
 import { planProjection, type PlanProjection } from "./projection";
+import { outline } from "./outline";
+import { closeSeams, withoutStairs } from "../geometry/buildFeatures";
 import { formatFeetInches } from "../model/format";
 
 export interface PlanViewProps {
@@ -156,6 +158,24 @@ export function PlanView({
   }, [model, level, proj, showPlanDimensions, minDimensionFt]);
 
   const slab = model.levels.find((l) => l.id === level);
+  /*
+   * The deck exactly as the 3D view builds it — seams closed, stair openings
+   * cut — so a piece placed inside this outline stands on deck in 3D.
+   */
+  const deck = useMemo(
+    () => (slab ? withoutStairs(closeSeams(slab.deck), model, slab.elevation) : []),
+    [model, slab],
+  );
+  const deckEdge = useMemo(
+    () =>
+      outline(deck)
+        .map(
+          ([x0, y0, x1, y1]) =>
+            `M${proj.toSvg([x0, y0]).join(",")}L${proj.toSvg([x1, y1]).join(",")}`,
+        )
+        .join(""),
+    [deck, proj],
+  );
 
   /*
    * Zoom and pan, by narrowing the viewBox.
@@ -360,6 +380,25 @@ export function PlanView({
             className="fill-neutral-200/70"
           />
         ))}
+
+        {/* Deck, with its edge drawn so furniture can be placed to it. */}
+        {deck.map(([x, y, w, h], i) => (
+          <polygon
+            key={`k${i}`}
+            points={(
+              [
+                [x, y],
+                [x + w, y],
+                [x + w, y + h],
+                [x, y + h],
+              ] as [number, number][]
+            )
+              .map((c) => proj.toSvg(c).join(","))
+              .join(" ")}
+            className="fill-amber-100/80"
+          />
+        ))}
+        <path d={deckEdge} fill="none" strokeWidth={0.1 * k} className="stroke-amber-700" />
 
         {/* Driveway, on the level it meets. Polygons for the same reason the slab
           is: the projection rotates, so a plan-aligned rect is a diamond here. */}
