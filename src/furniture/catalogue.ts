@@ -447,6 +447,24 @@ export const CATALOGUE: CatalogueItem[] = [
   },
 
 
+  // ── Outdoor ─────────────────────────────────────────────────────────────
+  // Teak is the house's own cladding color; charcoal aluminum, concrete and
+  // stainless are the modern deck palette. Grill sizes are a typical 3-burner
+  // cart (Weber Genesis class) and a 36 in counter with its hood up.
+  { kind: "out-grill", label: "Gas grill", category: "Outdoor", size: [ft(60), ft(26)], heightFt: ft(47), color: "#3a3d40", roughness: 0.4, metalness: 0.5 },
+  { kind: "out-grill-island", label: "Outdoor kitchen with grill", category: "Outdoor", size: [ft(96), ft(30)], heightFt: ft(48), color: "#8f8a83" },
+  { kind: "out-sofa", label: "Outdoor sofa", category: "Outdoor", size: [ft(84), ft(34)], heightFt: ft(28), color: "#c9c3b6" },
+  { kind: "out-lounge-chair", label: "Outdoor lounge chair", category: "Outdoor", size: [ft(32), ft(34)], heightFt: ft(28), color: "#c9c3b6" },
+  { kind: "out-sun-lounger", label: "Sun lounger", category: "Outdoor", size: [ft(28), ft(78)], heightFt: ft(32), color: "#d8d3c8" },
+  { kind: "out-coffee-table", label: "Concrete coffee table", category: "Outdoor", size: [ft(48), ft(28)], heightFt: ft(15), color: "#b9b5ae" },
+  { kind: "out-side-table", label: "Concrete side table", category: "Outdoor", size: [ft(18), ft(18)], heightFt: ft(18), color: "#b9b5ae" },
+  { kind: "out-fire-table", label: "Gas fire table", category: "Outdoor", size: [ft(52), ft(32)], heightFt: ft(20), color: "#55585b" },
+  { kind: "out-dining-6", label: "Outdoor dining table", category: "Outdoor", size: [ft(84), ft(40)], heightFt: ft(30), color: "#a97a41" },
+  { kind: "out-dining-chair", label: "Outdoor dining chair", category: "Outdoor", size: [ft(22), ft(24)], heightFt: ft(32), color: "#c9c3b6" },
+  { kind: "out-umbrella", label: "Cantilever umbrella", category: "Outdoor", size: [ft(120), ft(120)], heightFt: ft(102), color: "#d8d3c8" },
+  { kind: "out-planter", label: "Tall planter", category: "Outdoor", size: [ft(24), ft(24)], heightFt: ft(48), color: "#9d9891" },
+  { kind: "out-hot-tub", label: "Hot tub", category: "Outdoor", size: [ft(90), ft(90)], heightFt: ft(36), color: "#6b5d50" },
+
   {
     kind: "box",
     label: "Blank box",

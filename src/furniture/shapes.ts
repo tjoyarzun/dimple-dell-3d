@@ -792,6 +792,120 @@ function drum(): Part[] {
   return [{ at: [0, 0.5, 0], size: [1, 1, 1], shade: 0.1, round: "y" }];
 }
 
+/* ── outdoor ─────────────────────────────────────────────────────────── */
+
+/** Teak, the same as the house's composite cladding, for outdoor frames. */
+const TEAK = "#a97a41";
+/** Brushed stainless, for grill lids and doors. */
+const STAINLESS = "#c7c9cc";
+
+/**
+ * A teak frame on legs with a seat and back cushion. `seatTop` is the cushion's
+ * top as a fraction of the height: about 14 in on a 28 in lounge piece, 18 in
+ * on a 32 in dining chair, which has no arms so it can pull in to the table.
+ */
+function teakChair(seatTop = 0.47, arms = true): Part[] {
+  const frame = seatTop - 0.27;
+  const legH = frame - 0.05;
+  const back = 0.86 - legH;
+  const out: Part[] = [
+    { at: [0, frame, 0.04], size: [1, 0.1, 0.92], color: TEAK },
+    { at: [0, seatTop - 0.11, 0.08], size: [0.84, 0.22, 0.76], shade: 0.15 },
+    { at: [0, legH + back / 2, -0.46], size: [1, back, 0.08], color: TEAK },
+    { at: [0, (seatTop + 0.88) / 2, -0.35], size: [0.84, 0.88 - seatTop, 0.14], shade: 0.25 },
+  ];
+  for (const x of [-0.46, 0.46]) {
+    if (arms) out.push({ at: [x, seatTop - 0.05, 0.04], size: [0.08, 0.34, 0.92], color: TEAK });
+    for (const z of [-0.42, 0.44]) out.push({ at: [x, legH / 2, z], size: [0.06, legH, 0.06], color: TEAK });
+  }
+  return out;
+}
+
+/** Flat on legs, with its back raised at -z in three steps. */
+function sunLounger(): Part[] {
+  const out: Part[] = [
+    { at: [0, 0.34, 0], size: [1, 0.08, 1], color: TEAK },
+    { at: [0, 0.44, 0.14], size: [0.9, 0.12, 0.7], shade: 0.2 },
+  ];
+  for (const [z, h] of [[-0.25, 0.18], [-0.34, 0.34], [-0.43, 0.52]] as const) {
+    out.push({ at: [0, 0.38 + h / 2, z], size: [0.9, h, 0.1], shade: 0.2 });
+  }
+  for (const x of [-0.44, 0.44]) {
+    for (const z of [-0.44, 0.44]) out.push({ at: [x, 0.15, z], size: [0.08, 0.3, 0.04], color: TEAK });
+  }
+  return out;
+}
+
+/** Cart, side shelves and a round stainless lid. */
+function gasGrill(): Part[] {
+  const out: Part[] = [
+    { at: [0, 0.31, 0], size: [0.62, 0.54, 0.8], shade: -0.1 },
+    { at: [0, 0.31, 0.41], size: [0.56, 0.46, 0.02], color: STAINLESS },
+    { at: [0, 0.68, 0], size: [0.62, 0.2, 0.84], shade: -0.2 },
+    { at: [0, 0.86, -0.02], size: [0.6, 0.26, 0.8], round: "x", color: STAINLESS },
+    { at: [0, 0.83, 0.46], size: [0.4, 0.03, 0.04], round: "x", shade: -0.4 },
+    { at: [0, 0.02, 0], size: [0.62, 0.04, 0.8], shade: -0.4 },
+  ];
+  for (const x of [-0.42, 0.42]) out.push({ at: [x, 0.66, 0], size: [0.16, 0.04, 0.8], shade: 0.1 });
+  return out;
+}
+
+/** A stone counter at 36 in with a built-in grill and its hood above it. */
+function grillIsland(_size: Footprint, heightFt: number): Part[] {
+  const counter = 3 / heightFt;
+  return [
+    { at: [0, (counter - 0.06) / 2, -0.02], size: [1, counter - 0.06, 0.96], shade: -0.05 },
+    { at: [0, counter - 0.03, 0], size: [1, 0.06, 1], color: QUARTZITE },
+    { at: [-0.12, counter + (1 - counter) / 2, -0.02], size: [0.36, 1 - counter, 0.7], round: "x", color: STAINLESS },
+    { at: [-0.12, counter * 0.5, 0.48], size: [0.34, counter * 0.6, 0.04], color: STAINLESS },
+    { at: [0.3, counter * 0.5, 0.48], size: [0.3, counter * 0.6, 0.04], shade: 0.1 },
+  ];
+}
+
+/** A low concrete block with a slab top. */
+function plinthTable(): Part[] {
+  return [
+    { at: [0, 0.9, 0], size: [1, 0.2, 1], shade: 0.1 },
+    { at: [0, 0.4, 0], size: [0.86, 0.8, 0.86], shade: -0.08 },
+  ];
+}
+
+/** A low table with a burner of fire glass and a flame. */
+function fireTable(): Part[] {
+  return [
+    { at: [0, 0.42, 0], size: [0.94, 0.84, 0.94], shade: -0.05 },
+    { at: [0, 0.88, 0], size: [1, 0.12, 1], shade: 0.15 },
+    { at: [0, 0.94, 0], size: [0.5, 0.02, 0.3], color: "#3b6e8f" },
+    { at: [0, 0.97, 0], size: [0.4, 0.06, 0.16], round: "blob", color: "#f08a24" },
+  ];
+}
+
+/** Weighted base to one side, a mast, and the canopy over the middle. */
+function cantileverUmbrella(): Part[] {
+  return [
+    { at: [-0.4, 0.02, 0], size: [0.2, 0.04, 0.2], shade: -0.5 },
+    { at: [-0.44, 0.45, 0], size: [0.02, 0.86, 0.02], round: "y", color: "#3a3d40" },
+    { at: [-0.22, 0.88, 0], size: [0.44, 0.02, 0.02], round: "x", color: "#3a3d40" },
+    { at: [0, 0.92, 0], size: [1, 0.16, 1], round: "blob" },
+  ];
+}
+
+/** A tall concrete planter with a plant in it. */
+function planter(): Part[] {
+  return [
+    { at: [0, 0.3, 0], size: [1, 0.6, 1] },
+    { at: [0, 0.8, 0], size: [0.9, 0.4, 0.9], round: "blob", color: "#5f7d4e" },
+  ];
+}
+
+/** A square shell with water inset in its top. */
+function hotTub(): Part[] {
+  return [
+    { at: [0, 0.48, 0], size: [1, 0.96, 1], shade: -0.1 },
+    { at: [0, 0.98, 0], size: [0.84, 0.04, 0.84], color: "#7fb6c9" },
+  ];
+}
+
 /**
  * Which recipe each kind uses.
  *
@@ -879,6 +993,20 @@ const RECIPES: Record<string, (size: Footprint, heightFt: number) => Part[]> = {
   "car-pilot-2008": () => car(),
   "car-4runner-2018": () => car(),
   "car-pickup": () => car(true),
+
+  "out-grill": gasGrill,
+  "out-grill-island": grillIsland,
+  "out-sofa": () => teakChair(),
+  "out-lounge-chair": () => teakChair(),
+  "out-sun-lounger": sunLounger,
+  "out-coffee-table": plinthTable,
+  "out-side-table": drum,
+  "out-fire-table": fireTable,
+  "out-dining-6": () => table(0.06, 0.04),
+  "out-dining-chair": () => teakChair(0.56, false),
+  "out-umbrella": cantileverUmbrella,
+  "out-planter": planter,
+  "out-hot-tub": hotTub,
 };
 
 /** The unit box, for anything without a recipe. */
