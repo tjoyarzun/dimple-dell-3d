@@ -461,6 +461,7 @@ export const CATALOGUE: CatalogueItem[] = [
   { kind: "out-fire-table", label: "Gas fire table", category: "Outdoor", size: [ft(52), ft(32)], heightFt: ft(20), color: "#55585b" },
   { kind: "out-dining-6", label: "Outdoor dining table", category: "Outdoor", size: [ft(84), ft(40)], heightFt: ft(30), color: "#a97a41" },
   { kind: "out-dining-chair", label: "Outdoor dining chair", category: "Outdoor", size: [ft(22), ft(24)], heightFt: ft(32), color: "#c9c3b6" },
+  { kind: "out-folding-chair", label: "Wood folding chair", category: "Outdoor", size: [ft(18), ft(20)], heightFt: ft(32), color: "#a97a41" },
   { kind: "out-umbrella", label: "Cantilever umbrella", category: "Outdoor", size: [ft(120), ft(120)], heightFt: ft(102), color: "#d8d3c8" },
   { kind: "out-planter", label: "Tall planter", category: "Outdoor", size: [ft(24), ft(24)], heightFt: ft(48), color: "#9d9891" },
   { kind: "out-hot-tub", label: "Hot tub", category: "Outdoor", size: [ft(90), ft(90)], heightFt: ft(36), color: "#6b5d50" },

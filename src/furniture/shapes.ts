@@ -821,6 +821,21 @@ function teakChair(seatTop = 0.47, arms = true): Part[] {
   return out;
 }
 
+/** All wood, no cushion: a slat seat, slat back, and legs that run up into the back. */
+function foldingChair(): Part[] {
+  const out: Part[] = [
+    { at: [0, 0.55, 0.04], size: [0.88, 0.04, 0.76], shade: 0.1 },
+    { at: [0, 0.12, 0], size: [0.84, 0.03, 0.03], shade: -0.2 },
+  ];
+  for (const y of [0.72, 0.82, 0.92]) out.push({ at: [0, y, -0.42], size: [0.88, 0.06, 0.04], shade: 0.1 });
+  for (const x of [-0.45, 0.45]) {
+    out.push({ at: [x, 0.5, -0.42], size: [0.06, 1, 0.05], shade: -0.15 });
+    out.push({ at: [x * 0.92, 0.27, 0.42], size: [0.05, 0.54, 0.05], shade: -0.15 });
+    out.push({ at: [x * 0.94, 0.52, 0], size: [0.04, 0.04, 0.84], shade: -0.15 });
+  }
+  return out;
+}
+
 /** Flat on legs, with its back raised at -z in three steps. */
 function sunLounger(): Part[] {
   const out: Part[] = [
@@ -1004,6 +1019,7 @@ const RECIPES: Record<string, (size: Footprint, heightFt: number) => Part[]> = {
   "out-fire-table": fireTable,
   "out-dining-6": () => table(0.06, 0.04),
   "out-dining-chair": () => teakChair(0.56, false),
+  "out-folding-chair": foldingChair,
   "out-umbrella": cantileverUmbrella,
   "out-planter": planter,
   "out-hot-tub": hotTub,
