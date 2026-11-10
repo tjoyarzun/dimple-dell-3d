@@ -99,7 +99,7 @@ and keep the remote private.
 | Decision | Choice |
 |---|---|
 | Fidelity | Clean whitebox + flat materials. **Not** photoreal — no PBR maps, no HDRI, no post-processing. |
-| Interior | Shell, openings, stairs — **no casework and no fixtures.** Furniture IS in scope, but as a placement tool, not as modelled joinery: catalogue pieces at real sizes (kitchen cabinetry included), placed by you in the plan and drawn as blocks. Nothing about furniture comes from the drawings, and nothing in the furniture layer may claim to. |
+| Interior | Shell, openings, stairs — **no casework and no fixtures.** Furniture IS in scope, but as a placement tool, not as modelled joinery: catalogue pieces at real sizes (kitchen cabinetry included), placed by you in the 3D view's top-down edit mode and drawn as blocks. Nothing about furniture comes from the drawings, and nothing in the furniture layer may claim to. |
 | Site | House + decks + stairs + railings on a stepped ground pad. No topography, no landscaping. |
 | Physics | None. Collision is 2D circle-vs-segment per level. No rigid-body engine. |
 | Openings | Extrusion holes via `THREE.Shape` + `THREE.Path`. **No CSG library.** |

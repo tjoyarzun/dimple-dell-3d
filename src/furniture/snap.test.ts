@@ -4,7 +4,7 @@
  * 80 and 10.2 degrees, so a wall-parallel angle is never a round number.
  */
 import { describe, it, expect } from "vitest";
-import { snapRotation } from "./FurnitureLayer";
+import { snapRotation } from "./edit";
 import { loadModel } from "../model/loadModel";
 
 /** Every bearing a wall of this building runs at. */

@@ -43,8 +43,8 @@ export interface ControlsProps {
   onSunAzimuth: (v: number) => void;
   onSunElevation: (v: number) => void;
 
-  planLevel: string | null;
-  onPlanLevel: (id: string | null) => void;
+  /** Look straight down at one floor and add, move and size furniture. */
+  onEditFurniture: () => void;
 
   walkSupported: boolean;
   walkLevel: string | null;
@@ -86,8 +86,7 @@ export function Controls(props: ControlsProps) {
     sunElevation,
     onSunAzimuth,
     onSunElevation,
-    planLevel,
-    onPlanLevel,
+    onEditFurniture,
     walkSupported,
     walkLevel,
     onWalkLevel,
@@ -168,21 +167,18 @@ export function Controls(props: ControlsProps) {
           </Segmented>
         </Group>
 
-        <Group label="Plan">
-          <Segmented>
-            {model.levels.map((l) => (
-              <Pill
-                key={l.id}
-                tone="sky"
-                active={planLevel === l.id}
-                onClick={() => onPlanLevel(planLevel === l.id ? null : l.id)}
-                title="Measurements and furniture"
-              >
-                {l.id}
-              </Pill>
-            ))}
-          </Segmented>
-        </Group>
+        <Action
+          tone="sky"
+          onClick={onEditFurniture}
+          disabled={walkLevel !== null}
+          title={
+            walkLevel !== null
+              ? "Leave the walkthrough first"
+              : "Look down at one floor to add, move and size furniture"
+          }
+        >
+          Edit furniture
+        </Action>
 
         {walkSupported ? (
           <Group label="Walk">

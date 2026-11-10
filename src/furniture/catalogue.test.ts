@@ -5,7 +5,7 @@
  */
 import { describe, it, expect } from "vitest";
 import { CATALOGUE, CATALOGUE_BY_KIND } from "./catalogue";
-import { cornersOf } from "./FurnitureLayer";
+import { cornersOf } from "./edit";
 
 describe("furniture catalogue", () => {
   it("has unique kinds", () => {

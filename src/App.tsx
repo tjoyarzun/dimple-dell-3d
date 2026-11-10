@@ -25,11 +25,8 @@ import {
   Action,
   IconButton,
   CloseIcon,
-  ExpandIcon,
 } from "./ui/primitives";
-import { PlanView } from "./plan/PlanView";
-import { FurniturePanel } from "./furniture/FurniturePanel";
-import { FurnitureLayer } from "./furniture/FurnitureLayer";
+import { FurnitureCatalogue, SelectedPiece } from "./furniture/FurniturePanel";
 import { CATALOGUE_BY_KIND } from "./furniture/catalogue";
 import { FinishPalette } from "./ui/FinishPalette";
 import { isFixedScheme, themeFinishes, type SchemeChoice } from "./scene/themes";
@@ -143,18 +140,17 @@ function Viewer({ model }: { model: HouseModel }) {
   const compassDial = useRef<SVGGElement>(null);
   const [stats, setStats] = useState({ wallCount: 0, meshCount: 0 });
   const [showRooms, setShowRooms] = useState(false);
-  const [planLevel, setPlanLevel] = useState<string | null>(null);
   /*
-   * Measurements start OFF.
+   * The floor whose furniture is being edited, or null.
    *
-   * 178 dimension strings with their extension lines is the right thing when
-   * you are checking a span and the wrong thing when you are placing a sofa,
-   * which is what the plan is open for most of the time. Room NAMES stay on
-   * regardless — those are labels, not measurements, and without them you
-   * cannot tell which room you are dragging into.
+   * This replaced the L1/L2 plan panels: a separate 2D drawing with every
+   * dimension on the sheet, when all anyone did there was add, move and size
+   * furniture. Editing now happens in the 3D view itself, looking straight
+   * down at one floor — see `startEdit`.
    */
-  const [showPlanDims, setShowPlanDims] = useState(false);
-  const [showDerived, setShowDerived] = useState(false);
+  const [editLevel, setEditLevel] = useState<string | null>(null);
+  /** Asks the scene where the camera is looking, so a new piece lands in view. */
+  const viewCentre = useRef<(() => [number, number] | null) | null>(null);
   /*
    * The scheme, with its history.
    *
@@ -187,7 +183,6 @@ function Viewer({ model }: { model: HouseModel }) {
   const [copied, setCopied] = useState<string | null>(null);
   const [selectedPiece, setSelectedPiece] = useState<string | null>(null);
   const [showClearance, setShowClearance] = useState(true);
-  const [planWide, setPlanWide] = useState(false);
   const [showCatalogue, setShowCatalogue] = useState(false);
   // Collapsed inside the oyarzun.com iframe: a visitor should land on the
   // house, not on a card of switches sitting over it. One click reopens it.
@@ -217,17 +212,19 @@ function Viewer({ model }: { model: HouseModel }) {
   const addPiece = useCallback(
     (kind: string) => {
       const item = CATALOGUE_BY_KIND.get(kind);
-      const level = planLevel ?? model.levels[0]!.id;
+      const level = editLevel ?? model.levels[0]!.id;
       if (!item) return;
-      // Land it in the middle of this level's floor, where it is certainly
-      // visible and easy to grab, rather than at the plan origin.
+      // Land it in the middle of the view, where you are looking and can grab
+      // it; failing that, the middle of the floor rather than the plan origin.
       const rects = model.levels.find((l) => l.id === level)?.slab ?? [];
-      const at: [number, number] = rects.length
-        ? [
-            rects.reduce((s2, r) => s2 + r[0] + r[2] / 2, 0) / rects.length,
-            rects.reduce((s2, r) => s2 + r[1] + r[3] / 2, 0) / rects.length,
-          ]
-        : [0, 0];
+      const at: [number, number] =
+        viewCentre.current?.() ??
+        (rects.length
+          ? [
+              rects.reduce((s2, r) => s2 + r[0] + r[2] / 2, 0) / rects.length,
+              rects.reduce((s2, r) => s2 + r[1] + r[3] / 2, 0) / rects.length,
+            ]
+          : [0, 0]);
       const id = `${kind}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
       editScheme((s2) => ({
         ...s2,
@@ -238,7 +235,7 @@ function Viewer({ model }: { model: HouseModel }) {
       }));
       setSelectedPiece(id);
     },
-    [model.levels, planLevel, editScheme],
+    [model.levels, editLevel, editScheme],
   );
 
   const updatePiece = useCallback(
@@ -558,8 +555,6 @@ function Viewer({ model }: { model: HouseModel }) {
     setRecentreNonce((n) => n + 1);
   }, []);
 
-
-
   /*
    * The roof takes one covering for the whole mesh, so this is a single value
    * rather than an entry in `finishOf`. Undefined means the model's default.
@@ -650,6 +645,47 @@ function Viewer({ model }: { model: HouseModel }) {
     [revealLevel],
   );
 
+  /*
+   * Editing furniture: one floor on its own, roof off, camera straight down.
+   *
+   * What it changes is remembered on the way in and put back by Done, so a
+   * round trip leaves the levels and roof as you had them. The camera does
+   * the same inside the scene (CameraRig).
+   */
+  const beforeEdit = useRef<{ levels: string[]; roof: boolean } | null>(null);
+  const lastEditLevel = useRef<string | null>(null);
+  const startEdit = useCallback(() => {
+    const level = lastEditLevel.current ?? (allLevels.includes("L2") ? "L2" : allLevels[0]!);
+    beforeEdit.current = { levels: visibleLevels, roof: showRoof };
+    setEditLevel(level);
+    setVisibleLevels([level]);
+    setShowRoof(false);
+    setSelectedWall(null);
+    setShowFinishes(false);
+    setShowSaves(false);
+  }, [allLevels, visibleLevels, showRoof]);
+
+  const switchEditLevel = useCallback((level: string) => {
+    setEditLevel(level);
+    setVisibleLevels([level]);
+    setSelectedPiece(null);
+  }, []);
+
+  const doneEditing = useCallback(() => {
+    const before = beforeEdit.current;
+    if (before) {
+      setVisibleLevels(before.levels);
+      setShowRoof(before.roof);
+    }
+    beforeEdit.current = null;
+    lastEditLevel.current = editLevel;
+    setEditLevel(null);
+    setShowCatalogue(false);
+    setSelectedPiece(null);
+  }, [editLevel]);
+
+  const selectedPieceData = scheme.furniture.find((p) => p.id === selectedPiece) ?? null;
+
   const doUndo = useCallback(() => setHist(undo), []);
   const doRedo = useCallback(() => setHist(redo), []);
 
@@ -696,6 +732,28 @@ function Viewer({ model }: { model: HouseModel }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [doUndo, doRedo, walkLevel]);
+
+  /*
+   * While editing: Delete or Backspace removes the selected piece, Esc lets go
+   * of it, and a second Esc finishes editing. Not while typing in a box, where
+   * Backspace is deleting a digit.
+   */
+  useEffect(() => {
+    if (editLevel === null) return;
+    const onKey = (e: KeyboardEvent): void => {
+      const el = e.target as HTMLElement | null;
+      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+      if ((e.key === "Delete" || e.key === "Backspace") && selectedPiece !== null) {
+        e.preventDefault();
+        removePiece(selectedPiece);
+      } else if (e.key === "Escape") {
+        if (selectedPiece !== null) setSelectedPiece(null);
+        else doneEditing();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [editLevel, selectedPiece, removePiece, doneEditing]);
 
   /*
    * At least one level stays visible.
@@ -755,6 +813,14 @@ function Viewer({ model }: { model: HouseModel }) {
           furniture={scheme.furniture}
           selectedFurniture={selectedPiece}
           onSelectFurniture={setSelectedPiece}
+          editLevel={editLevel}
+          snapAngles={snapAngles}
+          showClearance={showClearance}
+          onMoveFurniture={(id, at) => updatePiece(id, { at })}
+          onResizeFurniture={updatePiece}
+          onRotateFurniture={rotatePiece}
+          onFurnitureGestureEnd={endSchemeGesture}
+          viewCentre={viewCentre}
           walkLevel={walkLevel}
           onExitWalk={onExitWalk}
           onWalkLevelChange={onWalkLevelChange}
@@ -801,7 +867,7 @@ function Viewer({ model }: { model: HouseModel }) {
         </button>
       )}
 
-      {!present && (
+      {!present && editLevel === null && (
         <Controls
           model={model}
           open={controlsOpen}
@@ -814,8 +880,7 @@ function Viewer({ model }: { model: HouseModel }) {
           sunElevation={sunElevation}
           onSunAzimuth={setSunAzimuth}
           onSunElevation={setSunElevation}
-          planLevel={planLevel}
-          onPlanLevel={setPlanLevel}
+          onEditFurniture={startEdit}
           walkSupported={walkSupported}
           walkLevel={walkLevel}
           onWalkLevel={startWalk}
@@ -868,123 +933,74 @@ function Viewer({ model }: { model: HouseModel }) {
         </div>
       )}
 
-      {!present && planLevel !== null && (
-        <Panel
-          /*
-           * Top-right when small, so it never collides with the controls at
-           * bottom-left — the controls can be 46rem wide, and on a 1280px
-           * window a bottom-right plan card overlapped them.
-           */
-          className={
-            planWide
-              ? "inset-x-0 bottom-0 top-14 sm:inset-x-4 sm:bottom-4 sm:top-4"
-              : "inset-x-0 bottom-0 top-1/3 sm:inset-auto sm:right-4 sm:top-4 sm:h-[min(32rem,62dvh)] sm:w-[min(30rem,42vw)]"
-          }
-        >
-          <PanelHeader
-            title={`${model.levels.find((l) => l.id === planLevel)?.name ?? planLevel} plan`}
-          >
-            <IconButton
-              onClick={() => setPlanWide((v) => !v)}
-              active={planWide}
-              title={planWide ? "Shrink the plan" : "Expand the plan"}
-            >
-              <ExpandIcon collapsed={!planWide} />
-            </IconButton>
-            <IconButton onClick={() => setPlanLevel(null)} title="Close the plan">
-              <CloseIcon />
-            </IconButton>
-          </PanelHeader>
-
-          <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2">
-            <Group label="Dims">
+      {!present && editLevel !== null && (
+        <Panel className="bottom-4 left-4 right-4 max-h-[70dvh] sm:right-auto sm:max-w-[40rem]">
+          {/* The catalogue is a drawer: only needed for the moment you add something. */}
+          {showCatalogue && (
+            <div className="min-h-0 flex-1 overflow-y-auto border-b border-black/5">
+              <FurnitureCatalogue
+                level={editLevel}
+                levelName={model.levels.find((l) => l.id === editLevel)?.name ?? editLevel}
+                onLevel={scheme.furniture.filter((p) => p.level === editLevel).length}
+                onAdd={addPiece}
+                onClearLevel={() =>
+                  editScheme((s2) => ({
+                    ...s2,
+                    furniture: s2.furniture.filter((p) => p.level !== editLevel),
+                  }))
+                }
+              />
+            </div>
+          )}
+          <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-3">
+            <span className="text-sm font-medium text-neutral-900">Furniture</span>
+            <Group label="Floor">
               <Segmented>
-                <Pill
-                  tone="sky"
-                  active={showPlanDims}
-                  onClick={() => setShowPlanDims((v) => !v)}
-                  title="The architect's own dimensions, exact"
-                >
-                  From the plans
-                </Pill>
-                <Pill
-                  active={showDerived}
-                  onClick={() => setShowDerived((v) => !v)}
-                  title="Computed from the extracted geometry"
-                >
-                  Derived ~
-                </Pill>
+                {model.levels.map((l) => (
+                  <Pill
+                    key={l.id}
+                    tone="sky"
+                    active={editLevel === l.id}
+                    onClick={() => switchEditLevel(l.id)}
+                  >
+                    {l.name.replace(" Level", "")}
+                  </Pill>
+                ))}
               </Segmented>
             </Group>
-          </div>
-          <div className="flex min-h-0 flex-1 flex-col">
-            <PlanView
-              model={model}
-              level={planLevel}
-              showPlanDimensions={showPlanDims}
-              showDerived={showDerived}
-              className="min-h-0 flex-1 bg-white p-2"
-            >
-              {(proj, zoom) => (
-                <FurnitureLayer
-                  pieces={scheme.furniture.filter((p) => p.level === planLevel)}
-                  proj={proj}
-                  selectedId={selectedPiece}
-                  showClearance={showClearance}
-                  snapAngles={snapAngles}
-                  zoom={zoom}
-                  onSelect={setSelectedPiece}
-                  onMove={(id, at) => updatePiece(id, { at })}
-                  onRotate={rotatePiece}
-                  onGestureEnd={endSchemeGesture}
-                />
-              )}
-            </PlanView>
-
-            {/* The catalogue is a drawer, not a permanent column: it is only
-                needed for the moment you add something, and a fixed column made
-                the panel wide enough to hide the model it is meant to help you
-                judge. */}
-            {showCatalogue && (
-              <div className="max-h-[45%] shrink-0 overflow-y-auto border-t border-neutral-200">
-                <FurniturePanel
-                  level={planLevel}
-                  levelName={model.levels.find((l) => l.id === planLevel)?.name ?? planLevel}
-                  pieces={scheme.furniture}
-                  selectedId={selectedPiece}
-                  showClearance={showClearance}
-                  onToggleClearance={setShowClearance}
-                  onAdd={addPiece}
-                  onUpdate={updatePiece}
-                  onRemove={removePiece}
-                  onClearLevel={() =>
-                    editScheme((s2) => ({
-                      ...s2,
-                      furniture: s2.furniture.filter((p) => p.level !== planLevel),
-                    }))
-                  }
-                />
-              </div>
-            )}
-
-            <div className="flex shrink-0 items-center gap-2 border-t border-black/5 px-3 py-2 text-xs">
-              <Action active={showCatalogue} onClick={() => setShowCatalogue((v) => !v)}>
-                {showCatalogue ? "Hide furniture" : "Add furniture"}
+            <Action active={showCatalogue} onClick={() => setShowCatalogue((v) => !v)}>
+              {showCatalogue ? "Close catalogue" : "Add furniture"}
+            </Action>
+            <Segmented>
+              <Pill onClick={doUndo} disabled={!canUndo(hist)} title="Undo — ⌘Z / Ctrl+Z">
+                Undo
+              </Pill>
+              <Pill onClick={doRedo} disabled={!canRedo(hist)} title="Redo — ⇧⌘Z / Ctrl+Y">
+                Redo
+              </Pill>
+            </Segmented>
+            <div className="ml-auto">
+              <Action active onClick={doneEditing} title="Back to the 3D view — Esc">
+                Done
               </Action>
-              {selectedPiece !== null && (
-                <span className="text-neutral-500">
-                  Drag to move &middot; drag the amber handle to rotate &mdash; it snaps to the
-                  walls
-                </span>
-              )}
             </div>
           </div>
-          <p className="border-t border-black/5 px-4 py-2 text-[11px] leading-relaxed text-neutral-500">
-            <span className="font-medium text-sky-900">Blue</span> is the architect&rsquo;s own
-            dimension &mdash; exact, and rounded to 1/8&quot; the way the sheet does.{" "}
-            <span className="font-medium text-neutral-700">Grey ~</span> is computed from the
-            extracted geometry and is only as good as it.
+          <p className="shrink-0 border-t border-black/5 px-4 py-2 text-[11px] leading-relaxed text-neutral-500">
+            Drag a piece to move it &middot; the dark squares resize it &middot; the orange knob
+            turns it and snaps to the walls &middot; drag the floor to pan, scroll or pinch to zoom
           </p>
+        </Panel>
+      )}
+
+      {!present && editLevel !== null && selectedPieceData && (
+        <Panel className="right-4 top-4 w-[min(18rem,calc(100vw-2rem))]">
+          <SelectedPiece
+            piece={selectedPieceData}
+            showClearance={showClearance}
+            onToggleClearance={setShowClearance}
+            onUpdate={updatePiece}
+            onRemove={removePiece}
+          />
         </Panel>
       )}
 

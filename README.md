@@ -216,24 +216,9 @@ and why the schema is the swap point for a future IFC/DWG: see
 Extraction findings — stroke-width filtering, the two-rotated-blocks discovery, scale calibration —
 are in [agent-docs/extraction.md](agent-docs/extraction.md).
 
-## Measuring, materials and furniture
+## Materials and furniture
 
-Three tools layered on the model, all sharing one save.
-
-**Measurements** — `Plan L1 / L2`. **Off by default**: 178 dimension strings are right when you are
-checking a span and wrong when you are placing a sofa, which is what the plan is open for most of
-the time. Room _names_ stay on regardless — those are labels, not measurements. Two sources,
-deliberately styled apart:
-
-|             | Source                                                  | Shown as                             |
-| ----------- | ------------------------------------------------------- | ------------------------------------ |
-| **Plan**    | The architect's 178 `DIMENSION` entities from A101/A102 | Blue, with extension lines and ticks |
-| **Derived** | Computed from the extracted geometry (room areas)       | Grey, prefixed `~`                   |
-
-Plan dimensions carry the measured value _and_ the two points spanned, so they are drawn where the
-sheet draws them. Labels round to **1/8"** because that is what the architect's dimension style
-does — the DXF stores one run as `649.9375"` while the sheet prints `54'-2"`. Derived numbers are
-only as good as the extraction, hence the `~`.
+Two tools layered on the model, sharing one save.
 
 **Finishes** — click a wall in 3D, pick a material. **54 wall finishes across nine families**, plus
 **eight roof coverings** on a control of their own, weighted to
@@ -250,13 +235,18 @@ true size. All 26 cost about 20 KB gzipped, because they are code rather than im
 > leader notes but never tag a wall, and the `A-WALL-PATT` hatches carry Revit's generic `FP_1` /
 > `FP_2` ids. That is why this is assigned by hand rather than extracted.
 
-**Furniture** — the plan panel is a split editor: drag in the plan, watch the 3D. Placement happens
-in plan because that is where it is accurate — no foreshortening, and the gap to a wall is a real
-distance. **Scroll to zoom** (up to 10×, about the cursor) and drag the background to pan: at 1×,
-one pixel is roughly two inches of building, which is not enough to set a nightstand against a
-wall. Zoom works through the SVG `viewBox`, so the drag maths — which converts pointers with
-`getScreenCTM` — keeps working at any zoom without changes, and annotation divides by the zoom to
-hold a constant size on screen. **74 pieces in 9 categories** at US standard sizes (king 76×80", 84" sofa, 36" fridge), every
+**Furniture** — **Edit furniture** in the controls. The view isolates one floor, drops the roof and
+looks straight down at it through a narrow 15° lens, so walls stand nearly upright instead of
+leaning across the floor. Orbit is off; drag the floor (or one finger) to pan, scroll or pinch to
+zoom. **Add furniture** opens the catalogue and drops the piece in the middle of the view. Drag a
+piece to move it; the dark squares resize it with the opposite side held still (to whole inches);
+the orange knob turns it and snaps to the bearings the building's own walls run at. The selected
+piece shows exactly one kind of measurement: the gap from each side to the nearest wall face, out
+to 20 ft. A card top right holds the exact width, depth, height and rotation in inches.
+`Delete` removes the selection, `Esc` lets go of it, and **Done** (or a second `Esc`) puts back the
+camera, levels and roof you had. This replaced the L1/L2 plan panels and their 178 architect's
+dimensions — the dimensions are still in the model, just not drawn.
+**74 pieces in 9 categories** at US standard sizes (king 76×80", 84" sofa, 36" fridge), every
 dimension editable because the sofa you own is not a catalogue sofa. Rugs are in there too, at real
 carpet sizes — a rug is how a seating zone gets defined, and whether an 8×10 still leaves a walkway
 is exactly this app's question. **Vehicles** are in there at published dimensions — Tesla Model Y,
@@ -264,9 +254,8 @@ is exactly this app's question. **Vehicles** are in there at published dimension
 garage take both cars" is answerable. Those widths are BODY; mirror-to-mirror is 8–9" wider a side
 and is what actually binds when parking two abreast.
 
-Toggle the 3'-0" clearance ring: a bed that fits but leaves 14" to the wall does not really fit, and
-a car needs about 30" to open a door. Drag the amber handle to rotate; it snaps to the bearings the
-building's own walls run at.
+Toggle the 3'-0" clearance outline: a bed that fits but leaves 14" to the wall does not really fit,
+and a car needs about 30" to open a door.
 
 **Undo** — `⌘Z` / `Ctrl+Z`, `⇧⌘Z` or `Ctrl+Y` to redo, and a visible pair in the controls. Depth 30
 over whole-scheme snapshots, which is affordable because the entire arrangement is one object a few

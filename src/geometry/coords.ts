@@ -76,6 +76,11 @@ export function planToWorldXZ(p: Point, off: PlanOffset): [number, number] {
   return [p[0] - off.x, -(p[1] - off.z)];
 }
 
+/** World XZ -> plan coordinates. The inverse of `planToWorldXZ`. */
+export function worldToPlan(x: number, z: number, off: PlanOffset): [number, number] {
+  return [x + off.x, -z + off.z];
+}
+
 /** Overall plan extent in feet, for framing the default camera. */
 export function planExtent(model: HouseModel): { width: number; depth: number } {
   const pts: [number, number][] = [];

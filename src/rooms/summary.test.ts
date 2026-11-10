@@ -5,9 +5,8 @@
  * REFUSES to claim.
  */
 import { describe, it, expect } from "vitest";
-import { roomSummaries, matchRooms, areaCoverage } from "./summary";
+import { roomSummaries, matchRooms, areaCoverage, regionArea } from "./summary";
 import { loadModel } from "../model/loadModel";
-import { regionArea } from "../plan/PlanView";
 
 const model = loadModel();
 const rooms = roomSummaries(model);

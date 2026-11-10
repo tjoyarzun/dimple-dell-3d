@@ -16,13 +16,16 @@
  * These sit in the same scene as the walls and are subject to the same level
  * toggles, so isolating a floor hides its furniture too.
  */
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { HouseModel } from "../model/schema";
 import type { FurniturePiece } from "../state/scheme";
 import { planOffset, planToWorldXZ } from "../geometry/coords";
 import { CATALOGUE_BY_KIND } from "./catalogue";
 import { pieceGeometry } from "./build";
+import { wallSegments } from "./edit";
+import { useFloorDrag } from "./useFloorDrag";
+import { EditOverlay } from "./EditOverlay";
 
 export interface Furniture3DProps {
   model: HouseModel;
@@ -30,7 +33,24 @@ export interface Furniture3DProps {
   visibleLevels: string[];
   selectedId: string | null;
   onSelect?: (id: string) => void;
+  /** False when the gesture now ending was a drag (an orbit), not a click. */
+  wasClick?: () => boolean;
+  /**
+   * The floor being edited, or null. Its pieces can then be dragged, and the
+   * selected one grows handles — see EditOverlay.
+   */
+  editLevel?: string | null;
+  snapAngles?: number[];
+  showClearance?: boolean;
+  onMove?: (id: string, at: [number, number]) => void;
+  onResize?: (id: string, next: { at: [number, number]; size: [number, number] }) => void;
+  onRotate?: (id: string, deg: number) => void;
+  /** Pointer-up after a drag, so the undo history ends that run of edits. */
+  onGestureEnd?: () => void;
 }
+
+const geometryKey = (piece: FurniturePiece, colour: string): string =>
+  `${piece.kind}|${piece.size[0]}|${piece.size[1]}|${piece.heightFt}|${colour}`;
 
 export function Furniture3D({
   model,
@@ -38,8 +58,23 @@ export function Furniture3D({
   visibleLevels,
   selectedId,
   onSelect,
+  wasClick,
+  editLevel = null,
+  snapAngles = [],
+  showClearance = false,
+  onMove,
+  onResize,
+  onRotate,
+  onGestureEnd,
 }: Furniture3DProps) {
   const off = useMemo(() => planOffset(model), [model]);
+  const editFloor = model.levels.find((l) => l.id === editLevel);
+  const floorY = (editFloor?.elevation ?? 0) + off.y;
+  const drag = useFloorDrag(floorY, off, onGestureEnd);
+  const walls = useMemo(
+    () => (editLevel ? wallSegments(model, editLevel) : []),
+    [model, editLevel],
+  );
 
   /*
    * One material per SURFACE, not per colour.
@@ -50,24 +85,34 @@ export function Furniture3D({
    * a material to carry. `color` stays white because three MULTIPLIES the
    * material colour by the vertex colour — tint it and every piece darkens.
    */
+  /*
+   * Keyed on the set of surfaces rather than on `pieces`, which is a new array
+   * on every frame of a drag: rebuilding the materials (and below, every
+   * geometry) sixty times a second is what a drag in the 3D view must not do.
+   */
+  const surfaces = [
+    ...new Set(
+      pieces.map((p) => {
+        const item = CATALOGUE_BY_KIND.get(p.kind);
+        return `${item?.roughness ?? 0.8}|${item?.metalness ?? 0}`;
+      }),
+    ),
+  ]
+    .sort()
+    .join(",");
   const materials = useMemo(() => {
     const bySurface = new Map<string, THREE.MeshStandardMaterial>();
-    for (const piece of pieces) {
-      const item = CATALOGUE_BY_KIND.get(piece.kind);
-      const roughness = item?.roughness ?? 0.8;
-      const metalness = item?.metalness ?? 0;
-      const key = `${roughness}|${metalness}`;
-      if (!bySurface.has(key)) {
-        bySurface.set(
-          key,
-          new THREE.MeshStandardMaterial({
-            color: "#ffffff",
-            vertexColors: true,
-            roughness,
-            metalness,
-          }),
-        );
-      }
+    for (const key of surfaces ? surfaces.split(",") : []) {
+      const [roughness, metalness] = key.split("|").map(Number) as [number, number];
+      bySurface.set(
+        key,
+        new THREE.MeshStandardMaterial({
+          color: "#ffffff",
+          vertexColors: true,
+          roughness,
+          metalness,
+        }),
+      );
     }
     // Selection ignores the vertex colours, so a picked piece is uniformly
     // orange rather than orange-tinted by whatever it is made of.
@@ -81,7 +126,7 @@ export function Furniture3D({
       }),
     );
     return bySurface;
-  }, [pieces]);
+  }, [surfaces]);
 
   /*
    * Geometry per piece, keyed on everything that changes it.
@@ -90,25 +135,40 @@ export function Furniture3D({
    * the footprint, so a stretched sofa has to be re-cut rather than scaled —
    * scaling would stretch the arms with it.
    */
+  const shapeKeys = [
+    ...new Set(
+      pieces.map((p) => geometryKey(p, CATALOGUE_BY_KIND.get(p.kind)?.color ?? "#b0b0b0")),
+    ),
+  ].join("\n");
+  /*
+   * Built once per distinct shape and carried across renders, so resizing one
+   * piece re-cuts that piece and nothing else. Shapes no piece uses any more
+   * are disposed.
+   */
+  const built = useRef(new Map<string, THREE.BufferGeometry>());
   const geometries = useMemo(() => {
-    const cache = new Map<string, THREE.BufferGeometry>();
+    const prev = built.current;
+    const next = new Map<string, THREE.BufferGeometry>();
     for (const piece of pieces) {
-      const item = CATALOGUE_BY_KIND.get(piece.kind);
-      const colour = item?.color ?? "#b0b0b0";
-      const key = `${piece.kind}|${piece.size[0]}|${piece.size[1]}|${piece.heightFt}|${colour}`;
-      if (cache.has(key)) continue;
-      const geo = pieceGeometry(piece.kind, piece.size, piece.heightFt, colour);
-      if (geo) cache.set(key, geo);
+      const colour = CATALOGUE_BY_KIND.get(piece.kind)?.color ?? "#b0b0b0";
+      const key = geometryKey(piece, colour);
+      if (next.has(key)) continue;
+      const geo = prev.get(key) ?? pieceGeometry(piece.kind, piece.size, piece.heightFt, colour);
+      if (geo) next.set(key, geo);
     }
-    return cache;
-  }, [pieces]);
+    for (const [key, geo] of prev) if (!next.has(key)) geo.dispose();
+    built.current = next;
+    return next;
+    // `pieces` is read for the shapes `shapeKeys` names; positions don't matter here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shapeKeys]);
 
   useEffect(() => {
-    const built = [...geometries.values()];
+    const cache = built;
     return () => {
-      for (const g of built) g.dispose();
+      for (const g of cache.current.values()) g.dispose();
     };
-  }, [geometries]);
+  }, []);
 
   const shown = pieces.filter((p) => visibleLevels.includes(p.level));
 
@@ -123,10 +183,9 @@ export function Furniture3D({
         const surface = `${item?.roughness ?? 0.8}|${item?.metalness ?? 0}`;
         const material =
           piece.id === selectedId ? materials.get("__selected")! : materials.get(surface)!;
-        const geometry = geometries.get(
-          `${piece.kind}|${piece.size[0]}|${piece.size[1]}|${piece.heightFt}|${colour}`,
-        );
+        const geometry = geometries.get(geometryKey(piece, colour));
         if (!geometry) return null;
+        const editable = editLevel !== null && piece.level === editLevel;
         return (
           <mesh
             key={piece.id}
@@ -142,13 +201,52 @@ export function Furniture3D({
             geometry={geometry}
             onClick={(e) => {
               e.stopPropagation();
-              onSelect?.(piece.id);
+              // Editing selects on press, below. Otherwise only a real click
+              // selects: an orbit that ends over a chair is not a request.
+              if (!editable && (wasClick?.() ?? true)) onSelect?.(piece.id);
             }}
+            {...(editable && {
+              onPointerDown: (e: Parameters<typeof drag.start>[0]) => {
+                onSelect?.(piece.id);
+                const p0 = drag.toPlan(e);
+                if (!p0) return;
+                // Hold the piece where it was grabbed rather than snapping its centre to the pointer.
+                const dx = piece.at[0] - p0[0];
+                const dy = piece.at[1] - p0[1];
+                drag.start(e, (p) => onMove?.(piece.id, [p[0] + dx, p[1] + dy]));
+              },
+              onPointerMove: drag.move,
+              onPointerUp: drag.end,
+              onLostPointerCapture: drag.end,
+              onPointerOver: () => {
+                document.body.style.cursor = "grab";
+              },
+              onPointerOut: () => {
+                document.body.style.cursor = "";
+              },
+            })}
             castShadow
             receiveShadow
           />
         );
       })}
+      {editFloor &&
+        shown
+          .filter((p) => p.id === selectedId && p.level === editLevel)
+          .map((p) => (
+            <EditOverlay
+              key={p.id}
+              piece={p}
+              floorY={floorY}
+              off={off}
+              walls={walls}
+              snapAngles={snapAngles}
+              showClearance={showClearance}
+              drag={drag}
+              onResize={(id, next) => onResize?.(id, next)}
+              onRotate={(id, deg) => onRotate?.(id, deg)}
+            />
+          ))}
     </group>
   );
 }

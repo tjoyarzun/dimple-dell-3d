@@ -1,10 +1,23 @@
 import { Canvas, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { OrbitControls, Stats } from "@react-three/drei";
-import { useCallback, useEffect, useMemo, useRef, type RefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  type MutableRefObject,
+  type RefObject,
+} from "react";
 import type { Vector3 } from "three";
 import type { HouseModel } from "../model/schema";
-import { planExtent } from "../geometry/coords";
+import {
+  planExtent,
+  planOffset,
+  planToWorldXZ,
+  worldToPlan,
+  type PlanOffset,
+} from "../geometry/coords";
 import { House } from "./House";
 import { Lighting } from "./Lighting";
 import { materials } from "./Materials";
@@ -64,6 +77,22 @@ export interface SceneProps {
   /** Null when a click landed on nothing, which clears the selection. */
   onSelectFurniture?: (id: string | null) => void;
   /**
+   * The floor whose furniture is being edited, or null. The camera then looks
+   * straight down at that floor, orbiting is off, and a left drag pans.
+   */
+  editLevel?: string | null;
+  snapAngles?: number[];
+  showClearance?: boolean;
+  onMoveFurniture?: (id: string, at: [number, number]) => void;
+  onResizeFurniture?: (id: string, next: { at: [number, number]; size: [number, number] }) => void;
+  onRotateFurniture?: (id: string, deg: number) => void;
+  onFurnitureGestureEnd?: () => void;
+  /**
+   * Filled in with a function that returns the plan point the camera is
+   * looking at — where a newly added piece should land.
+   */
+  viewCentre?: MutableRefObject<(() => [number, number] | null) | null>;
+  /**
    * The compass dial to turn as the camera orbits.
    *
    * The dial is an SVG overlay outside the Canvas; `CameraBearing` writes its
@@ -117,6 +146,7 @@ function CameraRig({
   extent,
   recentreNonce,
   focus,
+  edit,
 }: {
   view: string;
   extent: number;
@@ -130,6 +160,7 @@ function CameraRig({
    */
   recentreNonce: number;
   focus: RoomFocus | null;
+  edit: EditFrame | null;
 }) {
   const camera = useThree((s) => s.camera);
   const controls = useThree((s) => s.controls);
@@ -160,8 +191,103 @@ function CameraRig({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus?.nonce, camera, controls]);
 
+  /*
+   * Editing furniture: straight down over the floor, and back to wherever you
+   * were when you are done. The camera is remembered on the way in, not
+   * recomputed on the way out, so Done returns to your own view rather than
+   * the overview.
+   */
+  const beforeEdit = useRef<{
+    pos: THREE.Vector3;
+    target: [number, number, number];
+    fov: number;
+  } | null>(null);
+  useEffect(() => {
+    const persp = camera as THREE.PerspectiveCamera;
+    if (edit) {
+      if (!beforeEdit.current) {
+        const target: [number, number, number] = hasTarget(controls)
+          ? [controls.target.x, controls.target.y, controls.target.z]
+          : [0, 8, 0];
+        beforeEdit.current = { pos: camera.position.clone(), target, fov: persp.fov };
+      }
+      persp.fov = EDIT_FOV_DEG;
+      persp.updateProjectionMatrix();
+      const [x, y, z] = edit.at;
+      // A hair south of overhead, so north stays at the top of the screen;
+      // exactly overhead leaves lookAt with no "up" to work from.
+      const height = (edit.span * 1.05) / (2 * Math.tan((EDIT_FOV_DEG * Math.PI) / 360));
+      camera.position.set(x, y + height, z + 0.001);
+      aim(camera, controls, edit.at);
+    } else if (beforeEdit.current) {
+      persp.fov = beforeEdit.current.fov;
+      persp.updateProjectionMatrix();
+      camera.position.copy(beforeEdit.current.pos);
+      aim(camera, controls, beforeEdit.current.target);
+      beforeEdit.current = null;
+    }
+    // Keyed on the floor: `edit` is rebuilt every render, the floor is the instruction.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [edit?.level, camera, controls]);
+
   return null;
 }
+
+/** Where the edit camera looks from, for one floor. */
+interface EditFrame {
+  level: string;
+  /** World point at the middle of the floor. */
+  at: [number, number, number];
+  /** The slab's longer side, feet. */
+  span: number;
+}
+
+/**
+ * Field of view while editing, degrees. Narrow, from far up: a straight-down
+ * view at the usual 45 still leans every tall wall out across the floor, which
+ * hides the very gap you are judging. At 15 the view is close to a true plan.
+ */
+const EDIT_FOV_DEG = 15;
+
+/** Frame a floor's slab from overhead. */
+function editFrame(model: HouseModel, level: string, off: PlanOffset): EditFrame | null {
+  const l = model.levels.find((v) => v.id === level);
+  if (!l || l.slab.length === 0) return null;
+  const xs = l.slab.flatMap((r) => [r[0], r[0] + r[2]]);
+  const ys = l.slab.flatMap((r) => [r[1], r[1] + r[3]]);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const [x, z] = planToWorldXZ([(x0 + x1) / 2, (y0 + y1) / 2], off);
+  return {
+    level,
+    at: [x, l.elevation + off.y, z],
+    span: Math.max(x1 - x0, y1 - y0),
+  };
+}
+
+/** Hands the app a way to ask where the camera is looking, in plan feet. */
+function ViewCentre({
+  getter,
+  off,
+}: {
+  getter: MutableRefObject<(() => [number, number] | null) | null>;
+  off: PlanOffset;
+}) {
+  const controls = useThree((s) => s.controls);
+  useEffect(() => {
+    getter.current = () =>
+      hasTarget(controls) ? worldToPlan(controls.target.x, controls.target.z, off) : null;
+    return () => {
+      getter.current = null;
+    };
+  }, [getter, controls, off]);
+  return null;
+}
+
+/* Orbit by default; while editing, a left drag or one finger pans instead. */
+const ORBIT_MOUSE = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+const EDIT_MOUSE = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+const ORBIT_TOUCH = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
+const EDIT_TOUCH = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN };
 
 /**
  * Where the camera sits relative to a framed room, in feet.
@@ -262,12 +388,22 @@ export function Scene({
   furniture = [],
   selectedFurniture = null,
   onSelectFurniture,
+  editLevel = null,
+  snapAngles,
+  showClearance,
+  onMoveFurniture,
+  onResizeFurniture,
+  onRotateFurniture,
+  onFurnitureGestureEnd,
+  viewCentre,
   compassDial,
 }: SceneProps) {
   const extent = useMemo(() => {
     const { width, depth } = planExtent(model);
     return Math.max(width, depth);
   }, [model]);
+  const off = useMemo(() => planOffset(model), [model]);
+  const edit = editLevel ? editFrame(model, editLevel, off) : null;
 
   /*
    * Was the pointer dragged, or clicked?
@@ -356,8 +492,15 @@ export function Scene({
     >
       <Backdrop extent={extent} />
       {walkLevel === null && (
-        <CameraRig view={view} extent={extent} recentreNonce={recentreNonce} focus={focus} />
+        <CameraRig
+          view={view}
+          extent={extent}
+          recentreNonce={recentreNonce}
+          focus={focus}
+          edit={edit}
+        />
       )}
+      {viewCentre && <ViewCentre getter={viewCentre} off={off} />}
       <Lighting azimuth={sunAzimuth} elevation={sunElevation} extent={extent} />
       {compassDial && <CameraBearing dialRef={compassDial} />}
 
@@ -368,7 +511,9 @@ export function Scene({
         onStats={onStats}
         finishOf={finishOf}
         roofFinish={roofFinish}
-        onPickWall={onPickWall}
+        // Walls are not paintable while editing furniture: a click there is
+        // aimed at a chair against the wall, not at the finish palette.
+        onPickWall={editLevel ? undefined : onPickWall}
         wasClick={wasClick}
       />
 
@@ -378,6 +523,14 @@ export function Scene({
         visibleLevels={visibleLevels}
         selectedId={selectedFurniture}
         onSelect={onSelectFurniture}
+        wasClick={wasClick}
+        editLevel={editLevel}
+        snapAngles={snapAngles}
+        showClearance={showClearance}
+        onMove={onMoveFurniture}
+        onResize={onResizeFurniture}
+        onRotate={onRotateFurniture}
+        onGestureEnd={onFurnitureGestureEnd}
       />
 
       {/*
@@ -416,6 +569,9 @@ export function Scene({
           minDistance={8}
           maxDistance={extent * MAX_ORBIT}
           target={[0, 8, 0]}
+          enableRotate={editLevel === null}
+          mouseButtons={editLevel === null ? ORBIT_MOUSE : EDIT_MOUSE}
+          touches={editLevel === null ? ORBIT_TOUCH : EDIT_TOUCH}
         />
       )}
 

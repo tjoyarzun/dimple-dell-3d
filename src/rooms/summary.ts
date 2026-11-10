@@ -39,7 +39,6 @@
  * closet of no size is a different claim from a closet not yet measured.
  */
 import type { HouseModel } from "../model/schema";
-import { regionArea } from "../plan/PlanView";
 
 export interface RoomSummary {
   num: string;
@@ -111,4 +110,9 @@ export function areaCoverage(rooms: readonly RoomSummary[]): {
   total: number;
 } {
   return { traced: rooms.filter((r) => r.areaSF !== null).length, total: rooms.length };
+}
+
+/** Floor area of a room region: the sum of its rectangles, square feet. */
+export function regionArea(rects: readonly (readonly [number, number, number, number])[]): number {
+  return rects.reduce((sum, [, , w, h]) => sum + w * h, 0);
 }
