@@ -1571,7 +1571,7 @@ export const FINISHES: Finish[] = [
   standingSeam("roof-black", "Standing seam, soft black", "#33363a", "#33363a"),
   standingSeam("roof-bronze", "Standing seam, dark bronze", "#5b4f43", "#5b4f43"),
   standingSeam("roof-copper", "Standing seam, weathered copper", "#7d8f7e", "#7d8f7e"),
-  standingSeam("roof-galv", "Standing seam, galvanised", "#a8adaa", "#a8adaa", 12 / 12),
+  standingSeam("roof-galv", "Standing seam, galvanized", "#a8adaa", "#a8adaa", 12 / 12),
   membrane("roof-membrane-grey", "Membrane, light gray", "#b9bcb8", "#b9bcb8"),
   membrane("roof-membrane-white", "Membrane, white", "#dcdcd6", "#dcdcd6"),
 ];

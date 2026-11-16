@@ -275,7 +275,7 @@ export function Controls(props: ControlsProps) {
             Saves
           </Action>
           <Action onClick={onRecentre} title="Back to the overview">
-            Recentre
+            Recenter
           </Action>
           <Action onClick={onCopyLink}>{copied ?? "Copy link"}</Action>
           <Action onClick={onPresent} title="Full screen, no controls — for casting to a TV">
