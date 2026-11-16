@@ -816,7 +816,8 @@ function teakChair(seatTop = 0.47, arms = true): Part[] {
   ];
   for (const x of [-0.46, 0.46]) {
     if (arms) out.push({ at: [x, seatTop - 0.05, 0.04], size: [0.08, 0.34, 0.92], color: TEAK });
-    for (const z of [-0.42, 0.44]) out.push({ at: [x, legH / 2, z], size: [0.06, legH, 0.06], color: TEAK });
+    for (const z of [-0.42, 0.44])
+      out.push({ at: [x, legH / 2, z], size: [0.06, legH, 0.06], color: TEAK });
   }
   return out;
 }
@@ -827,7 +828,8 @@ function foldingChair(): Part[] {
     { at: [0, 0.55, 0.04], size: [0.88, 0.04, 0.76], shade: 0.1 },
     { at: [0, 0.12, 0], size: [0.84, 0.03, 0.03], shade: -0.2 },
   ];
-  for (const y of [0.72, 0.82, 0.92]) out.push({ at: [0, y, -0.42], size: [0.88, 0.06, 0.04], shade: 0.1 });
+  for (const y of [0.72, 0.82, 0.92])
+    out.push({ at: [0, y, -0.42], size: [0.88, 0.06, 0.04], shade: 0.1 });
   for (const x of [-0.45, 0.45]) {
     out.push({ at: [x, 0.5, -0.42], size: [0.06, 1, 0.05], shade: -0.15 });
     out.push({ at: [x * 0.92, 0.27, 0.42], size: [0.05, 0.54, 0.05], shade: -0.15 });
@@ -842,11 +844,16 @@ function sunLounger(): Part[] {
     { at: [0, 0.34, 0], size: [1, 0.08, 1], color: TEAK },
     { at: [0, 0.44, 0.14], size: [0.9, 0.12, 0.7], shade: 0.2 },
   ];
-  for (const [z, h] of [[-0.25, 0.18], [-0.34, 0.34], [-0.43, 0.52]] as const) {
+  for (const [z, h] of [
+    [-0.25, 0.18],
+    [-0.34, 0.34],
+    [-0.43, 0.52],
+  ] as const) {
     out.push({ at: [0, 0.38 + h / 2, z], size: [0.9, h, 0.1], shade: 0.2 });
   }
   for (const x of [-0.44, 0.44]) {
-    for (const z of [-0.44, 0.44]) out.push({ at: [x, 0.15, z], size: [0.08, 0.3, 0.04], color: TEAK });
+    for (const z of [-0.44, 0.44])
+      out.push({ at: [x, 0.15, z], size: [0.08, 0.3, 0.04], color: TEAK });
   }
   return out;
 }
@@ -861,7 +868,8 @@ function gasGrill(): Part[] {
     { at: [0, 0.83, 0.46], size: [0.4, 0.03, 0.04], round: "x", shade: -0.4 },
     { at: [0, 0.02, 0], size: [0.62, 0.04, 0.8], shade: -0.4 },
   ];
-  for (const x of [-0.42, 0.42]) out.push({ at: [x, 0.66, 0], size: [0.16, 0.04, 0.8], shade: 0.1 });
+  for (const x of [-0.42, 0.42])
+    out.push({ at: [x, 0.66, 0], size: [0.16, 0.04, 0.8], shade: 0.1 });
   return out;
 }
 
@@ -871,7 +879,12 @@ function grillIsland(_size: Footprint, heightFt: number): Part[] {
   return [
     { at: [0, (counter - 0.06) / 2, -0.02], size: [1, counter - 0.06, 0.96], shade: -0.05 },
     { at: [0, counter - 0.03, 0], size: [1, 0.06, 1], color: QUARTZITE },
-    { at: [-0.12, counter + (1 - counter) / 2, -0.02], size: [0.36, 1 - counter, 0.7], round: "x", color: STAINLESS },
+    {
+      at: [-0.12, counter + (1 - counter) / 2, -0.02],
+      size: [0.36, 1 - counter, 0.7],
+      round: "x",
+      color: STAINLESS,
+    },
     { at: [-0.12, counter * 0.5, 0.48], size: [0.34, counter * 0.6, 0.04], color: STAINLESS },
     { at: [0.3, counter * 0.5, 0.48], size: [0.3, counter * 0.6, 0.04], shade: 0.1 },
   ];
@@ -918,6 +931,275 @@ function hotTub(): Part[] {
   return [
     { at: [0, 0.48, 0], size: [1, 0.96, 1], shade: -0.1 },
     { at: [0, 0.98, 0], size: [0.84, 0.04, 0.84], color: "#7fb6c9" },
+  ];
+}
+
+/*
+ * ── Plants ───────────────────────────────────────────────────────────────
+ *
+ * Foliage is overlapping blobs, for the reason the bean bag is: ellipsoids
+ * merge into one soft mass where stacked discs read as a tiered cake. Each
+ * plant keeps to five blobs or fewer — a blob is ~200 triangles, and a
+ * house full of plants should not cost more than its furniture.
+ *
+ * The piece's own color is the foliage, so the plan reads green; pots, bark
+ * and flowers are other materials and carry absolute colors.
+ */
+const BARK = "#5a4636";
+const ASPEN_BARK = "#e8e4da";
+const TERRACOTTA = "#b5653e";
+const CERAMIC = "#e6e2da";
+const BLACK_POT = "#2f3133";
+const CONCRETE = "#9d9891";
+
+/** A round pot from the floor up to `top`, `wide` across. */
+const pot = (top: number, wide: number, color: string): Part => ({
+  at: [0, top / 2, 0],
+  size: [wide, top, wide],
+  round: "y",
+  color,
+});
+
+/** Big glossy leaves stacked up a single trunk. */
+function fiddleLeafFig(): Part[] {
+  return [
+    pot(0.2, 0.6, CERAMIC),
+    { at: [0, 0.45, 0], size: [0.06, 0.5, 0.06], round: "y", color: BARK },
+    { at: [0, 0.62, 0.1], size: [0.7, 0.3, 0.6], round: "blob" },
+    { at: [-0.1, 0.78, -0.1], size: [0.8, 0.3, 0.7], round: "blob", shade: -0.06 },
+    { at: [0.12, 0.92, 0.05], size: [0.6, 0.16, 0.55], round: "blob", shade: 0.05 },
+  ];
+}
+
+/** A wide, low spread of split leaves from a short pot. */
+function monstera(): Part[] {
+  return [
+    pot(0.3, 0.45, BLACK_POT),
+    { at: [-0.2, 0.6, 0], size: [0.6, 0.5, 0.7], round: "blob" },
+    { at: [0.2, 0.62, 0.1], size: [0.6, 0.5, 0.6], round: "blob", shade: -0.06 },
+    { at: [0, 0.78, -0.15], size: [0.6, 0.42, 0.5], round: "blob", shade: 0.05 },
+  ];
+}
+
+/** Upright blades of different heights. */
+function snakePlant(): Part[] {
+  const blade = (x: number, z: number, h: number, shade: number): Part => ({
+    at: [x, 0.3 + h / 2, z],
+    size: [0.14, h, 0.08],
+    shade,
+  });
+  return [
+    pot(0.3, 0.9, CONCRETE),
+    blade(-0.22, 0.05, 0.55, 0),
+    blade(0, -0.15, 0.7, -0.08),
+    blade(0.2, 0.1, 0.5, 0.06),
+    blade(0.05, 0.2, 0.62, -0.04),
+    blade(-0.05, 0.02, 0.45, 0.1),
+  ];
+}
+
+/** Tall paddle leaves held up on stems. */
+function birdOfParadise(): Part[] {
+  return [
+    pot(0.16, 0.5, CERAMIC),
+    { at: [-0.08, 0.4, 0], size: [0.04, 0.5, 0.04], round: "y", shade: -0.15 },
+    { at: [0.1, 0.42, 0.05], size: [0.04, 0.52, 0.04], round: "y", shade: -0.15 },
+    { at: [-0.2, 0.72, -0.05], size: [0.5, 0.36, 0.22], round: "blob" },
+    { at: [0.2, 0.78, 0.1], size: [0.5, 0.36, 0.22], round: "blob", shade: -0.05 },
+    { at: [0, 0.88, -0.1], size: [0.26, 0.24, 0.5], round: "blob", shade: 0.05 },
+  ];
+}
+
+/** A small potted tree: bare trunk, airy silver-green crown. */
+function pottedOlive(): Part[] {
+  return [
+    pot(0.22, 0.55, TERRACOTTA),
+    { at: [0, 0.4, 0], size: [0.06, 0.4, 0.06], round: "y", color: BARK },
+    { at: [-0.12, 0.72, 0], size: [0.6, 0.3, 0.6], round: "blob" },
+    { at: [0.15, 0.8, 0.05], size: [0.55, 0.3, 0.55], round: "blob", shade: 0.06 },
+    { at: [0, 0.88, -0.1], size: [0.5, 0.24, 0.5], round: "blob", shade: -0.05 },
+  ];
+}
+
+/** Fronds arching out on four sides from a central stem. */
+function kentiaPalm(): Part[] {
+  return [
+    pot(0.16, 0.4, BLACK_POT),
+    { at: [0, 0.48, 0], size: [0.05, 0.64, 0.05], round: "y", shade: -0.2 },
+    { at: [-0.28, 0.8, 0], size: [0.44, 0.12, 0.2], round: "blob" },
+    { at: [0.28, 0.82, 0], size: [0.44, 0.12, 0.2], round: "blob", shade: -0.05 },
+    { at: [0, 0.86, -0.28], size: [0.2, 0.12, 0.44], round: "blob", shade: 0.04 },
+    { at: [0, 0.78, 0.28], size: [0.2, 0.12, 0.44], round: "blob", shade: -0.08 },
+    { at: [0, 0.94, 0], size: [0.3, 0.12, 0.3], round: "blob", shade: 0.06 },
+  ];
+}
+
+/** A dark mound with white flowers standing above it. */
+function peaceLily(): Part[] {
+  return [
+    pot(0.3, 0.7, CERAMIC),
+    { at: [0, 0.62, 0], size: [0.95, 0.6, 0.95], round: "blob" },
+    { at: [0.15, 0.92, 0.05], size: [0.12, 0.16, 0.08], round: "blob", color: "#f4f1e8" },
+    { at: [-0.12, 0.88, -0.1], size: [0.12, 0.16, 0.08], round: "blob", color: "#f4f1e8" },
+  ];
+}
+
+/** A shallow bowl of rosettes, for a table or a sill. */
+function succulentBowl(): Part[] {
+  return [
+    { at: [0, 0.25, 0], size: [1, 0.5, 1], round: "y", color: CONCRETE },
+    { at: [-0.2, 0.65, 0], size: [0.45, 0.4, 0.45], round: "blob" },
+    { at: [0.2, 0.62, 0.1], size: [0.4, 0.35, 0.4], round: "blob", color: "#9aa86a" },
+    { at: [0, 0.7, -0.2], size: [0.35, 0.4, 0.35], round: "blob", shade: -0.1 },
+  ];
+}
+
+/**
+ * Hanging from the ceiling, so it occupies only the top of its height.
+ *
+ * The height is floor-to-hook: set it to the ceiling and the plant hangs
+ * where it would. Everything below the trailing stems stays clear, which is
+ * the point of hanging a plant — the floor and the counter stay usable.
+ */
+function hangingPothos(): Part[] {
+  return [
+    { at: [0, 0.89, 0], size: [0.02, 0.22, 0.02], round: "y", color: BLACK_POT },
+    { at: [0, 0.72, 0], size: [0.5, 0.1, 0.5], round: "y", color: CERAMIC },
+    { at: [0, 0.78, 0], size: [0.7, 0.08, 0.7], round: "blob" },
+    { at: [-0.25, 0.6, 0], size: [0.18, 0.28, 0.18], round: "blob", shade: -0.05 },
+    { at: [0.25, 0.57, 0.1], size: [0.18, 0.34, 0.18], round: "blob", shade: 0.05 },
+    { at: [0.05, 0.62, -0.25], size: [0.18, 0.24, 0.18], round: "blob", shade: -0.08 },
+  ];
+}
+
+/** A basket fern: a wide, drooping ball under a woven basket. */
+function hangingFern(): Part[] {
+  return [
+    { at: [0, 0.89, 0], size: [0.02, 0.22, 0.02], round: "y", color: BLACK_POT },
+    { at: [0, 0.73, 0], size: [0.55, 0.1, 0.55], round: "y", color: "#a07c4f" },
+    { at: [0, 0.68, 0], size: [1, 0.24, 1], round: "blob" },
+  ];
+}
+
+/** A tree: trunk to the crown, then the crown as a few overlapping masses. */
+function tree(trunk: { w: number; top: number; color: string }, crown: Part[]): Part[] {
+  return [
+    {
+      at: [0, trunk.top / 2, 0],
+      size: [trunk.w, trunk.top, trunk.w],
+      round: "y",
+      color: trunk.color,
+    },
+    ...crown,
+  ];
+}
+
+const aspen = (): Part[] =>
+  tree({ w: 0.05, top: 0.72, color: ASPEN_BARK }, [
+    { at: [-0.1, 0.56, 0.1], size: [0.5, 0.2, 0.5], round: "blob", shade: -0.06 },
+    { at: [0, 0.68, 0], size: [0.7, 0.36, 0.7], round: "blob" },
+    { at: [0.05, 0.86, -0.05], size: [0.55, 0.28, 0.55], round: "blob", shade: 0.06 },
+  ]);
+
+const shadeTree = (): Part[] =>
+  tree({ w: 0.06, top: 0.5, color: BARK }, [
+    { at: [0, 0.62, 0], size: [0.9, 0.45, 0.9], round: "blob" },
+    { at: [-0.15, 0.8, 0.1], size: [0.6, 0.38, 0.6], round: "blob", shade: 0.05 },
+    { at: [0.2, 0.78, -0.15], size: [0.55, 0.36, 0.55], round: "blob", shade: -0.06 },
+    { at: [0, 0.9, 0], size: [0.5, 0.2, 0.5], round: "blob", shade: 0.08 },
+  ]);
+
+/** Low, wide and layered; the trunk splits near the ground. */
+function japaneseMaple(): Part[] {
+  return [
+    { at: [-0.05, 0.2, 0], size: [0.05, 0.4, 0.05], round: "y", color: BARK },
+    { at: [0.06, 0.22, 0.03], size: [0.05, 0.44, 0.05], round: "y", color: BARK },
+    { at: [0, 0.58, 0], size: [1, 0.36, 0.9], round: "blob" },
+    { at: [0.1, 0.78, 0.05], size: [0.7, 0.3, 0.7], round: "blob", shade: 0.06 },
+    { at: [-0.15, 0.86, -0.1], size: [0.5, 0.28, 0.5], round: "blob", shade: -0.06 },
+  ];
+}
+
+/** A narrow column of evergreen, foliage to the ground. */
+function arborvitae(): Part[] {
+  return [
+    { at: [0, 0.3, 0], size: [1, 0.6, 1], round: "blob" },
+    { at: [0, 0.62, 0], size: [0.85, 0.5, 0.85], round: "blob", shade: 0.05 },
+    { at: [0, 0.88, 0], size: [0.5, 0.24, 0.5], round: "blob", shade: 0.08 },
+  ];
+}
+
+/** A clipped ball. */
+function boxwood(): Part[] {
+  return [
+    { at: [0, 0.5, 0], size: [1, 1, 1], round: "blob" },
+    { at: [0.12, 0.62, 0.1], size: [0.6, 0.6, 0.6], round: "blob", shade: 0.06 },
+  ];
+}
+
+/** A leafy mound with flower heads sitting on top. */
+function hydrangea(): Part[] {
+  const head = (x: number, y: number, z: number): Part => ({
+    at: [x, y, z],
+    size: [0.28, 0.2, 0.28],
+    round: "blob",
+    color: "#aab6dc",
+  });
+  return [
+    { at: [0, 0.45, 0], size: [1, 0.9, 1], round: "blob" },
+    head(-0.2, 0.85, 0.15),
+    head(0.22, 0.8, -0.1),
+    head(0, 0.9, -0.25),
+    head(0.1, 0.86, 0.28),
+  ];
+}
+
+/** A grass clump: green at the base, pale plumes above. */
+function ornamentalGrass(): Part[] {
+  const PLUME = "#c9b98a";
+  return [
+    { at: [0, 0.35, 0], size: [0.7, 0.7, 0.7], round: "blob" },
+    { at: [-0.2, 0.7, 0], size: [0.2, 0.6, 0.25], round: "blob", color: PLUME },
+    { at: [0.2, 0.72, 0.05], size: [0.2, 0.56, 0.25], round: "blob", color: PLUME },
+    { at: [0, 0.75, -0.2], size: [0.25, 0.5, 0.2], round: "blob", color: PLUME },
+    { at: [0.05, 0.78, 0.2], size: [0.22, 0.44, 0.2], round: "blob", color: PLUME },
+  ];
+}
+
+/**
+ * A climbing vine on a trellis, set against a wall.
+ *
+ * The trellis is at the back (-z) like a headboard, so dropped at rotation 0
+ * it faces into the room with its back to the wall.
+ */
+function vineTrellis(): Part[] {
+  const METAL = "#2f3133";
+  return [
+    { at: [0, 0.1, 0], size: [1, 0.2, 1], color: CONCRETE },
+    { at: [-0.46, 0.6, -0.35], size: [0.04, 0.8, 0.1], color: METAL },
+    { at: [0.46, 0.6, -0.35], size: [0.04, 0.8, 0.1], color: METAL },
+    { at: [0, 0.98, -0.35], size: [0.96, 0.04, 0.1], color: METAL },
+    { at: [-0.2, 0.5, -0.1], size: [0.5, 0.4, 0.6], round: "blob" },
+    { at: [0.2, 0.72, -0.1], size: [0.5, 0.4, 0.6], round: "blob", shade: 0.06 },
+    { at: [-0.1, 0.86, -0.15], size: [0.6, 0.24, 0.5], round: "blob", shade: -0.06 },
+  ];
+}
+
+/** A cedar raised bed with three rows of planting. */
+function raisedBed(): Part[] {
+  const CEDAR = "#a97a41";
+  const row = (x: number, shade: number): Part => ({
+    at: [x, 0.8, 0],
+    size: [0.3, 0.4, 0.86],
+    round: "blob",
+    shade,
+  });
+  return [
+    { at: [0, 0.35, 0], size: [1, 0.7, 1], color: CEDAR },
+    { at: [0, 0.69, 0], size: [0.92, 0.02, 0.92], color: "#4a3a2c" },
+    row(-0.3, 0),
+    row(0, 0.06),
+    row(0.3, -0.06),
   ];
 }
 
@@ -1023,6 +1305,26 @@ const RECIPES: Record<string, (size: Footprint, heightFt: number) => Part[]> = {
   "out-umbrella": cantileverUmbrella,
   "out-planter": planter,
   "out-hot-tub": hotTub,
+
+  "plant-fiddle-leaf": fiddleLeafFig,
+  "plant-monstera": monstera,
+  "plant-snake": snakePlant,
+  "plant-bird-of-paradise": birdOfParadise,
+  "plant-olive": pottedOlive,
+  "plant-palm": kentiaPalm,
+  "plant-peace-lily": peaceLily,
+  "plant-succulents": succulentBowl,
+  "plant-hanging-pothos": hangingPothos,
+  "plant-hanging-fern": hangingFern,
+  "garden-aspen": aspen,
+  "garden-shade-tree": shadeTree,
+  "garden-japanese-maple": japaneseMaple,
+  "garden-arborvitae": arborvitae,
+  "garden-boxwood": boxwood,
+  "garden-hydrangea": hydrangea,
+  "garden-grass": ornamentalGrass,
+  "garden-vine-trellis": vineTrellis,
+  "garden-raised-bed": raisedBed,
 };
 
 /** The unit box, for anything without a recipe. */

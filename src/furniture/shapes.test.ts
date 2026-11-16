@@ -22,8 +22,7 @@ function occupiedCorners(kind: string): Record<string, boolean> {
   const parts = partsFor(kind, sizeOf(kind), heightOf(kind));
   const probe = (x: number, z: number): boolean =>
     parts.some(
-      (p) =>
-        Math.abs(x - p.at[0]) <= p.size[0] / 2 && Math.abs(z - p.at[2]) <= p.size[2] / 2,
+      (p) => Math.abs(x - p.at[0]) <= p.size[0] / 2 && Math.abs(z - p.at[2]) <= p.size[2] / 2,
     );
   return {
     backLeft: probe(-0.4, -0.4),
@@ -125,11 +124,40 @@ describe("furniture shapes stay inside their footprint", () => {
     expect(partsFor("not-a-real-kind", [3, 3], 3)).toEqual(PLAIN_BOX);
   });
 
+  it("hangs the hanging plants, leaving the floor below them clear", () => {
+    for (const kind of ["plant-hanging-pothos", "plant-hanging-fern"]) {
+      const item = CATALOGUE.find((c) => c.kind === kind)!;
+      const lowest = Math.min(
+        ...partsFor(kind, item.size, item.heightFt).map((p) => p.at[1] - p.size[1] / 2),
+      );
+      expect(lowest, `${kind} reaches down to ${lowest.toFixed(2)} of its height`).toBeGreaterThan(
+        0.3,
+      );
+    }
+  });
+
+  it("puts a tree's crown above its trunk, wider than it", () => {
+    for (const kind of ["garden-aspen", "garden-shade-tree"]) {
+      const item = CATALOGUE.find((c) => c.kind === kind)!;
+      const [trunk, ...crown] = partsFor(kind, item.size, item.heightFt);
+      expect(trunk!.round, `${kind}'s first part should be its trunk`).toBe("y");
+      for (const c of crown) {
+        expect(c.size[0], `${kind} crown narrower than trunk`).toBeGreaterThan(trunk!.size[0] * 4);
+        expect(c.at[1] + c.size[1] / 2, `${kind} crown below the trunk top`).toBeGreaterThan(
+          trunk!.size[1] * 0.6,
+        );
+      }
+    }
+  });
+
   it("keeps the part count modest, since every piece is one mesh", () => {
     // A draw call per piece is the budget; triangles are not free either. The
     // most elaborate thing here is a car at fourteen parts.
     for (const item of CATALOGUE) {
-      expect(partsFor(item.kind, item.size, item.heightFt).length, `${item.kind} has too many parts`).toBeLessThanOrEqual(20);
+      expect(
+        partsFor(item.kind, item.size, item.heightFt).length,
+        `${item.kind} has too many parts`,
+      ).toBeLessThanOrEqual(20);
     }
   });
 });
@@ -235,8 +263,7 @@ describe("the L sectional is an L", () => {
           if (
             parts.some(
               (p) =>
-                Math.abs(x - p.at[0]) <= p.size[0] / 2 &&
-                Math.abs(z - p.at[2]) <= p.size[2] / 2,
+                Math.abs(x - p.at[0]) <= p.size[0] / 2 && Math.abs(z - p.at[2]) <= p.size[2] / 2,
             )
           ) {
             hit++;
@@ -257,7 +284,7 @@ describe("the L sectional is an L", () => {
      */
     // Measured on the plinths, which are inset a little from the arm's nominal
     // outline, so the check is "within a few inches of a seat depth" rather
-     // than an exact figure.
+    // than an exact figure.
     const near = (ft: number, label: string): void => {
       expect(Math.abs(ft - 3.2), `${label} is ${ft.toFixed(2)} ft deep`).toBeLessThan(0.3);
     };
@@ -298,12 +325,13 @@ describe("kitchen cabinetry is wood carrying a stone worktop", () => {
     return out;
   }
 
-  const key = (c: THREE.Color): string =>
-    [c.r, c.g, c.b].map((n) => n.toFixed(4)).join(",");
+  const key = (c: THREE.Color): string => [c.r, c.g, c.b].map((n) => n.toFixed(4)).join(",");
 
   it("puts the quartzite on the worktop and nowhere else", () => {
     for (const kind of ["cabinet-base", "island", "peninsula"]) {
-      const stone = partsFor(kind, sizeOf(kind), heightOf(kind)).filter((p) => p.color === QUARTZITE);
+      const stone = partsFor(kind, sizeOf(kind), heightOf(kind)).filter(
+        (p) => p.color === QUARTZITE,
+      );
       expect(stone, `${kind} has no stone worktop`).toHaveLength(1);
       const slab = stone[0]!;
       // The slab is the top of the piece, not a shelf buried inside it.

@@ -246,13 +246,17 @@ to 20 ft. A card top right holds the exact width, depth, height and rotation in 
 `Delete` removes the selection, `Esc` lets go of it, and **Done** (or a second `Esc`) puts back the
 camera, levels and roof you had. This replaced the L1/L2 plan panels and their 178 architect's
 dimensions — the dimensions are still in the model, just not drawn.
-**74 pieces in 9 categories** at US standard sizes (king 76×80", 84" sofa, 36" fridge), every
+**110 pieces in 12 categories** at US standard sizes (king 76×80", 84" sofa, 36" fridge), every
 dimension editable because the sofa you own is not a catalogue sofa. Rugs are in there too, at real
 carpet sizes — a rug is how a seating zone gets defined, and whether an 8×10 still leaves a walkway
 is exactly this app's question. **Vehicles** are in there at published dimensions — Tesla Model Y,
 '08 Honda Pilot, '18 Toyota 4Runner, plus a generic sedan and a full-size pickup — so "does the
 garage take both cars" is answerable. Those widths are BODY; mirror-to-mirror is 8–9" wider a side
-and is what actually binds when parking two abreast.
+and is what actually binds when parking two abreast. **Plants** come indoor (fig, palm,
+bird of paradise, olive, monstera, snake plant, succulents, and two hanging plants measured
+floor-to-hook, so they hang clear of the floor) and outdoor as **Trees & shrubs** at mature size:
+quaking aspen, shade tree, Japanese maple, arborvitae, boxwood, hydrangea, grass, a vine on a
+trellis and a raised bed.
 
 Toggle the 3'-0" clearance outline: a bed that fits but leaves 14" to the wall does not really fit,
 and a car needs about 30" to open a door.

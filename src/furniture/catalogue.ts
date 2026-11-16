@@ -466,6 +466,32 @@ export const CATALOGUE: CatalogueItem[] = [
   { kind: "out-planter", label: "Tall planter", category: "Outdoor", size: [ft(24), ft(24)], heightFt: ft(48), color: "#9d9891" },
   { kind: "out-hot-tub", label: "Hot tub", category: "Outdoor", size: [ft(90), ft(90)], heightFt: ft(36), color: "#6b5d50" },
 
+  // ── Plants ──────────────────────────────────────────────────────────────
+  // Typical nursery sizes. The hanging two are floor-to-hook: set the height
+  // to the ceiling and they hang where they would, clear of the floor.
+  { kind: "plant-fiddle-leaf", label: "Fiddle-leaf fig", category: "Plants", size: [ft(24), ft(24)], heightFt: ft(72), color: "#3f6b3a" },
+  { kind: "plant-bird-of-paradise", label: "Bird of paradise", category: "Plants", size: [ft(36), ft(36)], heightFt: ft(78), color: "#4e7a45" },
+  { kind: "plant-palm", label: "Kentia palm", category: "Plants", size: [ft(48), ft(48)], heightFt: ft(84), color: "#4f7a3f" },
+  { kind: "plant-olive", label: "Potted olive tree", category: "Plants", size: [ft(30), ft(30)], heightFt: ft(66), color: "#8a9a6e" },
+  { kind: "plant-monstera", label: "Monstera", category: "Plants", size: [ft(36), ft(36)], heightFt: ft(36), color: "#3f6b3a" },
+  { kind: "plant-peace-lily", label: "Peace lily", category: "Plants", size: [ft(20), ft(20)], heightFt: ft(28), color: "#3f6b3a" },
+  { kind: "plant-snake", label: "Snake plant", category: "Plants", size: [ft(14), ft(14)], heightFt: ft(30), color: "#5a7a3e" },
+  { kind: "plant-succulents", label: "Succulent bowl", category: "Plants", size: [ft(12), ft(12)], heightFt: ft(8), color: "#7f9a74" },
+  { kind: "plant-hanging-pothos", label: "Hanging pothos", category: "Plants", size: [ft(18), ft(18)], heightFt: ft(96), color: "#6a9a4a" },
+  { kind: "plant-hanging-fern", label: "Hanging fern", category: "Plants", size: [ft(24), ft(24)], heightFt: ft(96), color: "#7a9e4a" },
+
+  // ── Trees & shrubs ──────────────────────────────────────────────────────
+  // Mature sizes, so a tree shows the shade and the space it will take.
+  { kind: "garden-aspen", label: "Quaking aspen", category: "Trees & shrubs", size: [8, 8], heightFt: 22, color: "#8fae4f" },
+  { kind: "garden-shade-tree", label: "Shade tree", category: "Trees & shrubs", size: [20, 20], heightFt: 25, color: "#5f7d4e" },
+  { kind: "garden-japanese-maple", label: "Japanese maple", category: "Trees & shrubs", size: [10, 10], heightFt: 10, color: "#9b3b2c" },
+  { kind: "garden-arborvitae", label: "Columnar arborvitae", category: "Trees & shrubs", size: [3, 3], heightFt: 10, color: "#2f5233" },
+  { kind: "garden-boxwood", label: "Boxwood", category: "Trees & shrubs", size: [3, 3], heightFt: 3, color: "#3d6b35" },
+  { kind: "garden-hydrangea", label: "Hydrangea", category: "Trees & shrubs", size: [4, 4], heightFt: 4, color: "#4f7a3f" },
+  { kind: "garden-grass", label: "Ornamental grass", category: "Trees & shrubs", size: [3, 3], heightFt: 4, color: "#8a9a5b" },
+  { kind: "garden-vine-trellis", label: "Climbing vine on trellis", category: "Trees & shrubs", size: [ft(36), ft(12)], heightFt: 6, color: "#4f7a3f" },
+  { kind: "garden-raised-bed", label: "Raised garden bed", category: "Trees & shrubs", size: [ft(96), ft(48)], heightFt: 2, color: "#6f8f4a" },
+
   {
     kind: "box",
     label: "Blank box",

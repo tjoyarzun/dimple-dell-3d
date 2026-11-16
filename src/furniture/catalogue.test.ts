@@ -29,8 +29,9 @@ describe("furniture catalogue", () => {
       expect(c.size[0]).toBeGreaterThan(0);
       expect(c.size[1]).toBeGreaterThan(0);
       expect(c.heightFt).toBeGreaterThan(0);
-      // A piece taller than a wall would poke through the ceiling.
-      expect(c.heightFt).toBeLessThan(9);
+      // A piece taller than a wall would poke through the ceiling. Trees are
+      // the exception: they stand outdoors, where there is no ceiling.
+      expect(c.heightFt).toBeLessThan(c.category === "Trees & shrubs" ? 30 : 9);
     }
   });
 });
