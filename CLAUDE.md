@@ -67,7 +67,7 @@ Ids are measurements (`W-<level>-<X>x<Y>-<bearing>`). `pnpm model:build` prints 
 and refuses without `--force`; read it first. A wall that moves under 2 ft / 15° on its own
 level keeps its saved finish by measurement. A wall that changes **level** or is **joined**
 needs an entry in `MOVED_WALL_IDS` (`src/model/wallIdMigration.ts`). Update
-`src/state/defaultScheme.json` (the v4 design every first-time visitor sees) when ids change.
+`src/state/defaultScheme.json` (Julia's design, which every first-time visitor sees) when ids change.
 
 ## Validation is not optional
 

@@ -484,8 +484,9 @@ describe("surviving a model rebuild", () => {
 describe("the shipped default scheme", () => {
   /*
    * A first-time visitor used to get a bare shell — no finishes, no furniture —
-   * which shows none of what the app does. The default is now Tommy's own
-   * "Home decor" arrangement, exported from the Saves panel and committed.
+   * which shows none of what the app does. The default is a real arrangement
+   * exported from the Saves panel and committed: since 2026-11-15, Julia's
+   * ("julia furniture"), on Tommy's word.
    *
    * It is the one scheme that cannot be fixed by the viewer, so it gets the
    * strictest checks: it must load whole against the CURRENT model, and it must
@@ -495,12 +496,10 @@ describe("the shipped default scheme", () => {
     const report = { exact: 0, remapped: 0, dropped: 0 };
     const scheme = fromWire(DEFAULT_SCHEME_WIRE, model, report);
     expect(report.dropped, "the shipped default names walls this model does not have").toBe(0);
-    // Tommys v4 - Final: 90 walls as saved, less two interior partitions that
-    // `buildWalls` never paints, so the entries could not be seen or undone,
-    // two more since S2's four cheek-wall pieces became two walls, and the
-    // garage apron's four walls, demolished as built.
+    // Julia's finishes are the v4 set unchanged: 82 walls, every one an exact
+    // id match against the current model. Her furniture is the difference.
     expect(Object.keys(scheme.finishOf).length).toBe(82);
-    expect(scheme.furniture).toHaveLength(57);
+    expect(scheme.furniture).toHaveLength(95);
   });
 
   it("puts furniture on both levels, so either level shows something", () => {
@@ -528,7 +527,7 @@ describe("the shipped default scheme", () => {
 
   it("is too large for a share link, and that is a deliberate trade", () => {
     /*
-     * 82 painted walls plus 57 pieces of furniture does not fit the 6 KB URL
+     * 82 painted walls plus 95 pieces of furniture does not fit the 6 KB URL
      * ceiling; 30 pieces would, at 5,207 characters. The alternative was to
      * trim the arrangement until it fitted, which means deleting work someone
      * did — so the furniture stays and "Copy link" degrades the way it already

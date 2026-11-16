@@ -1346,7 +1346,8 @@ export const FINISHES: Finish[] = [
   {
     id: "metal-corten",
     family: "Metal",
-    label: "Weathering steel",
+    // Named the way people ask for it; the id stays, since saves store ids.
+    label: "Corten steel sheets",
     // Delivered in sheets, and the plate joints stay visible for good.
     tileFt: [4, 8],
     roughness: 0.72,

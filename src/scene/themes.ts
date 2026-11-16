@@ -294,7 +294,7 @@ export const THEMES: Theme[] = [
   {
     id: "corten",
     label: "Corten & oak",
-    note: "Weathering steel against pale oak, board-formed base",
+    note: "Corten steel against pale oak, board-formed base",
     site: "concrete-smooth",
     plinth: "concrete-board-formed",
     base: "timber-bleached-oak",

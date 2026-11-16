@@ -357,7 +357,7 @@ export function loadScheme(model: HouseModel): Scheme {
 }
 
 /**
- * What a first-time visitor sees: Tommy's own arrangement, not a bare shell.
+ * What a first-time visitor sees: a real arrangement (Julia's, since 2026-11-15), not a bare shell.
  *
  * An unpainted house with no furniture is the worst possible first frame — it
  * shows none of what the app does, and the finishes and the furniture are most
