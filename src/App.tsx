@@ -44,6 +44,7 @@ import {
   toFile,
   fromFile,
   clearUrlScheme,
+  withDefaultFurniture,
   type Scheme,
   type SavedMeta,
 } from "./state/scheme";
@@ -682,7 +683,21 @@ function Viewer({ model }: { model: HouseModel }) {
     setEditLevel(null);
     setShowCatalogue(false);
     setSelectedPiece(null);
+    setArmDefault(false);
   }, [editLevel]);
+
+  /*
+   * Default furniture: every piece on both floors replaced by the shipped
+   * default's (Julia's layout). Armed by a first click, like "Remove all",
+   * because it throws away a whole arrangement — but it is one undo step, so
+   * the second click is a speed bump rather than a point of no return.
+   */
+  const [armDefault, setArmDefault] = useState(false);
+  const applyDefaultFurniture = useCallback(() => {
+    editScheme((s) => withDefaultFurniture(s, model));
+    setSelectedPiece(null);
+    setArmDefault(false);
+  }, [editScheme, model]);
 
   const selectedPieceData = scheme.furniture.find((p) => p.id === selectedPiece) ?? null;
 
@@ -934,7 +949,7 @@ function Viewer({ model }: { model: HouseModel }) {
       )}
 
       {!present && editLevel !== null && (
-        <Panel className="bottom-4 left-4 right-4 max-h-[70dvh] sm:right-auto sm:max-w-[40rem]">
+        <Panel className="bottom-4 left-4 right-4 max-h-[70dvh] sm:right-auto sm:max-w-[52rem]">
           {/* The catalogue is a drawer: only needed for the moment you add something. */}
           {showCatalogue && (
             <div className="min-h-0 flex-1 overflow-y-auto border-b border-black/5">
@@ -969,8 +984,27 @@ function Viewer({ model }: { model: HouseModel }) {
               </Segmented>
             </Group>
             <Action active={showCatalogue} onClick={() => setShowCatalogue((v) => !v)}>
-              {showCatalogue ? "Close catalogue" : "Add furniture"}
+              {showCatalogue ? "Close catalog" : "Add furniture"}
             </Action>
+            {armDefault ? (
+              <>
+                <Action
+                  tone="danger"
+                  onClick={applyDefaultFurniture}
+                  title="Undo brings yours back"
+                >
+                  Replace all {scheme.furniture.length} pieces?
+                </Action>
+                <Action onClick={() => setArmDefault(false)}>Keep mine</Action>
+              </>
+            ) : (
+              <Action
+                onClick={() => setArmDefault(true)}
+                title="Replace every piece on both floors with Julia's layout — wall and roof finishes stay"
+              >
+                Default furniture
+              </Action>
+            )}
             <Segmented>
               <Pill onClick={doUndo} disabled={!canUndo(hist)} title="Undo — ⌘Z / Ctrl+Z">
                 Undo

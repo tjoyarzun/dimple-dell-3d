@@ -373,6 +373,16 @@ export function defaultScheme(model: HouseModel): Scheme {
   return fromWire(DEFAULT_SCHEME_WIRE, model);
 }
 
+/**
+ * This scheme with its furniture swapped for the default's (Julia's layout),
+ * finishes and roof untouched — the "Default furniture" button. Furniture
+ * only, because that is the request; someone who has repainted the house
+ * should not lose their walls to get her sofas.
+ */
+export function withDefaultFurniture(scheme: Scheme, model: HouseModel): Scheme {
+  return { ...scheme, furniture: defaultScheme(model).furniture };
+}
+
 export function saveScheme(scheme: Scheme): void {
   if (typeof window === "undefined") return;
   try {

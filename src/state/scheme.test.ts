@@ -17,6 +17,8 @@ import {
   deleteSaved,
   clearUrlScheme,
   fromWire,
+  defaultScheme,
+  withDefaultFurniture,
   type Scheme,
 } from "./scheme";
 import { loadModel } from "../model/loadModel";
@@ -478,6 +480,33 @@ describe("surviving a model rebuild", () => {
       furniture: [],
     });
     expect(link, "a fully painted house no longer fits in a link").not.toBeNull();
+  });
+});
+
+describe("withDefaultFurniture", () => {
+  it("swaps in the default furniture and keeps the finishes and roof", () => {
+    const wall = Object.keys(fromWire(DEFAULT_SCHEME_WIRE, model).finishOf)[0]!;
+    const mine: Scheme = {
+      finishOf: { [wall]: "paint-charcoal" },
+      roofFinish: "roof-zinc",
+      furniture: [
+        {
+          id: "mine",
+          kind: "sofa",
+          level: "L2",
+          at: [-550, 305],
+          size: [7, 3],
+          heightFt: 2.75,
+          rotationDeg: 0,
+        },
+      ],
+    };
+    const next = withDefaultFurniture(mine, model);
+    expect(next.furniture).toEqual(defaultScheme(model).furniture);
+    expect(next.furniture.some((p) => p.id === "mine")).toBe(false);
+    expect(next.finishOf).toEqual({ [wall]: "paint-charcoal" });
+    expect(next.roofFinish).toBe("roof-zinc");
+    expect(mine.furniture).toHaveLength(1); // the input is not mutated
   });
 });
 
