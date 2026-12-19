@@ -133,4 +133,25 @@ describe("the main stair's surroundings, as built (Rev C)", () => {
     expect(report.dropped).toBe(0);
     expect(s.finishOf["W-L1-535x281-070"]).toBe("paint-charcoal");
   });
+
+  it("has no main-floor rail out over the open stairwell", () => {
+    /*
+     * East of the top landing (s > -1) the well is open from L1 to the roof, so
+     * an L2 rail there is drawn flat at L2 in mid-air. Five from the old layout
+     * were, running 5 ft out from the main floor. Only the landing's edge
+     * guard, at s = -1, may stand on the well's boundary.
+     */
+    const R = (20.3 * Math.PI) / 180;
+    const st = ([x, y]: readonly [number, number]) => {
+      const dx = (x - -531.015) * 12;
+      const dy = (y - 280.767) * 12;
+      return [dx * Math.cos(R) - dy * Math.sin(R), dx * Math.sin(R) + dy * Math.cos(R)] as const;
+    };
+    const over = model.railings.filter((r) => {
+      if (r.level !== "L2") return false;
+      const [s, t] = st([(r.a[0] + r.b[0]) / 2, (r.a[1] + r.b[1]) / 2]);
+      return s > 0 && s < 99 && t > -18 && t < 67;
+    });
+    expect(over).toEqual([]);
+  });
 });

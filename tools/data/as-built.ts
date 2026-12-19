@@ -235,6 +235,18 @@ export const AS_BUILT: AsBuilt[] = [
         { level: "L1", near: [-531.568, 279.461] }, // the old lower flight's wall rail, twice
         { level: "L1", near: [-531.488, 279.609] },
         { level: "L1", near: [-530.488, 282.793] }, // across the old west turn, now between the flights
+        /*
+         * The main floor's guards along the old upper flight, which ran on the
+         * north side. Now they sit flat at L2 and run 5 ft out over the open
+         * stairwell. L1's divider rails (t 18 and 30) already rake with both
+         * new flights. The three parallel rails are 0.7-0.8" apart, so the
+         * outer two are matched just outboard and the middle one last.
+         */
+        { level: "L2", near: [-527.92, 282.168] }, // divider, south line
+        { level: "L2", near: [-527.839, 282.386] }, // divider, north line
+        { level: "L2", near: [-527.881, 282.273] }, // divider, middle line
+        { level: "L2", near: [-528.228, 281.335] }, // along the upper flight's north edge
+        { level: "L2", near: [-525.441, 280.793] }, // across the divider's east end, 4 ft over the landing
       ],
       // A guard on the main floor where its top landing drops to the lower flight.
       add: [{ level: "L2", a: [-530.197, 283.219], b: [-529.127, 286.111] }],

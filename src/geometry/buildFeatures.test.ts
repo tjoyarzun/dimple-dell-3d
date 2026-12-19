@@ -473,10 +473,13 @@ describe("railings", () => {
      *
      * 3,240 became 3,492 for the guard Rev C adds on the main floor, where its
      * top landing drops to the lower flight (252 vertices).
+     *
+     * 3,492 became 2,232 for the five L2 rails of the old stair (252 each) that
+     * Rev C left flat at L2 over the open stairwell.
      */
     // 39,384 on L1 and 5,904 on L2 before either rule.
     expect(built.railings["L1"]!.attributes.position!.count).toBeLessThan(23000);
-    expect(built.railings["L2"]!.attributes.position!.count).toBe(3492);
+    expect(built.railings["L2"]!.attributes.position!.count).toBe(2232);
   });
 
   it("keeps a rail that starts inside a wall and runs out into the open", () => {
