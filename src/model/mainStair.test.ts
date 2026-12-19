@@ -3,7 +3,7 @@
  *
  * A303 Section 5 draws the main stair's treads every 7.333": 18 risers over
  * 11 ft. A201 dimensions the landing outside D101A 4.2865 ft below L2, which
- * is the 11th of those risers. The plan-only reading had 16 risers of 8.25",
+ * is the 11th of those risers. The flights themselves are as built (Rev C). The plan-only reading had 16 risers of 8.25",
  * the door a foot above its landing, an open slot over its head, no glass, and
  * the outside landing hanging across the door head at L2.
  */
@@ -38,33 +38,39 @@ const area = (q: [number, number][]): number =>
     ),
   ) / 2;
 
-describe("the main stair, as A303 Section 5 draws it", () => {
-  it("turns twice: a step, six treads, a step, six treads — 18 risers of 7 1/3 in", () => {
-    expect(s1.map((f) => f.treads.length)).toEqual([1, 6, 1, 6]);
+describe("the main stair, as built (Rev C)", () => {
+  /*
+   * The builder swapped the permit set's flights (tools/data/as-built.ts):
+   * 11 risers straight along the north side to the entrance landing at D101A,
+   * then 7 back west along the south side to the main floor. Still A303's
+   * 18 risers of 7 1/3 in. The lower flight is recorded in two parts, split
+   * where the main floor's top landing stops covering it.
+   */
+  it("climbs 11 risers to the entrance landing and 7 more to the main floor — 18 of 7 1/3 in", () => {
+    expect(s1.map((f) => f.treads.length)).toEqual([3, 6, 6]);
     for (const f of s1) expect(f.riseFt * 12).toBeCloseTo(R * 12, 2);
-    // Each flight starts where the one below left off: 0, 2, 9 and 11 risers up.
-    expect(s1.map((f) => f.baseOffsetFt / R)).toEqual(
-      [0, 2, 9, 11].map((n) => expect.closeTo(n, 2)),
-    );
+    // 0 risers up, 4 (after the step between the two parts), and 11.
+    expect(s1.map((f) => f.baseOffsetFt / R)).toEqual([0, 4, 11].map((n) => expect.closeTo(n, 2)));
     const last = s1.at(-1)!;
     expect(last.baseOffsetFt + (last.treads.length + 1) * last.riseFt).toBeCloseTo(L2 - L1, 3);
+    // The part under the top landing, and only that part, is covered.
+    expect(s1.map((f) => f.coveredAbove)).toEqual([true, false, false]);
   });
 
-  it("lands on three landings the size of the boxes between their risers", () => {
-    const mine = landingQuads(model).filter((l) =>
-      [2, 9, 11].some((n) => Math.abs(l.topFt - (L1 + n * R)) < 0.01),
-    );
-    expect(mine.map((l) => Number(((l.topFt - L1) / R).toFixed(2)))).toEqual([2, 9, 11]);
-    // West, east and upper landings: about 36.5x36.5, 37.6x36.5 and 39.1x39.7
-    // inches. Each nosing is drawn as a double line half an inch apart, so the
-    // boxes are good to a few tenths of a square foot — and the tread-to-tread
-    // quad this replaced gave a 1-3 SF sliver.
-    const expected = [9.25, 9.53, 10.78];
-    mine.forEach((l, i) =>
-      expect(Math.abs(area(l.quad) - expected[i]!), `landing ${i}`).toBeLessThan(0.3),
-    );
-    // The west landing and its step are under storage 215's floor.
-    expect(mine.map((l) => l.covered)).toEqual([true, false, false]);
+  it("turns on the entrance landing, wall to wall, at the 11th riser", () => {
+    const pad = model.pads.find((p) => p.id === "PAD-S1")!;
+    expect(pad.level).toBe("L1");
+    expect(pad.offsetFt / R).toBeCloseTo(11, 2);
+    // 3'-5" from the upper flight's first riser to the east wall, 7'-3" across
+    // both flights.
+    expect(area(pad.outline)).toBeCloseTo((41 * 87) / 144, 1);
+    // Drawn as the pad, not again as a sliver between the two flights: the
+    // only S1 landing quad left is the step between the lower flight's parts.
+    const mine = landingQuads(model).filter((l) => Math.abs(l.topFt - (L1 + 4 * R)) < 0.01);
+    expect(mine).toHaveLength(1);
+    expect(mine[0]!.covered).toBe(true);
+    expect(area(mine[0]!.quad)).toBeCloseTo((10 * 38) / 144, 1);
+    expect(landingQuads(model).some((l) => Math.abs(l.topFt - (L1 + 11 * R)) < 0.01)).toBe(false);
   });
 });
 
@@ -72,7 +78,7 @@ describe("D101A, the east entrance off the upper landing", () => {
   it("has its sill on the main stair's upper landing — two sheets, one height", () => {
     const foot = d101a.find((p) => p.w.level === "L1")!;
     expect(foot.o.sill).toBeCloseTo(6.7135, 4);
-    const landing = L1 + s1[3]!.baseOffsetFt;
+    const landing = L1 + s1[2]!.baseOffsetFt;
     expect(
       Math.abs(L1 + foot.o.sill! - landing) * 12,
       "inches between sill and landing",

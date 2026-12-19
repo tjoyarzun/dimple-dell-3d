@@ -343,15 +343,21 @@ export function withoutStairs(
   /** Below the surface by more than a rounding error. */
   const under = (topFt: number): boolean => topFt <= elevationFt - 0.1;
 
-  const treads = model.stairs.filter((run) =>
-    !run.coveredAbove &&
-    run.treads.some((_, i) => {
-      const level = model.levels.find((l) => l.id === run.level);
-      return level ? under(level.elevation + run.baseOffsetFt + (i + 1) * run.riseFt) : false;
-    }),
+  const treads = model.stairs.filter(
+    (run) =>
+      !run.coveredAbove &&
+      run.treads.some((_, i) => {
+        const level = model.levels.find((l) => l.id === run.level);
+        return level ? under(level.elevation + run.baseOffsetFt + (i + 1) * run.riseFt) : false;
+      }),
   );
   const pads = landingQuads(model).filter((l) => !l.covered && under(l.topFt));
-  if (treads.length === 0 && pads.length === 0) return keep(rects);
+  // Landing pads below the surface too: the main stair's half-turn landing is one.
+  const lowPads = model.pads.filter((p) => {
+    const level = model.levels.find((l) => l.id === p.level);
+    return level ? under(level.elevation + p.offsetFt) : false;
+  });
+  if (treads.length === 0 && pads.length === 0 && lowPads.length === 0) return keep(rects);
 
   const r = rasterOf(rects, 1);
   if (!r) return keep(rects);
@@ -409,9 +415,19 @@ export function withoutStairs(
     }
   }
 
+  // Pads need not be convex (the one outside D101A is not).
+  for (const pad of lowPads) {
+    for (let j = 0; j < r.h; j++) {
+      for (let i = 0; i < r.w; i++) {
+        const k = j * r.w + i;
+        if (r.cell[k] && insidePolygon([r.x0 + (i + 0.5) * G, r.y0 + (j + 0.5) * G], pad.outline))
+          r.cell[k] = 0;
+      }
+    }
+  }
+
   return rectsOf(r);
 }
-
 
 /**
  * A floor with the doorways that pass THROUGH it cut out.
@@ -448,7 +464,14 @@ export function withoutDoorways(
       if (!spec || sill === null) continue;
       const lo = level.elevation + sill;
       if (!(lo < elevationFt - 0.1 && lo + spec.height > elevationFt + 0.1)) continue;
-      cuts.push({ ax: a[0] + ux * o.offset, ay: a[1] + uy * o.offset, ux, uy, len: spec.width, half: w.thickness / 2 + 0.5 });
+      cuts.push({
+        ax: a[0] + ux * o.offset,
+        ay: a[1] + uy * o.offset,
+        ux,
+        uy,
+        len: spec.width,
+        half: w.thickness / 2 + 0.5,
+      });
     }
   }
   if (cuts.length === 0) return keep(rects);
@@ -745,10 +768,7 @@ function crossesWallTop(
   if (!level) return false;
   const walls = model.walls.filter((w) => w.level === levelId);
 
-  const at = (t: number): [number, number] => [
-    a[0] + (b[0] - a[0]) * t,
-    a[1] + (b[1] - a[1]) * t,
-  ];
+  const at = (t: number): [number, number] => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
   const along = (w: Wall, p: readonly [number, number]): boolean => {
     const seg = wallSegment(model, w);
     return seg !== null && distToSegment(p, seg.a, seg.b) <= w.thickness / 2 + RAIL_IN_WALL_FT;
@@ -757,7 +777,8 @@ function crossesWallTop(
   // The one wall carrying most of the run; a rail spanning two is not this.
   const tally = new Map<string, number>();
   for (let i = 0; i <= samples; i++) {
-    for (const w of walls) if (along(w, at(i / samples))) tally.set(w.id, (tally.get(w.id) ?? 0) + 1);
+    for (const w of walls)
+      if (along(w, at(i / samples))) tally.set(w.id, (tally.get(w.id) ?? 0) + 1);
   }
   let carrier: Wall | null = null;
   let most = 0;
@@ -891,7 +912,26 @@ function travelOf(
 }
 
 /** A tread line moved along the climb by `shiftFt`: the riser at that edge. */
-function riserAt(line: readonly number[], travel: [number, number], shiftFt: number): [number, number][] {
+/** Ray-cast point-in-polygon, plan feet. Any simple polygon, convex or not. */
+function insidePolygon(
+  p: readonly [number, number],
+  poly: readonly (readonly [number, number])[],
+): boolean {
+  let inside = false;
+  for (let a = 0, b = poly.length - 1; a < poly.length; b = a++) {
+    const [xa, ya] = poly[a]!;
+    const [xb, yb] = poly[b]!;
+    if (ya > p[1] !== yb > p[1] && p[0] < ((xb - xa) * (p[1] - ya)) / (yb - ya) + xa)
+      inside = !inside;
+  }
+  return inside;
+}
+
+function riserAt(
+  line: readonly number[],
+  travel: [number, number],
+  shiftFt: number,
+): [number, number][] {
   return [
     [line[0]! + travel[0] * shiftFt, line[1]! + travel[1] * shiftFt],
     [line[2]! + travel[0] * shiftFt, line[3]! + travel[1] * shiftFt],
@@ -967,12 +1007,47 @@ export function landingQuads(model: HouseModel): Landing[] {
        */
       const ta = travelOf(lower, sorted[i - 2], upper);
       const tb = travelOf(upper, lower, sorted[i + 1]);
-      if (Math.abs(ta[0] * tb[0] + ta[1] * tb[1]) < 0.5) {
-        const pts = [...riserAt(last, ta, goingOf(lower) / 2), ...riserAt(first, tb, -goingOf(upper) / 2)];
+      /*
+       * A HALF TURN whose landing is a pad: the risers either side say nothing
+       * about how deep it is (that is the room's), so the model carries it as a
+       * landing pad and it is drawn and cut as one. Joining tread to tread here
+       * as well left a sliver of slab a riser above the lower flight's last tread.
+       */
+      if (ta[0] * tb[0] + ta[1] * tb[1] < -0.5) {
+        const r = riserAt(last, ta, goingOf(lower) / 2);
+        const head: [number, number] = [(r[0]![0] + r[1]![0]) / 2, (r[0]![1] + r[1]![1]) / 2];
+        const onPad = model.pads.some(
+          (p) =>
+            Math.abs(
+              (model.levels.find((l) => l.id === p.level)?.elevation ?? NaN) +
+                p.offsetFt -
+                (level.elevation + upper.baseOffsetFt),
+            ) < 0.01 && insidePolygon(head, p.outline),
+        );
+        if (onPad) continue;
+      }
+      /*
+       * And STRAIGHT ON: one flight split where the floor above stops covering
+       * it. The step between is the box between its two risers too; tread to
+       * tread it reached half a tread back over the step below.
+       */
+      if (ta[0] * tb[0] + ta[1] * tb[1] > -0.5) {
+        const pts = [
+          ...riserAt(last, ta, goingOf(lower) / 2),
+          ...riserAt(first, tb, -goingOf(upper) / 2),
+        ];
         const us = pts.map((p) => p[0] * ta[0] + p[1] * ta[1]);
         const vs = pts.map((p) => -p[0] * ta[1] + p[1] * ta[0]);
-        const [u0, u1, v0, v1] = [Math.min(...us), Math.max(...us), Math.min(...vs), Math.max(...vs)];
-        const at = (u: number, v: number): [number, number] => [u * ta[0] - v * ta[1], u * ta[1] + v * ta[0]];
+        const [u0, u1, v0, v1] = [
+          Math.min(...us),
+          Math.max(...us),
+          Math.min(...vs),
+          Math.max(...vs),
+        ];
+        const at = (u: number, v: number): [number, number] => [
+          u * ta[0] - v * ta[1],
+          u * ta[1] + v * ta[0],
+        ];
         out.push({
           level: level.id,
           topFt: level.elevation + upper.baseOffsetFt,
@@ -1006,11 +1081,7 @@ export function landingQuads(model: HouseModel): Landing[] {
 }
 
 /** The landing slabs for one level, as geometry. */
-function landings(
-  model: HouseModel,
-  levelId: string,
-  off: PlanOffset,
-): THREE.BufferGeometry[] {
+function landings(model: HouseModel, levelId: string, off: PlanOffset): THREE.BufferGeometry[] {
   const level = model.levels.find((l) => l.id === levelId);
   if (!level) return [];
   const out: THREE.BufferGeometry[] = [];
@@ -1105,11 +1176,7 @@ function footings(model: HouseModel, off: PlanOffset): THREE.BufferGeometry | nu
      */
     const stemHeight = FOOTING_BELOW_FLOOR_FT - SLAB_THICKNESS_FT;
     if (stemHeight > 0.05) {
-      const stem = new THREE.BoxGeometry(
-        length + wall.thickness,
-        stemHeight,
-        wall.thickness,
-      );
+      const stem = new THREE.BoxGeometry(length + wall.thickness, stemHeight, wall.thickness);
       stem.rotateY(-angle);
       stem.translate(mid[0], top + stemHeight / 2, mid[1]);
       parts.push(stem);
@@ -1166,7 +1233,10 @@ export function buildFeatures(model: HouseModel): BuiltFeatures {
           else shape.lineTo(wx, -wz);
         });
         shape.closePath();
-        const geo = new THREE.ExtrudeGeometry(shape, { depth: DECK_THICKNESS_FT, bevelEnabled: false });
+        const geo = new THREE.ExtrudeGeometry(shape, {
+          depth: DECK_THICKNESS_FT,
+          bevelEnabled: false,
+        });
         geo.rotateX(-Math.PI / 2);
         geo.translate(0, floorY + p.offsetFt - DECK_THICKNESS_FT, 0);
         return geo;

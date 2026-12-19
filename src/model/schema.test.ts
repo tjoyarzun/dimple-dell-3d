@@ -94,10 +94,14 @@ describe("house.model.json", () => {
      *
      * Nine were recovered by measuring the wall each orphan door belonged to.
      * The number rising is progress; the number falling means a regression.
+     *
+     * Except where the house itself lost them: the Rev C main stair took out
+     * D101B and the 18x34 window in the stair's west wall, and storage 215's
+     * door (tools/data/as-built.ts). 65 placed before it, 62 after.
      */
     const model = loadModel();
     const placed = model.walls.reduce((n, w) => n + w.openings.length, 0);
-    expect(placed).toBeGreaterThanOrEqual(63);
+    expect(placed).toBeGreaterThanOrEqual(62);
   });
 
   it("carries all 40 rooms from the finish schedule", () => {

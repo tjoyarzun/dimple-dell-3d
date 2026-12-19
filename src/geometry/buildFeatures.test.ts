@@ -225,17 +225,26 @@ describe("floors are opened for the stairs beneath them", () => {
     const flights = model.stairs
       .filter((r) => r.stairId === "S1" && r.level === "L1")
       .sort((a, b) => a.baseOffsetFt - b.baseOffsetFt);
-    expect(flights.length, "a U that turns twice: step, flight, step, flight").toBe(4);
+    // As built (Rev C): the lower flight in two parts, the first under the top
+    // landing, then the upper flight.
+    expect(flights.length, "lower flight in two parts, then the upper flight").toBe(3);
     let opened = 0;
     for (let i = 1; i < flights.length; i++) {
       const last = flights[i - 1]!.treads[flights[i - 1]!.treads.length - 1]!;
       const first = flights[i]!.treads[0]!;
-      const cx = (last[0] + last[2] + first[0] + first[2]) / 4;
-      const cy = (last[1] + last[3] + first[1] + first[3]) / 4;
+      let cx = (last[0] + last[2] + first[0] + first[2]) / 4;
+      let cy = (last[1] + last[3] + first[1] + first[3]) / 4;
+      // A half turn: between the flights is the gap down the middle of the U,
+      // so look at the middle of the landing pad it turns on instead.
+      const pad = model.pads.find((p) => p.id === "PAD-S1");
+      if (pad && Math.abs(flights[i]!.baseOffsetFt - pad.offsetFt) < 0.01) {
+        cx = pad.outline.reduce((n, p) => n + p[0], 0) / pad.outline.length;
+        cy = pad.outline.reduce((n, p) => n + p[1], 0) / pad.outline.length;
+      }
       if (!covers(l2.slab, cx, cy)) continue;
       if (flights[i - 1]!.coveredAbove || flights[i]!.coveredAbove) {
-        // The west landing is under storage 215: A102 does not draw its step.
-        expect(covers(open, cx, cy), `landing ${i}: storage 215's floor was cut`).toBe(true);
+        // The lower flight's fourth step is under the main floor's top landing.
+        expect(covers(open, cx, cy), `landing ${i}: the top landing's floor was cut`).toBe(true);
       } else {
         expect(covers(open, cx, cy), `landing ${i}: floor still covers it`).toBe(false);
         opened++;
@@ -423,8 +432,13 @@ describe("railings", () => {
      * runs against that wall and is dropped as its guard drawn twice, as the
      * ADU well's are. #12 no longer hovers — S2's real rake meets it — and is
      * dropped for the same reason, so no rail in the model trips this rule now.
+     *
+     * 15,948 became 13,896 with the Rev C main stair (as built), for one
+     * reason: #3, the guard across the old west turn, now stands between the
+     * two flights and is removed (2,052 vertices). The other Rev A rails taken
+     * out with it were already dropped, so they change nothing here.
      */
-    expect(built.railings["L1"]!.attributes.position!.count).toBe(15948);
+    expect(built.railings["L1"]!.attributes.position!.count).toBe(13896);
   });
 
   it("drops the two rails that cut through a flat wall's top edge", () => {
@@ -456,17 +470,21 @@ describe("railings", () => {
      * rakes with the stair, so the rail hung flat at L2 over the flight, 7 ft up
      * at its foot. A stairwell wall from the other floor now stands in for any
      * rail along it.
+     *
+     * 3,240 became 3,492 for the guard Rev C adds on the main floor, where its
+     * top landing drops to the lower flight (252 vertices).
      */
     // 39,384 on L1 and 5,904 on L2 before either rule.
     expect(built.railings["L1"]!.attributes.position!.count).toBeLessThan(23000);
-    expect(built.railings["L2"]!.attributes.position!.count).toBe(3240);
+    expect(built.railings["L2"]!.attributes.position!.count).toBe(3492);
   });
 
   it("keeps a rail that starts inside a wall and runs out into the open", () => {
     // Two-sided, and the half that matters: eight rails are PARTLY covered,
     // between 1 and 5 samples of 11, and each is a real rail at the top of a
     // cheek wall. Dropping those would be a louder bug than the one fixed.
-    expect(built.railings["L1"]!.attributes.position!.count).toBeGreaterThan(14000);
+    // (14,000 until Rev C took out rail #3's 2,052; those eight are unchanged.)
+    expect(built.railings["L1"]!.attributes.position!.count).toBeGreaterThan(13000);
   });
 
   it("drops, rather than flattens, a rail whose rake cannot be read", () => {

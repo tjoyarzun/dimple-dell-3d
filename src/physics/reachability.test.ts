@@ -128,12 +128,22 @@ const sealed: HouseModel = { ...model, walls: model.walls.map((w) => ({ ...w, op
 
 describe("with every doorway sealed", () => {
   it("confines a player to one room, and does not let them outdoors", () => {
-    const f = flood(sealed, "L1", "101");
+    // Closet 107, beside the main stair. (The stair itself was the room here
+    // until Rev C took out its basement door: see the next test.)
+    const f = flood(sealed, "L1", "107");
     expect(f.escaped, "sealed on L1 and still reaches the outdoors").toBe(false);
-    expect(f.reached).toEqual(["101"]);
-    // A stairwell, so small — the figure is here to catch a leak into a
+    expect(f.reached).toEqual(["107"]);
+    // A closet, so small — the figure is here to catch a leak into a
     // neighbour, which would show as hundreds of square feet.
     expect(f.areaSF).toBeLessThan(200);
+  });
+
+  it("opens the main stair onto the basement hall with no door between", () => {
+    // As built (Rev C): D101B and its wall are gone, so the stair's foot is in
+    // the open-plan region of the hall and living room even with every door shut.
+    const f = flood(sealed, "L1", "101");
+    expect(f.escaped).toBe(false);
+    expect(f.reached.sort()).toEqual(["101", "108", "109", "110", "114"]);
   });
 
   it("confines a player to their open-plan REGION, not to their room", () => {

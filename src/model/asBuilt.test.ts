@@ -2,7 +2,7 @@
  * What the contractor built differently from the drawings, as Tommy reported
  * it with site photos (tools/data/as-built.ts): the garage apron made one flat
  * pad, and the west wall angled out so it runs into the north-west wall with
- * no step-in notch.
+ * no step-in notch. And the builder's Rev C main stair.
  */
 import { describe, it, expect } from "vitest";
 import { loadModel } from "./loadModel";
@@ -98,5 +98,39 @@ describe("the west wall, as built", () => {
       "W-L2-565x300-159",
       "W-L2-572x296-085",
     ]);
+  });
+});
+
+describe("the main stair's surroundings, as built (Rev C)", () => {
+  const ids = new Set(model.walls.map((w) => w.id));
+  const doors = (id: string) => model.walls.find((w) => w.id === id)!.openings.map((o) => o.ref);
+
+  it("has no storage 215 and no D101B wall", () => {
+    for (const gone of ["W-L2-532x281-070", "W-L2-533x283-160", "W-L1-534x284-070"]) {
+      expect(ids.has(gone), gone).toBe(false);
+    }
+    // The stub of the west wall still closes the stairwell's south-west corner.
+    expect(ids.has("W-L1-535x281-070")).toBe(true);
+    expect(doors("W-L1-535x281-070")).toEqual([]);
+  });
+
+  it("moved the coat closet's east wall 16 in west, door and all", () => {
+    const [a, b] = ends("W-L1-535x283-070");
+    const [c] = ends("W-L1-535x281-070");
+    // Parallel to the old wall line, 16 in further from the stair.
+    const R = (20.3 * Math.PI) / 180;
+    const s = (p: [number, number]) =>
+      ((p[0] - -531.015) * Math.cos(R) - (p[1] - 280.767) * Math.sin(R)) * 12;
+    expect(s(a) - s(c)).toBeCloseTo(-16, 0);
+    expect(s(b) - s(c)).toBeCloseTo(-16, 0);
+    // The closet keeps its 48 in door, recentred in the shorter wall.
+    expect(doors("W-L1-537x285-160")).toEqual(["D-48x84"]);
+  });
+
+  it("keeps the old west wall's finish on what is left of it", () => {
+    const report = { exact: 0, remapped: 0, dropped: 0 };
+    const s = fromWire({ fi: { "paint-charcoal": ["W-L1-534x284-070"] } }, model, report);
+    expect(report.dropped).toBe(0);
+    expect(s.finishOf["W-L1-535x281-070"]).toBe("paint-charcoal");
   });
 });

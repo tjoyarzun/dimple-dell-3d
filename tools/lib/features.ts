@@ -470,7 +470,7 @@ function alongFlight(lines: Line[]): Line[] {
  * the top flight finishes directly over the bottom step and a nearest-pair
  * matcher closes the loop the wrong way round.
  */
-function factStair(
+export function factStair(
   fact: StairFactInput,
   runs: { level: string; lines: Line[] }[],
   levelElevation: Record<string, number>,

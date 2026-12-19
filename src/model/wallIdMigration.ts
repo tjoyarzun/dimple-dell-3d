@@ -157,6 +157,10 @@ export const LEGACY_WALL_IDS: Readonly<Record<string, string>> = {
  * landing stood on L2 as 3 ft stubs above nothing. They now stand on L1 and
  * rake with the stair beside them, at the same place in plan, and S2's two
  * cheek walls are one wall each instead of two pieces with a gap between.
+ *
+ * 2026-12-19: the main stair's west wall in the basement (with D101B) came out
+ * for the Rev C stair; only its south-west corner stub stands, 3.3 ft from the
+ * old midpoint, and it keeps whatever the whole wall was painted.
  */
 export const MOVED_WALL_IDS: Readonly<Record<string, string>> = {
   "W-L2-517x282-070": "W-L1-517x282-070",
@@ -167,4 +171,5 @@ export const MOVED_WALL_IDS: Readonly<Record<string, string>> = {
   "W-L1-514x297-070": "W-L1-516x292-070",
   "W-L2-521x291-070": "W-L1-519x294-070",
   "W-L1-518x298-070": "W-L1-519x294-070",
+  "W-L1-534x284-070": "W-L1-535x281-070",
 };

@@ -7271,35 +7271,6 @@
       "openings": []
     },
     {
-      "id": "W-L1-534x284-070",
-      "level": "L1",
-      "frame": "main",
-      "start": [
-        77.1675,
-        598.9081
-      ],
-      "end": [
-        85.186,
-        598.9081
-      ],
-      "thickness": 0.5219,
-      "kind": "exterior-2x6",
-      "corner": false,
-      "stairwell": false,
-      "height": null,
-      "risesToRoof": true,
-      "openings": [
-        {
-          "ref": "D-32x84",
-          "offset": 4.6782
-        },
-        {
-          "ref": "W-18x34",
-          "offset": 5.3449
-        }
-      ]
-    },
-    {
       "id": "W-L1-531x290-070",
       "level": "L1",
       "frame": "main",
@@ -7593,8 +7564,8 @@
       "level": "L1",
       "frame": "main",
       "start": [
-        78.5332,
-        598.9081
+        78.5331,
+        600.2411
       ],
       "end": [
         78.5332,
@@ -8623,31 +8594,6 @@
       "openings": []
     },
     {
-      "id": "W-L1-536x285-160",
-      "level": "L1",
-      "frame": "main",
-      "start": [
-        81.3926,
-        604.5903
-      ],
-      "end": [
-        81.3926,
-        598.9081
-      ],
-      "thickness": 0.2917,
-      "kind": "interior-2x4",
-      "corner": false,
-      "stairwell": false,
-      "height": null,
-      "risesToRoof": false,
-      "openings": [
-        {
-          "ref": "D-48x84",
-          "offset": 0.7272
-        }
-      ]
-    },
-    {
       "id": "W-L1-572x285-170",
       "level": "L1",
       "frame": "wing",
@@ -8933,26 +8879,6 @@
       ],
       "thickness": 0.5631,
       "kind": "exterior-2x6",
-      "corner": false,
-      "stairwell": false,
-      "height": null,
-      "risesToRoof": true,
-      "openings": []
-    },
-    {
-      "id": "W-L2-532x281-070",
-      "level": "L2",
-      "frame": "main",
-      "start": [
-        77.0677,
-        595.8669
-      ],
-      "end": [
-        80.4603,
-        595.8669
-      ],
-      "thickness": 0.3125,
-      "kind": "interior-2x4",
       "corner": false,
       "stairwell": false,
       "height": null,
@@ -9939,31 +9865,6 @@
       ]
     },
     {
-      "id": "W-L2-533x283-160",
-      "level": "L2",
-      "frame": "main",
-      "start": [
-        80.4603,
-        595.8669
-      ],
-      "end": [
-        80.4603,
-        599.4243
-      ],
-      "thickness": 0.2917,
-      "kind": "interior-2x4",
-      "corner": false,
-      "stairwell": false,
-      "height": null,
-      "risesToRoof": true,
-      "openings": [
-        {
-          "ref": "D-24x84",
-          "offset": 0.6483
-        }
-      ]
-    },
-    {
       "id": "W-L2-564x302-070",
       "level": "L2",
       "frame": "main",
@@ -10112,6 +10013,71 @@
       "height": null,
       "risesToRoof": false,
       "openings": []
+    },
+    {
+      "id": "W-L1-535x281-070",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        77.1675,
+        598.9086
+      ],
+      "end": [
+        78.5334,
+        598.9085
+      ],
+      "thickness": 0.5219,
+      "kind": "exterior-2x6",
+      "corner": false,
+      "stairwell": false,
+      "height": null,
+      "risesToRoof": true,
+      "openings": []
+    },
+    {
+      "id": "W-L1-535x283-070",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        78.5331,
+        600.2411
+      ],
+      "end": [
+        81.3926,
+        600.2411
+      ],
+      "thickness": 0.2917,
+      "kind": "interior-2x4",
+      "corner": false,
+      "stairwell": false,
+      "height": null,
+      "risesToRoof": false,
+      "openings": []
+    },
+    {
+      "id": "W-L1-537x285-160",
+      "level": "L1",
+      "frame": "main",
+      "start": [
+        81.3928,
+        604.5903
+      ],
+      "end": [
+        81.3926,
+        600.2411
+      ],
+      "thickness": 0.2917,
+      "kind": "interior-2x4",
+      "corner": false,
+      "stairwell": false,
+      "height": null,
+      "risesToRoof": false,
+      "openings": [
+        {
+          "ref": "D-48x84",
+          "offset": 0.1745
+        }
+      ]
     }
   ],
   "roomRegions": [
@@ -10150,13 +10116,13 @@
         -529,
         279,
         0.75,
-        6.75
+        6.5
       ],
       [
         -529.5,
         279.25,
         0.5,
-        6.75
+        6.25
       ],
       [
         -523.5,
@@ -10168,19 +10134,19 @@
         -530.25,
         279.5,
         0.75,
-        6.75
+        5
       ],
       [
         -530.75,
         279.75,
         0.5,
-        6.75
+        4.75
       ],
       [
         -531.5,
         280,
         0.75,
-        6.5
+        4.75
       ],
       [
         -523.25,
@@ -10192,7 +10158,7 @@
         -532.25,
         280.25,
         0.75,
-        6
+        4.5
       ],
       [
         -533,
@@ -10477,28 +10443,10 @@
     ],
     [
       [
-        -535.72,
-        285.463,
-        2.25,
-        2
-      ],
-      [
-        -536.22,
-        285.713,
-        0.5,
-        3
-      ],
-      [
-        -536.97,
-        285.963,
-        0.75,
-        2.75
-      ],
-      [
         -537.72,
         286.213,
-        0.75,
-        2.75
+        1.75,
+        2.5
       ],
       [
         -538.47,
@@ -10523,12 +10471,6 @@
         287.463,
         0.75,
         3
-      ],
-      [
-        -535.72,
-        287.463,
-        2,
-        0.5
       ],
       [
         -541.47,
@@ -14500,17 +14442,6 @@
     {
       "level": "L1",
       "a": [
-        -530.343,
-        283.184
-      ],
-      "b": [
-        -530.632,
-        282.402
-      ]
-    },
-    {
-      "level": "L1",
-      "a": [
         -525.537,
         281.406
       ],
@@ -14544,28 +14475,6 @@
     {
       "level": "L1",
       "a": [
-        -533.001,
-        284.167
-      ],
-      "b": [
-        -534.302,
-        280.65
-      ]
-    },
-    {
-      "level": "L1",
-      "a": [
-        -529.694,
-        278.767
-      ],
-      "b": [
-        -533.441,
-        280.154
-      ]
-    },
-    {
-      "level": "L1",
-      "a": [
         -522.625,
         280.24
       ],
@@ -14583,17 +14492,6 @@
       "b": [
         -523.926,
         276.723
-      ]
-    },
-    {
-      "level": "L1",
-      "a": [
-        -533.305,
-        280.281
-      ],
-      "b": [
-        -529.672,
-        278.937
       ]
     },
     {
@@ -14903,6 +14801,17 @@
         -554.821,
         262.668
       ]
+    },
+    {
+      "level": "L2",
+      "a": [
+        -530.197,
+        283.219
+      ],
+      "b": [
+        -529.127,
+        286.111
+      ]
     }
   ],
   "stairs": [
@@ -14915,58 +14824,69 @@
       "spansLevels": true,
       "treads": [
         [
-          -530.644,
-          282.851,
-          -533.145,
-          283.776
+          -532.854,
+          284.202,
+          -531.755,
+          287.171
+        ],
+        [
+          -532.072,
+          283.913,
+          -530.974,
+          286.882
+        ],
+        [
+          -531.291,
+          283.623,
+          -530.192,
+          286.594
         ]
       ],
-      "goingFt": 0.8333,
       "coveredAbove": true
     },
     {
       "id": "ST-2",
       "stairId": "S1",
       "level": "L1",
-      "baseOffsetFt": 1.2222,
+      "baseOffsetFt": 2.4444,
       "riseFt": 0.6111,
       "spansLevels": true,
       "treads": [
         [
-          -530.133,
-          281.951,
-          -531.116,
-          279.293
+          -529.728,
+          283.046,
+          -528.63,
+          286.015
         ],
         [
-          -529.351,
-          281.662,
-          -530.334,
-          279.004
+          -528.947,
+          282.757,
+          -527.848,
+          285.726
         ],
         [
-          -528.57,
-          281.373,
-          -529.553,
-          278.715
+          -528.165,
+          282.467,
+          -527.066,
+          285.438
         ],
         [
-          -527.788,
-          281.084,
-          -528.771,
-          278.426
+          -527.383,
+          282.178,
+          -526.284,
+          285.148
         ],
         [
-          -527.007,
-          280.794,
-          -527.99,
-          278.137
+          -526.601,
+          281.889,
+          -525.503,
+          284.858
         ],
         [
-          -526.225,
-          280.505,
-          -527.208,
-          277.848
+          -525.82,
+          281.6,
+          -524.721,
+          284.57
         ]
       ]
     },
@@ -14974,67 +14894,50 @@
       "id": "ST-3",
       "stairId": "S1",
       "level": "L1",
-      "baseOffsetFt": 5.5,
-      "riseFt": 0.6111,
-      "spansLevels": true,
-      "treads": [
-        [
-          -525.32,
-          280.881,
-          -522.662,
-          279.898
-        ]
-      ],
-      "goingFt": 0.8333
-    },
-    {
-      "id": "ST-4",
-      "stairId": "S1",
-      "level": "L1",
       "baseOffsetFt": 6.7222,
       "riseFt": 0.6111,
       "spansLevels": true,
       "treads": [
         [
-          -525.899,
-          281.628,
-          -524.793,
-          284.618
+          -526.303,
+          280.534,
+          -527.286,
+          277.877
         ],
         [
-          -526.68,
-          281.918,
-          -525.574,
-          284.907
+          -527.084,
+          280.823,
+          -528.067,
+          278.166
         ],
         [
-          -527.462,
-          282.207,
-          -526.356,
-          285.196
+          -527.866,
+          281.113,
+          -528.849,
+          278.456
         ],
         [
-          -528.243,
-          282.496,
-          -527.138,
-          285.485
+          -528.648,
+          281.401,
+          -529.631,
+          278.745
         ],
         [
-          -529.025,
-          282.785,
-          -527.919,
-          285.774
+          -529.429,
+          281.69,
+          -530.413,
+          279.034
         ],
         [
-          -529.806,
-          283.074,
-          -528.701,
-          286.064
+          -530.211,
+          281.98,
+          -531.194,
+          279.322
         ]
       ]
     },
     {
-      "id": "ST-5",
+      "id": "ST-4",
       "stairId": "S2",
       "level": "L1",
       "baseOffsetFt": -0.5,
@@ -15128,7 +15031,7 @@
       ]
     },
     {
-      "id": "ST-6",
+      "id": "ST-5",
       "stairId": "S3",
       "level": "L1",
       "baseOffsetFt": 0,
@@ -15180,7 +15083,7 @@
       ]
     },
     {
-      "id": "ST-7",
+      "id": "ST-6",
       "stairId": "S3",
       "level": "L1",
       "baseOffsetFt": 3.8261,
@@ -15274,7 +15177,7 @@
       ]
     },
     {
-      "id": "ST-8",
+      "id": "ST-7",
       "stairId": "S4",
       "level": "L1",
       "baseOffsetFt": -5.625,
@@ -15332,7 +15235,7 @@
       ]
     },
     {
-      "id": "ST-9",
+      "id": "ST-8",
       "stairId": "S5",
       "level": "L2",
       "baseOffsetFt": -4.2865,
@@ -15390,129 +15293,57 @@
       "fromLevel": "L1",
       "toLevel": "L2",
       "bottom": [
-        -531.606,
-        284.095
+        -533.086,
+        285.976
       ],
       "top": [
-        -532.184,
-        282.532
+        -529.96,
+        284.82
       ],
       "bottomFt": -11,
-      "topFt": -9.778,
+      "topFt": -8.556,
       "arrivesAtBottom": true,
       "arrivesAtTop": false,
-      "widthFt": 2.667
+      "widthFt": 3.167
     },
     {
       "id": "SC-2",
       "fromLevel": "L1",
       "toLevel": "L2",
       "bottom": [
-        -531.863,
-        282.857
+        -529.96,
+        284.82
       ],
       "top": [
-        -532.933,
-        279.966
+        -524.489,
+        282.795
       ],
-      "bottomFt": -9.778,
-      "topFt": -9.778,
+      "bottomFt": -8.556,
+      "topFt": -4.278,
       "arrivesAtBottom": false,
       "arrivesAtTop": false,
-      "widthFt": 3.042
+      "widthFt": 3.167
     },
     {
       "id": "SC-3",
       "fromLevel": "L1",
       "toLevel": "L2",
       "bottom": [
-        -531.406,
-        280.911
+        -526.013,
+        278.917
       ],
       "top": [
-        -525.935,
-        278.888
-      ],
-      "bottomFt": -9.778,
-      "topFt": -5.5,
-      "arrivesAtBottom": false,
-      "arrivesAtTop": false,
-      "widthFt": 2.833
-    },
-    {
-      "id": "SC-4",
-      "fromLevel": "L1",
-      "toLevel": "L2",
-      "bottom": [
-        -526.282,
-        279.149
-      ],
-      "top": [
-        -523.342,
-        278.062
-      ],
-      "bottomFt": -5.5,
-      "topFt": -5.5,
-      "arrivesAtBottom": false,
-      "arrivesAtTop": false,
-      "widthFt": 3.083
-    },
-    {
-      "id": "SC-5",
-      "fromLevel": "L1",
-      "toLevel": "L2",
-      "bottom": [
-        -524.28,
-        279.608
-      ],
-      "top": [
-        -523.702,
-        281.171
-      ],
-      "bottomFt": -5.5,
-      "topFt": -4.278,
-      "arrivesAtBottom": false,
-      "arrivesAtTop": false,
-      "widthFt": 2.833
-    },
-    {
-      "id": "SC-6",
-      "fromLevel": "L1",
-      "toLevel": "L2",
-      "bottom": [
-        -524.027,
-        280.847
-      ],
-      "top": [
-        -522.893,
-        283.915
-      ],
-      "bottomFt": -4.278,
-      "topFt": -4.278,
-      "arrivesAtBottom": false,
-      "arrivesAtTop": false,
-      "widthFt": 3.219
-    },
-    {
-      "id": "SC-7",
-      "fromLevel": "L1",
-      "toLevel": "L2",
-      "bottom": [
-        -524.564,
-        282.834
-      ],
-      "top": [
-        -530.035,
-        284.858
+        -531.484,
+        280.941
       ],
       "bottomFt": -4.278,
       "topFt": 0,
       "arrivesAtBottom": false,
       "arrivesAtTop": true,
-      "widthFt": 3.187
+      "widthFt": 2.833
     },
     {
-      "id": "SC-8",
+      "id": "SC-4",
       "fromLevel": "L1",
       "toLevel": "L2",
       "bottom": [
@@ -15530,7 +15361,7 @@
       "widthFt": 3
     },
     {
-      "id": "SC-9",
+      "id": "SC-5",
       "fromLevel": "L1",
       "toLevel": "L2",
       "bottom": [
@@ -15548,7 +15379,7 @@
       "widthFt": 3.667
     },
     {
-      "id": "SC-10",
+      "id": "SC-6",
       "fromLevel": "L1",
       "toLevel": "L2",
       "bottom": [
@@ -15566,7 +15397,7 @@
       "widthFt": 3
     },
     {
-      "id": "SC-11",
+      "id": "SC-7",
       "fromLevel": "L1",
       "toLevel": "L2",
       "bottom": [
@@ -15584,7 +15415,7 @@
       "widthFt": 3
     },
     {
-      "id": "SC-12",
+      "id": "SC-8",
       "fromLevel": "L1",
       "toLevel": "L2",
       "bottom": [
@@ -15600,6 +15431,24 @@
       "arrivesAtBottom": false,
       "arrivesAtTop": false,
       "widthFt": 3
+    },
+    {
+      "id": "SC-9",
+      "fromLevel": "L1",
+      "toLevel": "L2",
+      "bottom": [
+        -524.707,
+        282.241
+      ],
+      "top": [
+        -525.795,
+        279.471
+      ],
+      "bottomFt": -4.278,
+      "topFt": -4.278,
+      "arrivesAtBottom": false,
+      "arrivesAtTop": false,
+      "widthFt": 2.833
     }
   ],
   "pads": [
@@ -15642,6 +15491,30 @@
         ]
       ],
       "because": "A201: landing 4.2865 ft below SECOND LEVEL, at D101A's sill and S2's head."
+    },
+    {
+      "id": "PAD-S1",
+      "level": "L1",
+      "offsetFt": 6.7222,
+      "outline": [
+        [
+          -526.953,
+          277.576
+        ],
+        [
+          -523.749,
+          276.391
+        ],
+        [
+          -521.233,
+          283.191
+        ],
+        [
+          -524.438,
+          284.376
+        ]
+      ],
+      "because": "As built (main-stair-rev-c): Builder's Rev C main stair, confirmed by Tommy against a mockup: flights swapped, STOR. 215, D101B and the bottom corner landing removed, closet wall moved 16 in for the bottom landing."
     }
   ]
 }

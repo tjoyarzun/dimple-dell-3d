@@ -375,15 +375,19 @@ describe("surviving a model rebuild", () => {
     walls: model.walls.map((w, i) => ({ ...w, id: assignWallIds(model.walls, model.frames)[i]! })),
   };
   const legacyPairs = Object.entries(LEGACY_WALL_IDS);
-  /** The garage apron's four 3 ft walls, demolished as built (tools/data/as-built.ts). */
+  /**
+   * Walls demolished as built (tools/data/as-built.ts): the garage apron's four
+   * 3 ft walls, and storage 215's east wall, which the Rev C main stair took out.
+   */
   const demolished = new Set([
     "W-L2-550x261-080",
     "W-L2-547x261-170",
     "W-L2-550x258-010",
     "W-L2-556x258-010",
+    "W-L2-532x281-070",
   ]);
 
-  it("recovers every legacy id but the one never paintable and the four demolished", () => {
+  it("recovers every legacy id but the one never paintable and the five demolished", () => {
     /*
      * The map was captured from a 131-wall model. Since then nine walls were
      * added for orphan doors, and two of the walls the map names moved:
@@ -397,9 +401,10 @@ describe("surviving a model rebuild", () => {
      * the loss is acceptable rather than merely small, and it is asserted here
      * so a future absorption of a PAINTABLE wall fails instead of passing.
      *
-     * Four more are gone on purpose: the garage apron's 3 ft walls, which the
-     * contractor took out. A finish saved on a wall that no longer exists has
-     * nowhere to go.
+     * Five more are gone on purpose: the garage apron's 3 ft walls, which the
+     * contractor took out, and storage 215's east wall, which the Rev C main
+     * stair removed. A finish saved on a wall that no longer exists has nowhere
+     * to go.
      */
     const report = { exact: 0, remapped: 0, dropped: 0 };
     const scheme = fromWire(
@@ -407,12 +412,12 @@ describe("surviving a model rebuild", () => {
       rebuilt,
       report,
     );
-    expect(legacyPairs.filter(([, next]) => demolished.has(next))).toHaveLength(4);
-    expect(report.remapped).toBe(126);
-    expect(report.dropped).toBe(1 + 4);
-    // 126 ids onto 124 walls: S2's cheek walls were two pieces a side, each
+    expect(legacyPairs.filter(([, next]) => demolished.has(next))).toHaveLength(5);
+    expect(report.remapped).toBe(125);
+    expect(report.dropped).toBe(1 + 5);
+    // 125 ids onto 123 walls: S2's cheek walls were two pieces a side, each
     // pair now one wall that both of its old ids land on.
-    expect(Object.keys(scheme.finishOf).length).toBe(124);
+    expect(Object.keys(scheme.finishOf).length).toBe(123);
 
     const paintable = paintableWalls(model);
     const unrecoverable = legacyPairs.filter(
@@ -436,16 +441,19 @@ describe("surviving a model rebuild", () => {
     const fi: Record<string, string[]> = { "pale-limestone": legacyPairs.map(([o]) => o) };
     const report = { exact: 0, remapped: 0, dropped: 0 };
     const scheme = fromWire({ fi, p: [] }, rebuilt, report);
-    // The never-paintable partition, and the four walls demolished as built.
-    expect(report.dropped).toBe(1 + 4);
+    // The never-paintable partition, and the five walls demolished as built.
+    expect(report.dropped).toBe(1 + 5);
     /*
      * A literal, not `legacyPairs.length`. Deriving the expectation from the
      * same map under test made this pass with the map EMPTY — nothing in,
      * nothing out, zero equals zero. The count is the model's wall count and
      * the point is that every one of them survives.
      */
-    expect(Object.keys(scheme.finishOf).length).toBe(124);
-    expect(model.walls.length).toBe(132);
+    expect(Object.keys(scheme.finishOf).length).toBe(123);
+    // 132 until Rev C: four walls out (the stair's west wall, storage 215's
+    // two, the coat closet's north wall), three in (the west wall's stub and
+    // the closet's two rebuilt walls).
+    expect(model.walls.length).toBe(131);
   });
 
   it("re-resolves a placed id whose wall has shifted a foot", () => {

@@ -56,7 +56,7 @@ never an edit to `house.model.json` or a special case in a builder — it is an 
 | `stair-facts.ts` | What a section or elevation states about a stair. **On this set every drawn stair line is a RISER** (A303 Section 5 for S1, A301 Section 1 for S2). Stairs with no fact keep the plain reading; don't change it globally. |
 | `landing-pads.ts` | Landings between the floors, at their stated height (the one outside D101A, −4.2865 ft re L2). |
 | `deck-clearings.ts` | Deck the raster read where the drawing has none — usually between a site stair's own walls. |
-| `as-built.ts` | **Changes the contractor made after the set was issued, on Tommy's word with site photos.** They override the drawings. Each wall match must hit exactly one wall or the build throws. |
+| `as-built.ts` | **Changes the contractor made after the set was issued, on Tommy's word with site photos.** They override the drawings. Each wall match must hit exactly one wall or the build throws. It can remove, move and add walls, remove and add railings, and rebuild a stair from riser lines with a half-turn landing pad (the main stair is Rev C this way). |
 
 Apply what a sheet states, measured, and print the crop beside the number before quoting it.
 Ask Tommy only when two readings of his own description lead to different geometry.

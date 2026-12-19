@@ -10,7 +10,7 @@
  *   brew install libredwg
  *   pnpm dxf:convert
  */
-import { writeFileSync, existsSync, mkdirSync, readFileSync} from "node:fs";
+import { writeFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readDxf, segmentsOnLayers, clipToExtent, extentOf, toFeet, type Seg } from "./lib/dxf.ts";
@@ -52,6 +52,7 @@ import {
   joinRailings,
   extractStairs,
   assembleStairs,
+  factStair,
   type DirectionLabel,
   type StairRun,
 } from "./lib/features.ts";
@@ -62,6 +63,35 @@ import { STAIR_FACTS } from "./data/stair-facts.ts";
 import { LANDING_PADS } from "./data/landing-pads.ts";
 import { DECK_CLEARINGS } from "./data/deck-clearings.ts";
 import { AS_BUILT } from "./data/as-built.ts";
+
+/**
+ * Landing pads: the ones the sheets state, then the half-turn landings of
+ * stairs rebuilt as built, at the top of the flight they follow.
+ */
+const PADS = [
+  ...LANDING_PADS,
+  ...AS_BUILT.flatMap((change) => {
+    const st = change.stair;
+    if (!st?.landing) return [];
+    const fact = STAIR_FACTS.find((f) => f.stairId === st.stairId);
+    if (!fact) throw new Error(`as built ${change.id}: no stair fact for ${st.stairId}`);
+    const total = st.flights.reduce((n, f) => n + f.risers.length, 0);
+    const below = st.flights
+      .slice(0, st.landing.afterFlight + 1)
+      .reduce((n, f) => n + f.risers.length, 0);
+    return [
+      {
+        id: `PAD-${st.stairId}`,
+        level: fact.level,
+        outline: st.landing.outline,
+        offsetFt: Number(
+          (fact.bottomFt + (below * (fact.topFt - fact.bottomFt)) / total).toFixed(4),
+        ),
+        because: `As built (${change.id}): ${change.because}`,
+      },
+    ];
+  }),
+];
 import { ELEVATION_SILLS, elevationSill } from "./data/elevation-sills.ts";
 import { registerRcp, ceilingCallouts, assignCeilings } from "./lib/rcp.ts";
 import { readDimensions, type PlanDimension } from "./lib/dimensions.ts";
@@ -312,12 +342,61 @@ for (const { level, slabSegs, ents, clip, ext } of loaded) {
  * fell back to 7.5" and stopped well short of the floor above. Together they
  * are 18 risers over 11 ft — 7 5/16", a textbook residential stair.
  */
-const assembled = assembleStairs(
-  stairSheets,
-  Object.fromEntries(LEVELS.map((l) => [l.id, l.elevation])),
-  FLOOR_TO_FLOOR_FT,
-  STAIR_FACTS,
-);
+const assembled = (() => {
+  const elevations = Object.fromEntries(LEVELS.map((l) => [l.id, l.elevation]));
+  let out = assembleStairs(stairSheets, elevations, FLOOR_TO_FLOOR_FT, STAIR_FACTS);
+  /*
+   * A stair the builder rebuilt: its flights come from as-built riser lines
+   * instead of the plans, heighted by the same fact, in the same place in the
+   * list. Flight ids are positional, so they are renumbered after.
+   */
+  for (const change of AS_BUILT) {
+    if (!change.stair) continue;
+    const { stairId, flights } = change.stair;
+    const fact = STAIR_FACTS.find((f) => f.stairId === stairId);
+    if (!fact) throw new Error(`as built ${change.id}: no stair fact for ${stairId}`);
+    const first = flights[0]!.risers[0]!;
+    const foot: [number, number] = [(first[0] + first[2]) / 2, (first[1] + first[3]) / 2];
+    const built = factStair(
+      { ...fact, foot },
+      flights.map((f) => ({ level: fact.level, lines: f.risers })),
+      elevations,
+    );
+    if (built.length !== flights.length) {
+      throw new Error(
+        `as built ${change.id}: ${flights.length} flights given, ${built.length} assembled`,
+      );
+    }
+    const at = out.findIndex((f) => f.stairId === stairId);
+    if (at < 0) throw new Error(`as built ${change.id}: ${stairId} is not in the plain reading`);
+    const rebuilt = built.map((f, i) => {
+      const { coveredAbove: _drawn, ...rest } = f;
+      return flights[i]!.coveredAbove ? { ...rest, coveredAbove: true } : rest;
+    });
+    out = [...out.slice(0, at), ...rebuilt, ...out.slice(at).filter((f) => f.stairId !== stairId)];
+    console.log(
+      `   as built (${change.id}): ${stairId} rebuilt, ${flights.map((f) => f.risers.length).join(" + ")} risers`,
+    );
+  }
+  return out.map((f, i) => ({ ...f, id: `ST-${i + 1}` }));
+})();
+
+for (const change of AS_BUILT) {
+  for (const r of change.railings?.remove ?? []) {
+    const hits = railings.filter(
+      (x) =>
+        x.level === r.level &&
+        Math.hypot((x.a[0] + x.b[0]) / 2 - r.near[0], (x.a[1] + x.b[1]) / 2 - r.near[1]) <= 0.1,
+    );
+    if (hits.length !== 1) {
+      throw new Error(
+        `as built ${change.id}: ${hits.length} ${r.level} railings at ${r.near.join(",")}, expected one`,
+      );
+    }
+    railings.splice(railings.indexOf(hits[0]!), 1);
+  }
+  for (const r of change.railings?.add ?? []) railings.push({ level: r.level, a: r.a, b: r.b });
+}
 
 const stairs = assembled.map((a) => ({
   id: a.id,
@@ -342,16 +421,23 @@ const stairs = assembled.map((a) => ({
 {
   const near = (p: [number, number], t: [number, number, number, number]): number => {
     const l2 = (t[2] - t[0]) ** 2 + (t[3] - t[1]) ** 2 || 1;
-    const u = Math.max(0, Math.min(1, ((p[0] - t[0]) * (t[2] - t[0]) + (p[1] - t[1]) * (t[3] - t[1])) / l2));
+    const u = Math.max(
+      0,
+      Math.min(1, ((p[0] - t[0]) * (t[2] - t[0]) + (p[1] - t[1]) * (t[3] - t[1])) / l2),
+    );
     return Math.hypot(p[0] - (t[0] + u * (t[2] - t[0])), p[1] - (t[1] + u * (t[3] - t[1])));
   };
-  const site = stairs.filter((st) => !st.spansLevels && STAIR_FACTS.some((f) => f.stairId === st.stairId));
+  const site = stairs.filter(
+    (st) => !st.spansLevels && STAIR_FACTS.some((f) => f.stairId === st.stairId),
+  );
   for (const r of railings) {
     const st = site.find(
       (s) => s.level !== r.level && [r.a, r.b].every((p) => s.treads.some((t) => near(p, t) <= 1)),
     );
     if (!st) continue;
-    console.log(`   railing on ${r.level} along ${st.stairId} moved to ${st.level}, the floor it is measured from`);
+    console.log(
+      `   railing on ${r.level} along ${st.stairId} moved to ${st.level}, the floor it is measured from`,
+    );
     r.level = st.level;
   }
 }
@@ -367,7 +453,8 @@ const stairs = assembled.map((a) => ({
     const treads = flights.reduce((n, f) => n + f.treads.length, 0);
     // Each flight is its treads plus the riser onto whatever is above it.
     const last = flights[flights.length - 1]!;
-    const rise = last.baseOffsetFt + (last.treads.length + 1) * last.riseFt - flights[0]!.baseOffsetFt;
+    const rise =
+      last.baseOffsetFt + (last.treads.length + 1) * last.riseFt - flights[0]!.baseOffsetFt;
     console.log(
       `      ${id}: ${flights.length} flight(s), ${treads} treads, riser ` +
         `${(flights[0]!.riseFt * 12).toFixed(2)}", total rise ${rise.toFixed(2)} ft` +
@@ -752,83 +839,85 @@ const walls = loaded.flatMap(({ segs, level, ents }) => {
     );
   }
 
-  return found
-    // Corner returns are legitimately short — see closeJogs.
-    .filter((w) => w.lengthFt >= 1.5 || w.corner === true)
-    .map((w, i) => {
-      // Round the endpoints FIRST, then derive the length from them. Clamping
-      // an offset against the unrounded length and rounding afterwards leaves
-      // the opening a few thousandths past the wall end, which the schema's
-      // overrun check then rejects -- correctly.
-      const start: [number, number] = [
-        Number(w.start[0].toFixed(4)),
-        Number(w.start[1].toFixed(4)),
-      ];
-      const end: [number, number] = [Number(w.end[0].toFixed(4)), Number(w.end[1].toFixed(4))];
-      const lengthFt = Math.hypot(end[0] - start[0], end[1] - start[1]);
+  return (
+    found
+      // Corner returns are legitimately short — see closeJogs.
+      .filter((w) => w.lengthFt >= 1.5 || w.corner === true)
+      .map((w, i) => {
+        // Round the endpoints FIRST, then derive the length from them. Clamping
+        // an offset against the unrounded length and rounding afterwards leaves
+        // the opening a few thousandths past the wall end, which the schema's
+        // overrun check then rejects -- correctly.
+        const start: [number, number] = [
+          Number(w.start[0].toFixed(4)),
+          Number(w.start[1].toFixed(4)),
+        ];
+        const end: [number, number] = [Number(w.end[0].toFixed(4)), Number(w.end[1].toFixed(4))];
+        const lengthFt = Math.hypot(end[0] - start[0], end[1] - start[1]);
 
-      const fr = frames.find((f) => f.id === w.frame);
-      const rad = fr ? (fr.rotationDeg * Math.PI) / 180 : 0;
-      const toPlan = (p2: [number, number]): [number, number] => [
-        p2[0] * Math.cos(rad) - p2[1] * Math.sin(rad),
-        p2[0] * Math.sin(rad) + p2[1] * Math.cos(rad),
-      ];
-      const pa = toPlan(start);
-      const pb = toPlan(end);
-      const retaining = isRetaining([(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2]);
-      if (retaining) retainingCount++;
+        const fr = frames.find((f) => f.id === w.frame);
+        const rad = fr ? (fr.rotationDeg * Math.PI) / 180 : 0;
+        const toPlan = (p2: [number, number]): [number, number] => [
+          p2[0] * Math.cos(rad) - p2[1] * Math.sin(rad),
+          p2[0] * Math.sin(rad) + p2[1] * Math.cos(rad),
+        ];
+        const pa = toPlan(start);
+        const pb = toPlan(end);
+        const retaining = isRetaining([(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2]);
+        if (retaining) retainingCount++;
 
-      const refs: Ref[] = [];
-      for (const o of w.openings) {
-        const id = typeId(o.placement);
-        const { sill, mark } = sillFor(o.placement);
-        if (!openings[id]) {
-          openings[id] = {
-            kind: o.placement.kind,
-            width: Number(o.placement.widthFt.toFixed(4)),
-            height: Number(o.placement.heightFt.toFixed(4)),
-            sill: sill === null ? null : Number(sill.toFixed(4)),
-            type: o.placement.type,
-            /*
-             * Only where the size names ONE schedule row. An ambiguous size
-             * has both interior and exterior rows behind it, so the honest
-             * answer is "not known from the schedule", which is what `false`
-             * means here — the field is a cross-check, nothing renders from it.
-             */
-            exterior: /exterior/i.test(
-              uniqueDoorRow(o.placement.widthFt, o.placement.heightFt)?.function ?? "",
-            ),
-            glazed: doorIsGlazed(o.placement),
-            a501Mark: mark,
-          };
-          if (!mark) noA501.add(id);
-          else if (o.placement.kind === "window" && sill === null) {
-            noSill.add(`${id} (A501 ${mark}: sill varies)`);
+        const refs: Ref[] = [];
+        for (const o of w.openings) {
+          const id = typeId(o.placement);
+          const { sill, mark } = sillFor(o.placement);
+          if (!openings[id]) {
+            openings[id] = {
+              kind: o.placement.kind,
+              width: Number(o.placement.widthFt.toFixed(4)),
+              height: Number(o.placement.heightFt.toFixed(4)),
+              sill: sill === null ? null : Number(sill.toFixed(4)),
+              type: o.placement.type,
+              /*
+               * Only where the size names ONE schedule row. An ambiguous size
+               * has both interior and exterior rows behind it, so the honest
+               * answer is "not known from the schedule", which is what `false`
+               * means here — the field is a cross-check, nothing renders from it.
+               */
+              exterior: /exterior/i.test(
+                uniqueDoorRow(o.placement.widthFt, o.placement.heightFt)?.function ?? "",
+              ),
+              glazed: doorIsGlazed(o.placement),
+              a501Mark: mark,
+            };
+            if (!mark) noA501.add(id);
+            else if (o.placement.kind === "window" && sill === null) {
+              noSill.add(`${id} (A501 ${mark}: sill varies)`);
+            }
           }
+          // Clamp: extension can leave an opening a hair past the wall end.
+          const maxOffset = Math.max(0, lengthFt - o.placement.widthFt);
+          const offset = Number(Math.min(o.offsetFt, maxOffset).toFixed(4));
+          refs.push({ ref: id, offset: Math.min(offset, maxOffset) });
         }
-        // Clamp: extension can leave an opening a hair past the wall end.
-        const maxOffset = Math.max(0, lengthFt - o.placement.widthFt);
-        const offset = Number(Math.min(o.offsetFt, maxOffset).toFixed(4));
-        refs.push({ ref: id, offset: Math.min(offset, maxOffset) });
-      }
 
-      return {
-        id: `W-${level}-${String(i + 1).padStart(3, "0")}`,
-        level,
-        frame: w.frame,
-        start,
-        end,
-        thickness: Number(w.thicknessFt.toFixed(4)),
-        kind: classify(w),
-        corner: w.corner === true,
-        // Set below, once the stairs are known.
-        stairwell: false,
-        height: retaining ? RETAINING_WALL_FT : wallHeightFor(level, refs),
-        // Set below, once the roof planes are known.
-        risesToRoof: false,
-        openings: refs,
-      };
-    });
+        return {
+          id: `W-${level}-${String(i + 1).padStart(3, "0")}`,
+          level,
+          frame: w.frame,
+          start,
+          end,
+          thickness: Number(w.thicknessFt.toFixed(4)),
+          kind: classify(w),
+          corner: w.corner === true,
+          // Set below, once the stairs are known.
+          stairwell: false,
+          height: retaining ? RETAINING_WALL_FT : wallHeightFor(level, refs),
+          // Set below, once the roof planes are known.
+          risesToRoof: false,
+          openings: refs,
+        };
+      })
+  );
 });
 
 /*
@@ -877,7 +966,11 @@ const walls = loaded.flatMap(({ segs, level, ents }) => {
 
   const underRoof = (q: readonly [number, number]): boolean =>
     roofRects.some(
-      (r) => q[0] >= r[0] - 0.5 && q[0] <= r[0] + r[2] + 0.5 && q[1] >= r[1] - 0.5 && q[1] <= r[1] + r[3] + 0.5,
+      (r) =>
+        q[0] >= r[0] - 0.5 &&
+        q[0] <= r[0] + r[2] + 0.5 &&
+        q[1] >= r[1] - 0.5 &&
+        q[1] <= r[1] + r[3] + 0.5,
     );
 
   /**
@@ -889,16 +982,14 @@ const walls = loaded.flatMap(({ segs, level, ents }) => {
    */
   const wellStairs = stairs.filter(
     (st) =>
-      st.spansLevels &&
-      st.treads.some((t) => underRoof([t[0], t[1]]) || underRoof([t[2], t[3]])),
+      st.spansLevels && st.treads.some((t) => underRoof([t[0], t[1]]) || underRoof([t[2], t[3]])),
   );
-  const spanningTreads = wellStairs
-    .flatMap((st) =>
-      st.treads.flatMap((t): [number, number][] => [
-        [t[0], t[1]],
-        [t[2], t[3]],
-      ]),
-    );
+  const spanningTreads = wellStairs.flatMap((st) =>
+    st.treads.flatMap((t): [number, number][] => [
+      [t[0], t[1]],
+      [t[2], t[3]],
+    ]),
+  );
   /** How close a run must be to such a stair to be its stairwell wall. */
   const WELL_REACH_FT = 1.5;
 
@@ -915,19 +1006,33 @@ const walls = loaded.flatMap(({ segs, level, ents }) => {
   const siteIds = new Set(STAIR_FACTS.filter((f) => !f.spansLevels).map((f) => f.stairId));
   const siteTreads = stairs
     .filter((st) => siteIds.has(st.stairId))
-    .flatMap((st) => st.treads.flatMap((t): [number, number][] => [[t[0], t[1]], [t[2], t[3]]]));
-  const toSegment = (q: readonly [number, number], c: readonly [number, number], d: readonly [number, number]): number => {
+    .flatMap((st) =>
+      st.treads.flatMap((t): [number, number][] => [
+        [t[0], t[1]],
+        [t[2], t[3]],
+      ]),
+    );
+  const toSegment = (
+    q: readonly [number, number],
+    c: readonly [number, number],
+    d: readonly [number, number],
+  ): number => {
     const l2 = (d[0] - c[0]) ** 2 + (d[1] - c[1]) ** 2 || 1;
-    const t = Math.max(0, Math.min(1, ((q[0] - c[0]) * (d[0] - c[0]) + (q[1] - c[1]) * (d[1] - c[1])) / l2));
+    const t = Math.max(
+      0,
+      Math.min(1, ((q[0] - c[0]) * (d[0] - c[0]) + (q[1] - c[1]) * (d[1] - c[1])) / l2),
+    );
     return Math.hypot(q[0] - (c[0] + t * (d[0] - c[0])), q[1] - (c[1] + t * (d[1] - c[1])));
   };
   const siteKept = new Set<(typeof walls)[number]>();
   const besidePad = (o: (typeof walls)[number]): boolean => {
     const [c, d] = planEnds(o);
     const pts: [number, number][] = [c, d, [(c[0] + d[0]) / 2, (c[1] + d[1]) / 2]];
-    return LANDING_PADS.some((pad) =>
+    return PADS.some((pad) =>
       pts.every((q) =>
-        pad.outline.some((a, i) => toSegment(q, a, pad.outline[(i + 1) % pad.outline.length]!) <= WELL_REACH_FT),
+        pad.outline.some(
+          (a, i) => toSegment(q, a, pad.outline[(i + 1) % pad.outline.length]!) <= WELL_REACH_FT,
+        ),
       ),
     );
   };
@@ -955,8 +1060,14 @@ const walls = loaded.flatMap(({ segs, level, ents }) => {
       if (dot < 0.997) return false; // within ~4 degrees
       const perp = Math.abs((c[0] - a[0]) * -uy + (c[1] - a[1]) * ux);
       if (perp > 1) return false;
-      const lo = Math.min((c[0] - a[0]) * ux + (c[1] - a[1]) * uy, (d[0] - a[0]) * ux + (d[1] - a[1]) * uy);
-      const hi = Math.max((c[0] - a[0]) * ux + (c[1] - a[1]) * uy, (d[0] - a[0]) * ux + (d[1] - a[1]) * uy);
+      const lo = Math.min(
+        (c[0] - a[0]) * ux + (c[1] - a[1]) * uy,
+        (d[0] - a[0]) * ux + (d[1] - a[1]) * uy,
+      );
+      const hi = Math.max(
+        (c[0] - a[0]) * ux + (c[1] - a[1]) * uy,
+        (d[0] - a[0]) * ux + (d[1] - a[1]) * uy,
+      );
       return hi > -2 && lo < len + 2;
     });
     for (const o of run) seen.add(o);
@@ -969,8 +1080,14 @@ const walls = loaded.flatMap(({ segs, level, ents }) => {
       const [c, d] = planEnds(o);
       const l = Math.hypot(d[0] - c[0], d[1] - c[1]) || 1;
       return spanningTreads.some((q) => {
-        const t = Math.max(0, Math.min(1, ((q[0] - c[0]) * (d[0] - c[0]) + (q[1] - c[1]) * (d[1] - c[1])) / (l * l)));
-        return Math.hypot(q[0] - (c[0] + t * (d[0] - c[0])), q[1] - (c[1] + t * (d[1] - c[1]))) <= WELL_REACH_FT;
+        const t = Math.max(
+          0,
+          Math.min(1, ((q[0] - c[0]) * (d[0] - c[0]) + (q[1] - c[1]) * (d[1] - c[1])) / (l * l)),
+        );
+        return (
+          Math.hypot(q[0] - (c[0] + t * (d[0] - c[0])), q[1] - (c[1] + t * (d[1] - c[1]))) <=
+          WELL_REACH_FT
+        );
       });
     });
 
@@ -1023,7 +1140,9 @@ const walls = loaded.flatMap(({ segs, level, ents }) => {
         walls.includes(o) &&
         o.frame === w.frame &&
         o.level === w.level &&
-        (alongX ? Math.abs(o.start[1] - o.end[1]) < 1e-6 : Math.abs(o.start[0] - o.end[0]) < 1e-6) &&
+        (alongX
+          ? Math.abs(o.start[1] - o.end[1]) < 1e-6
+          : Math.abs(o.start[0] - o.end[0]) < 1e-6) &&
         Math.abs(fixed(o) - fixed(w)) <= 1,
     );
     line.sort((p, q) => span(p)[0] - span(q)[0]);
@@ -1078,26 +1197,56 @@ const walls = loaded.flatMap(({ segs, level, ents }) => {
         return Math.hypot((a[0] + b[0]) / 2 - r.near[0], (a[1] + b[1]) / 2 - r.near[1]) <= 1;
       });
       if (hits.length !== 1) {
-        throw new Error(`as built ${change.id}: ${hits.length} ${r.level} walls at ${r.near.join(",")}, expected one`);
+        throw new Error(
+          `as built ${change.id}: ${hits.length} ${r.level} walls at ${r.near.join(",")}, expected one`,
+        );
       }
       walls.splice(walls.indexOf(hits[0]!), 1);
     }
     let moved = 0;
-    if (change.move) {
-      const { levels, from, to } = change.move;
+    const moves = change.move ? [change.move].flat() : [];
+    for (const { levels, from, to, withinFt = 0.5 } of moves) {
+      let here = 0;
       for (const w of walls) {
         if (!levels.includes(w.level)) continue;
         for (const k of ["start", "end"] as const) {
           const p = toPlan(w, w[k]);
-          if (Math.hypot(p[0] - from[0], p[1] - from[1]) > 0.5) continue;
+          if (Math.hypot(p[0] - from[0], p[1] - from[1]) > withinFt) continue;
           w[k] = toFrame(w, to);
-          moved++;
+          here++;
         }
       }
-      if (moved < levels.length) throw new Error(`as built ${change.id}: no wall ends at ${from.join(",")}`);
+      if (here < levels.length)
+        throw new Error(`as built ${change.id}: no wall ends at ${from.join(",")}`);
+      moved += here;
+    }
+    for (const a of change.add ?? []) {
+      // In the frame of the nearest wall: the same block, so the same rotation.
+      const mid = [(a.from[0] + a.to[0]) / 2, (a.from[1] + a.to[1]) / 2];
+      const gap = (w: (typeof walls)[number]): number => {
+        const [p, q] = [toPlan(w, w.start), toPlan(w, w.end)];
+        return Math.hypot((p[0] + q[0]) / 2 - mid[0]!, (p[1] + q[1]) / 2 - mid[1]!);
+      };
+      const like = walls.filter((w) => w.level === a.level).sort((p, q) => gap(p) - gap(q))[0];
+      if (!like) throw new Error(`as built ${change.id}: no ${a.level} walls to add to`);
+      const ends = [a.from, a.to].map((p) => toFrame(like, p));
+      walls.push({
+        ...like,
+        id: `W-${a.level}-as-built`,
+        start: ends[0]!,
+        end: ends[1]!,
+        thickness: a.thicknessFt,
+        kind: a.kind as (typeof like)["kind"],
+        corner: false,
+        stairwell: false,
+        height: wallHeightFor(a.level, []),
+        risesToRoof: false,
+        openings: (a.openings ?? []).map((o) => ({ ref: o.ref, offset: o.offsetFt })),
+      });
     }
     console.log(
-      `   as built (${change.id}): ${change.remove?.length ?? 0} walls removed, ${moved} wall ends moved — ${change.because}`,
+      `   as built (${change.id}): ${change.remove?.length ?? 0} walls removed, ${moved} wall ends moved, ` +
+        `${change.add?.length ?? 0} added — ${change.because}`,
     );
   }
 }
@@ -1155,7 +1304,8 @@ const walls = loaded.flatMap(({ segs, level, ents }) => {
     const dx = b[0]! - a[0]!;
     const dy = b[1]! - a[1]!;
     const l2 = dx * dx + dy * dy;
-    const t = l2 === 0 ? 0 : Math.max(0, Math.min(1, ((q[0] - a[0]!) * dx + (q[1] - a[1]!) * dy) / l2));
+    const t =
+      l2 === 0 ? 0 : Math.max(0, Math.min(1, ((q[0] - a[0]!) * dx + (q[1] - a[1]!) * dy) / l2));
     return Math.hypot(q[0] - (a[0]! + t * dx), q[1] - (a[1]! + t * dy));
   };
 
@@ -1255,9 +1405,10 @@ const garageApproach: [number, number][] = (() => {
        * then walked outward.
        */
       const sign = underRoof(plus) ? -1 : 1;
-      return APPROACH_STEPS_FT.map(
-        (d): [number, number] => [c[0] + nx * d * sign, c[1] + ny * d * sign],
-      );
+      return APPROACH_STEPS_FT.map((d): [number, number] => [
+        c[0] + nx * d * sign,
+        c[1] + ny * d * sign,
+      ]);
     }
   }
   return [];
@@ -1320,7 +1471,9 @@ if (driveway.rects.length === 0) {
 {
   const steps = Object.keys(driveway.why).filter((id) => id.startsWith("garage-door"));
   if (garageApproach.length && steps.length === garageApproach.length) {
-    console.log(`   ! driveway: no step off the garage door found paving (${driveway.why[steps[0]!]})`);
+    console.log(
+      `   ! driveway: no step off the garage door found paving (${driveway.why[steps[0]!]})`,
+    );
   }
   for (const [id, reason] of Object.entries(driveway.why)) {
     if (!id.startsWith("garage-door")) console.log(`   ! driveway anchor ${id}: ${reason}`);
@@ -1444,10 +1597,15 @@ const stairConnections: {
        * the player between floors only where it IS a floor — within a step.
        */
       const last = built[built.length - 1]!;
-      const ends = [floorFt + built[0]!.baseOffsetFt, floorFt + last.baseOffsetFt + last.risers!.length * last.riseFt];
-      const isFloor = (ft: number): boolean => LEVELS.some((l) => Math.abs(l.elevation - ft) <= 0.75);
+      const ends = [
+        floorFt + built[0]!.baseOffsetFt,
+        floorFt + last.baseOffsetFt + last.risers!.length * last.riseFt,
+      ];
+      const isFloor = (ft: number): boolean =>
+        LEVELS.some((l) => Math.abs(l.elevation - ft) <= 0.75);
       const byHeight = [...LEVELS].sort((a, b) => a.elevation - b.elevation);
-      const lower = [...byHeight].reverse().find((l) => l.elevation <= ends[0]! + 0.75)?.id ?? first.level;
+      const lower =
+        [...byHeight].reverse().find((l) => l.elevation <= ends[0]! + 0.75)?.id ?? first.level;
       const upper = byHeight.find((l) => l.elevation >= ends[1]! - 0.75)?.id ?? first.level;
       built.forEach((f, i) => {
         const rs = f.risers!;
@@ -1471,17 +1629,53 @@ const stairConnections: {
         });
         const next = built[i + 1];
         if (!next) return;
+        // Straight on, as where the lower flight splits under the top landing:
+        // the two ramps already meet half a tread past the riser between them.
+        const nd = [midOf(next.risers![next.risers!.length - 1]!), midOf(next.risers![0]!)];
+        const nspan = Math.hypot(nd[0]![0] - nd[1]![0], nd[0]![1] - nd[1]![1]) || 1;
+        if (((nd[0]![0] - nd[1]![0]) * dir[0] + (nd[0]![1] - nd[1]![1]) * dir[1]) / nspan > 0.5)
+          return;
+        // A turn on a landing pad: the pad's own strip, added below, crosses it.
+        const padHere = PADS.some((pad) => {
+          const padFt = (LEVELS.find((l) => l.id === pad.level)?.elevation ?? NaN) + pad.offsetFt;
+          if (Math.abs(padFt - (floorFt + top)) > 0.01) return false;
+          let hit = false;
+          const q = pad.outline;
+          for (let a = 0, b = q.length - 1; a < q.length; b = a++) {
+            if (
+              q[a]![1] > m1[1] !== q[b]![1] > m1[1] &&
+              m1[0] <
+                ((q[b]![0] - q[a]![0]) * (m1[1] - q[a]![1])) / (q[b]![1] - q[a]![1]) + q[a]![0]
+            )
+              hit = !hit;
+          }
+          return hit;
+        });
+        if (padHere) return;
         // The landing: the box the two riser lines either side of it span,
         // in the lower flight's own axes, crossed down its longer middle.
         const a = rs[rs.length - 1]!;
         const b = next.risers![0]!;
         const ux = (a[2] - a[0]) / len(a);
         const uy = (a[3] - a[1]) / len(a);
-        const pts = [[a[0], a[1]], [a[2], a[3]], [b[0], b[1]], [b[2], b[3]]];
+        const pts = [
+          [a[0], a[1]],
+          [a[2], a[3]],
+          [b[0], b[1]],
+          [b[2], b[3]],
+        ];
         const us = pts.map(([x, y]) => x! * ux + y! * uy);
         const vs = pts.map(([x, y]) => -x! * uy + y! * ux);
-        const [u0, u1, v0, v1] = [Math.min(...us), Math.max(...us), Math.min(...vs), Math.max(...vs)];
-        const at = (u: number, v: number): [number, number] => [r3(u * ux - v * uy), r3(u * uy + v * ux)];
+        const [u0, u1, v0, v1] = [
+          Math.min(...us),
+          Math.max(...us),
+          Math.min(...vs),
+          Math.max(...vs),
+        ];
+        const at = (u: number, v: number): [number, number] => [
+          r3(u * ux - v * uy),
+          r3(u * uy + v * ux),
+        ];
         const alongU = u1 - u0 >= v1 - v0;
         const [p, q] = alongU
           ? [at(u0, (v0 + v1) / 2), at(u1, (v0 + v1) / 2)]
@@ -1531,14 +1725,15 @@ const stairConnections: {
    * Both ends must be on the pad: the main stair's upper landing is within a
    * hundredth of a foot of the same height, on the far side of a wall.
    */
-  for (const pad of LANDING_PADS) {
+  for (const pad of PADS) {
     const at = (LEVELS.find((l) => l.id === pad.level)?.elevation ?? 0) + pad.offsetFt;
     const onPad = (q: [number, number]): boolean => {
       let hit = false;
       for (let i = 0, j = pad.outline.length - 1; i < pad.outline.length; j = i++) {
         const [xi, yi] = pad.outline[i]!;
         const [xj, yj] = pad.outline[j]!;
-        if (yi > q[1] !== yj > q[1] && q[0] < ((xj - xi) * (q[1] - yi)) / (yj - yi) + xi) hit = !hit;
+        if (yi > q[1] !== yj > q[1] && q[0] < ((xj - xi) * (q[1] - yi)) / (yj - yi) + xi)
+          hit = !hit;
       }
       return hit;
     };
@@ -2010,7 +2205,12 @@ for (const c of CLERESTORY) {
  * sill relative to L2. Its id is then recomputed from where it now is, because
  * an id is a measurement; saved schemes find it again within 2 ft.
  */
-function bridgeOverDoor(host: (typeof walls)[number], d: (typeof UNDRAWN_DOORS)[number], widthFt: number, heightFt: number): void {
+function bridgeOverDoor(
+  host: (typeof walls)[number],
+  d: (typeof UNDRAWN_DOORS)[number],
+  widthFt: number,
+  heightFt: number,
+): void {
   if (d.sillFt + heightFt <= FLOOR_TO_FLOOR_FT + 1e-6) return;
   const order: string[] = LEVELS.map((l) => l.id);
   const upperLevel = order[order.indexOf(host.level) + 1];
@@ -2025,7 +2225,8 @@ function bridgeOverDoor(host: (typeof walls)[number], d: (typeof UNDRAWN_DOORS)[
   const hl = Math.hypot(he[0] - hs[0], he[1] - hs[1]);
   const u: [number, number] = [(he[0] - hs[0]) / hl, (he[1] - hs[1]) / hl];
   const along = (p: [number, number]): number => (p[0] - hs[0]) * u[0] + (p[1] - hs[1]) * u[1];
-  const across = (p: [number, number]): number => Math.abs((p[0] - hs[0]) * -u[1] + (p[1] - hs[1]) * u[0]);
+  const across = (p: [number, number]): number =>
+    Math.abs((p[0] - hs[0]) * -u[1] + (p[1] - hs[1]) * u[0]);
   const near = d.offsetFt;
   const far = d.offsetFt + widthFt;
 
@@ -2037,7 +2238,9 @@ function bridgeOverDoor(host: (typeof walls)[number], d: (typeof UNDRAWN_DOORS)[
     return across(s) < 1 && across(e) < 1 && Math.abs(Math.max(along(s), along(e)) - near) < 0.25;
   });
   if (!upper) {
-    console.log(`   ! undrawn door ${d.mark}: no ${upperLevel} wall stops at its edge — head left open`);
+    console.log(
+      `   ! undrawn door ${d.mark}: no ${upperLevel} wall stops at its edge — head left open`,
+    );
     return;
   }
   // Extend whichever end touches the door out to the far end of the host.
@@ -2049,10 +2252,18 @@ function bridgeOverDoor(host: (typeof walls)[number], d: (typeof UNDRAWN_DOORS)[
   const a = (-f.rotationDeg * Math.PI) / 180;
   // Stay on the UPPER wall's own line: move the free end along it, not the host's.
   const ul = Math.hypot(e[0] - s[0], e[1] - s[1]);
-  const dir: [number, number] = endTouches ? [(e[0] - s[0]) / ul, (e[1] - s[1]) / ul] : [(s[0] - e[0]) / ul, (s[1] - e[1]) / ul];
+  const dir: [number, number] = endTouches
+    ? [(e[0] - s[0]) / ul, (e[1] - s[1]) / ul]
+    : [(s[0] - e[0]) / ul, (s[1] - e[1]) / ul];
   const grow = reach - Math.max(along(s), along(e));
-  const moved: [number, number] = [(endTouches ? e : s)[0] + dir[0] * grow, (endTouches ? e : s)[1] + dir[1] * grow];
-  const local: [number, number] = [moved[0] * Math.cos(a) - moved[1] * Math.sin(a), moved[0] * Math.sin(a) + moved[1] * Math.cos(a)];
+  const moved: [number, number] = [
+    (endTouches ? e : s)[0] + dir[0] * grow,
+    (endTouches ? e : s)[1] + dir[1] * grow,
+  ];
+  const local: [number, number] = [
+    moved[0] * Math.cos(a) - moved[1] * Math.sin(a),
+    moved[0] * Math.sin(a) + moved[1] * Math.cos(a),
+  ];
   if (endTouches) upper.end = local;
   else upper.start = local;
 
@@ -2076,7 +2287,9 @@ function bridgeOverDoor(host: (typeof walls)[number], d: (typeof UNDRAWN_DOORS)[
   const ids = assignWallIds(walls, frames);
   const next = ids[walls.indexOf(upper)];
   if (next && next !== was && walls.some((w) => w !== upper && w.id === next)) {
-    throw new Error(`bridging ${d.mark}: ${was} would become ${next}, which another wall already holds`);
+    throw new Error(
+      `bridging ${d.mark}: ${was} would become ${next}, which another wall already holds`,
+    );
   }
   if (next) upper.id = next;
   console.log(
@@ -2370,7 +2583,10 @@ const insideOutline = (outline: [number, number][], x: number, y: number): boole
  * up to 20 ft long, and testing those by their centres kept the ones that
  * crossed an outline whole — 10 SF cleared from a landing that needed 50.
  */
-const clearDeck = (deck: SlabRect[], outline: [number, number][]): { kept: SlabRect[]; cut: number } => {
+const clearDeck = (
+  deck: SlabRect[],
+  outline: [number, number][],
+): { kept: SlabRect[]; cut: number } => {
   const C = 0.25;
   const kept: SlabRect[] = [];
   let cut = 0;
@@ -2386,11 +2602,23 @@ const clearDeck = (deck: SlabRect[], outline: [number, number][]): { kept: SlabR
   }
   return { kept: remeshRects(kept), cut };
 };
-const pads: { id: string; level: string; offsetFt: number; outline: [number, number][]; because: string }[] = [];
-for (const pad of LANDING_PADS) {
+const pads: {
+  id: string;
+  level: string;
+  offsetFt: number;
+  outline: [number, number][];
+  because: string;
+}[] = [];
+for (const pad of PADS) {
   const { kept, cut } = clearDeck(decks[pad.level] ?? [], pad.outline);
   decks[pad.level] = kept;
-  pads.push({ id: pad.id, level: pad.level, offsetFt: pad.offsetFt, outline: pad.outline, because: pad.because });
+  pads.push({
+    id: pad.id,
+    level: pad.level,
+    offsetFt: pad.offsetFt,
+    outline: pad.outline,
+    because: pad.because,
+  });
   let area = 0;
   for (let i = 0, j = pad.outline.length - 1; i < pad.outline.length; j = i++) {
     area += pad.outline[j]![0] * pad.outline[i]![1] - pad.outline[i]![0] * pad.outline[j]![1];
@@ -2485,7 +2713,9 @@ if (existsSync(MODEL_PATH)) {
   if (gone.length > 0 || added.length > 0) {
     const legacy = gone.filter((i) => isLegacyWallId(i)).length;
     console.log(`\n   wall id diff vs the committed model:`);
-    console.log(`     ${was.size - gone.length} unchanged, ${gone.length} gone, ${added.length} new`);
+    console.log(
+      `     ${was.size - gone.length} unchanged, ${gone.length} gone, ${added.length} new`,
+    );
     if (legacy > 0) {
       console.log(
         `     ${legacy} of the departing ids are the old index form — src/model/wallIdMigration.ts`,
@@ -2495,7 +2725,9 @@ if (existsSync(MODEL_PATH)) {
     for (const id of gone.slice(0, 6)) console.log(`       - ${id}`);
     for (const id of added.slice(0, 6)) console.log(`       + ${id}`);
     if (!force) {
-      console.error(`\nRefusing to overwrite ${MODEL_PATH}: ${gone.length} wall id(s) would change.`);
+      console.error(
+        `\nRefusing to overwrite ${MODEL_PATH}: ${gone.length} wall id(s) would change.`,
+      );
       console.error(`Saved schemes key finishes on wall ids. Anything not covered by`);
       console.error(`src/model/wallIdMigration.ts is re-resolved by measurement on load, and`);
       console.error(`whatever is left over is dropped and reported to the viewer.`);
