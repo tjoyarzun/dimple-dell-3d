@@ -11,7 +11,7 @@ import { effectiveSill, type HouseModel, type Wall } from "../model/schema";
 import { frameToPage, frameToWorldXZ, planOffset, planToWorldXZ, type PlanOffset } from "./coords";
 import { nearestTread, rakeProfile, stairAlong, stairProfile } from "./stairHeight";
 
-const DECK_THICKNESS_FT = 0.5;
+export const DECK_THICKNESS_FT = 0.5;
 /**
  * Structural floor slab, feet. Lives here so the footings can stop under it.
  *
@@ -21,7 +21,7 @@ const DECK_THICKNESS_FT = 0.5;
  */
 export const SLAB_THICKNESS_FT = 0.5;
 /** A101/A102 sheet notes: "36" MIN. ... GUARDRAIL". */
-const RAILING_HEIGHT_FT = 3;
+export const RAILING_HEIGHT_FT = 3;
 
 /**
  * How close a railing must be to a tread to count as being ON the stair.
@@ -874,7 +874,7 @@ function flightGoing(treads: readonly (readonly number[])[]): number {
 }
 
 /** A flight's tread depth: stated for a single tread, measured otherwise. */
-function goingOf(run: HouseModel["stairs"][number]): number {
+export function goingOf(run: HouseModel["stairs"][number]): number {
   return run.goingFt ?? flightGoing(run.treads);
 }
 
@@ -1200,6 +1200,85 @@ export interface BuiltFeatures {
   drivewayLevel: string;
 }
 
+/** A railing as it is drawn: its plan ends and its foot, sampled from a to b. */
+export interface DrawnRailing {
+  a: readonly [number, number];
+  b: readonly [number, number];
+  /** Model elevation of the rail's foot along its run: two values on a floor, more on a stair. */
+  foot: number[];
+}
+
+/**
+ * The railings of one level that are actually drawn, and where their feet are.
+ *
+ * Shared with the walkthrough, which collides with exactly these: a rail the
+ * scene leaves out (buried in a wall, or with no readable rake) must not be an
+ * invisible fence, and one it draws must not be walked through.
+ */
+export function drawnRailings(model: HouseModel, levelId: string): DrawnRailing[] {
+  const level = model.levels.find((l) => l.id === levelId);
+  if (!level) return [];
+  const elevation = level.elevation;
+  const out: DrawnRailing[] = [];
+  for (const r of model.railings) {
+    if (r.level !== levelId) continue;
+    /*
+     * On a stair, the rail rakes with it; anywhere else it is flat.
+     *
+     * A tight reach on purpose: distance is measured to the tread LINE, which
+     * spans the stair's width, so a rail at the edge of a tread is almost
+     * touching it while a terrace rail a couple of feet outboard is not. At
+     * 4 ft the deck rails beside the stair's head were being raked too.
+     */
+    const onStair = stairAlong(model, r.a, r.b, RAIL_ON_STAIR_FT, 0.6, levelId);
+    const raw = onStair ? stairProfile(model, r.a, r.b, onStair, levelId) : null;
+    // Straightened: a handrail rakes, it does not follow tread by tread.
+    const tops = raw ? rakeProfile(raw) : null;
+    /*
+     * The rail follows the STAIR. Not the wall beside it.
+     *
+     * There was a version that put a rail standing on a stairwell wall onto
+     * that wall's top, reasoning off A201/A202 where the concrete cheek wall
+     * descends and a rail sits on it. That reads correctly on the sheet and
+     * is wrong here, because `stairwellProfile` already adds
+     * `STAIRWELL_GUARD_FT` to make the concrete itself the barrier — so
+     * putting a 3 ft rail on top of that stacked two guards and left the
+     * rail hanging 3 ft above the flight. Tommy, looking at it: "the
+     * railings should follow the stairs NOT the walls".
+     */
+    /*
+     * A rake no stair could have means the profile could not be read, and a
+     * rail whose height is unknown is not drawn.
+     *
+     * Flattening it to the level's floor was the first answer and it was
+     * wrong: it planted #3 and #16, two short stubs at switchbacks, on the L1
+     * slab with their own stair 10.3 and 8.1 ft overhead — stray fence panels
+     * standing in the middle of the paving. An omission is honest; a rail at
+     * an arbitrary height is not.
+     */
+    const runFt = Math.hypot(r.b[0] - r.a[0], r.b[1] - r.a[1]);
+    const readable =
+      tops !== null &&
+      runFt > 0.01 &&
+      Math.abs(tops[tops.length - 1]! - tops[0]!) / runFt <= MAX_STAIR_RAKE;
+    if (onStair !== null && !readable) continue;
+
+    // `rakedPanel` works in model elevations and adds off.y itself, so the
+    // foot of a flat rail is the level's own elevation, not `floorY`.
+    const foot = readable ? tops! : [elevation, elevation];
+
+    // A rail wholly inside a taller wall is that wall's guard drawn twice.
+    if (buriedInWall(model, r.a, r.b, levelId, foot)) continue;
+    // And a raking rail on a flat wall must cut through its top edge.
+    if (crossesWallTop(model, r.a, r.b, levelId, foot)) continue;
+    // And a rail with daylight under it is not standing on the stair.
+    if (hoversOverTreads(model, r.a, r.b, levelId, foot)) continue;
+
+    out.push({ a: r.a, b: r.b, foot });
+  }
+  return out;
+}
+
 export function buildFeatures(model: HouseModel): BuiltFeatures {
   const off = planOffset(model);
   const decks: Record<string, THREE.BufferGeometry> = {};
@@ -1245,61 +1324,8 @@ export function buildFeatures(model: HouseModel): BuiltFeatures {
     if (deckAll) decks[level.id] = deckAll;
 
     const railParts: THREE.BufferGeometry[] = [];
-    for (const r of model.railings) {
-      if (r.level !== level.id) continue;
-      /*
-       * On a stair, the rail rakes with it; anywhere else it is flat.
-       *
-       * A tight reach on purpose: distance is measured to the tread LINE, which
-       * spans the stair's width, so a rail at the edge of a tread is almost
-       * touching it while a terrace rail a couple of feet outboard is not. At
-       * 4 ft the deck rails beside the stair's head were being raked too.
-       */
-      const onStair = stairAlong(model, r.a, r.b, RAIL_ON_STAIR_FT, 0.6, level.id);
-      const raw = onStair ? stairProfile(model, r.a, r.b, onStair, level.id) : null;
-      // Straightened: a handrail rakes, it does not follow tread by tread.
-      const tops = raw ? rakeProfile(raw) : null;
-      /*
-       * The rail follows the STAIR. Not the wall beside it.
-       *
-       * There was a version that put a rail standing on a stairwell wall onto
-       * that wall's top, reasoning off A201/A202 where the concrete cheek wall
-       * descends and a rail sits on it. That reads correctly on the sheet and
-       * is wrong here, because `stairwellProfile` already adds
-       * `STAIRWELL_GUARD_FT` to make the concrete itself the barrier — so
-       * putting a 3 ft rail on top of that stacked two guards and left the
-       * rail hanging 3 ft above the flight. Tommy, looking at it: "the
-       * railings should follow the stairs NOT the walls".
-       */
-      /*
-       * A rake no stair could have means the profile could not be read, and a
-       * rail whose height is unknown is not drawn.
-       *
-       * Flattening it to the level's floor was the first answer and it was
-       * wrong: it planted #3 and #16, two short stubs at switchbacks, on the L1
-       * slab with their own stair 10.3 and 8.1 ft overhead — stray fence panels
-       * standing in the middle of the paving. An omission is honest; a rail at
-       * an arbitrary height is not.
-       */
-      const runFt = Math.hypot(r.b[0] - r.a[0], r.b[1] - r.a[1]);
-      const readable =
-        tops !== null &&
-        runFt > 0.01 &&
-        Math.abs(tops[tops.length - 1]! - tops[0]!) / runFt <= MAX_STAIR_RAKE;
-      if (onStair !== null && !readable) continue;
-
-      // `rakedPanel` works in model elevations and adds off.y itself, so the
-      // foot of a flat rail is the level's own elevation, not `floorY`.
-      const foot = readable ? tops! : [level.elevation, level.elevation];
-
-      // A rail wholly inside a taller wall is that wall's guard drawn twice.
-      if (buriedInWall(model, r.a, r.b, level.id, foot)) continue;
-      // And a raking rail on a flat wall must cut through its top edge.
-      if (crossesWallTop(model, r.a, r.b, level.id, foot)) continue;
-      // And a rail with daylight under it is not standing on the stair.
-      if (hoversOverTreads(model, r.a, r.b, level.id, foot)) continue;
-
-      for (const g of railingParts(r.a, r.b, foot, off)) railParts.push(g);
+    for (const r of drawnRailings(model, level.id)) {
+      for (const g of railingParts(r.a, r.b, r.foot, off)) railParts.push(g);
     }
     const rail = merge(railParts);
     if (rail) railings[level.id] = rail;

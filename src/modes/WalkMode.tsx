@@ -4,11 +4,17 @@ import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { HouseModel } from "../model/schema";
 import { planOffset, planToWorldXZ } from "../geometry/coords";
-import { buildBarriers, resolveCollisions, EYE_HEIGHT_FT, PLAYER_RADIUS_FT } from "../physics/collide";
-import { stairZones, zoneAt } from "./stairZones";
+import { resolveCollisions, EYE_HEIGHT_FT } from "../physics/collide";
+import { stepWalker, walkWorld, type Walker } from "../physics/walk";
 
 const WALK_FT_PER_S = 7;
 const RUN_MULTIPLIER = 2;
+/**
+ * How fast the eye follows the feet, per second. Feet move a riser at a time;
+ * the eye eases between them so a stair reads as a climb, not a judder, and a
+ * fall off an edge reads as a fall.
+ */
+const EYE_EASE_PER_S = 14;
 
 export interface WalkModeProps {
   model: HouseModel;
@@ -25,18 +31,15 @@ export interface WalkModeProps {
   spawnAt?: readonly [number, number] | null;
 }
 
-
 /**
  * First-person walkthrough.
  *
- * Movement is planar: the player never leaves the floor, so there is no gravity
- * and no vertical collision — eye height is simply the level's elevation plus
- * 5'-6". Horizontal collision is the 2D solver in physics/collide.
- *
- * Stairs ARE traversable: walking into a stairwell interpolates height along
- * the run and hands the player to the other level at the far end. The zones
- * come from model.stairConnections, which pairs the same physical stair as it
- * is drawn on both sheets.
+ * The walker stands on what is drawn — floors, each step, landings, pads —
+ * steps up a riser at most, and falls to anything lower (physics/surfaces).
+ * Horizontal collision is the 2D solver in physics/collide, against the walls
+ * of the storey the feet are in and the railings the scene draws. The level
+ * follows the feet, so a stair hands the player over where they actually
+ * arrive.
  */
 /**
  * Where a walk starts, in world XZ.
@@ -86,11 +89,14 @@ export function WalkMode({
   const spawned = useRef(false);
 
   const off = useMemo(() => planOffset(model), [model]);
-  const barriers = useMemo(() => buildBarriers(model, levelId), [model, levelId]);
+  const world = useMemo(() => walkWorld(model, off), [model, off]);
+  const barriers = world.barriers(levelId);
   const level = model.levels.find((l) => l.id === levelId);
   const floorY = (level?.elevation ?? 0) + off.y;
-
-  const zones = useMemo(() => stairZones(model, off), [model, off]);
+  /** Where the feet are. The camera eases toward it; collisions use it. */
+  const me = useRef<Walker | null>(null);
+  /** The last level this walk reported, so its own change is not mistaken for a jump. */
+  const reported = useRef<string | null>(null);
 
   const rooms = useMemo(
     () =>
@@ -132,7 +138,23 @@ export function WalkMode({
     // spawning inside a wall is how a walkthrough starts in the dark.
     const safe = resolveCollisions(at[0], at[1], barriers);
     camera.position.set(safe.x, floorY + EYE_HEIGHT_FT, safe.z);
-  }, [rooms, barriers, camera, floorY, spawnAt, off]);
+    me.current = { x: safe.x, z: safe.z, foot: floorY, level: levelId };
+  }, [rooms, barriers, camera, floorY, spawnAt, off, levelId]);
+
+  /*
+   * The level changed from outside — the Walk buttons, not a stair. Put the
+   * feet on that floor where they stand, as the walk always has. A change this
+   * walk reported itself is left alone, even if the feet have since stepped
+   * back down.
+   */
+  useEffect(() => {
+    const cur = me.current;
+    if (cur && cur.level !== levelId && levelId !== reported.current) {
+      me.current = { ...cur, foot: floorY, level: levelId };
+      reported.current = levelId;
+      camera.position.y = floorY + EYE_HEIGHT_FT;
+    }
+  }, [levelId, floorY, camera]);
 
   useEffect(() => {
     const down = (e: KeyboardEvent): void => {
@@ -153,12 +175,20 @@ export function WalkMode({
   const forward = useRef(new THREE.Vector3());
   const right = useRef(new THREE.Vector3());
 
-
   useFrame((_, delta) => {
     const k = keys.current;
     const ahead = (k.KeyW ? 1 : 0) - (k.KeyS ? 1 : 0);
     const side = (k.KeyD ? 1 : 0) - (k.KeyA ? 1 : 0);
+    // Spawn not resolved yet (no room to start in): walk from the camera.
+    const from: Walker = me.current ?? {
+      x: camera.position.x,
+      z: camera.position.z,
+      foot: floorY,
+      level: levelId,
+    };
 
+    let dx = 0;
+    let dz = 0;
     if (ahead !== 0 || side !== 0) {
       camera.getWorldDirection(forward.current);
       forward.current.y = 0;
@@ -167,43 +197,20 @@ export function WalkMode({
 
       const speed =
         WALK_FT_PER_S * (k.ShiftLeft || k.ShiftRight ? RUN_MULTIPLIER : 1) * Math.min(delta, 0.1);
-
-      const nx =
-        camera.position.x + (forward.current.x * ahead + right.current.x * side) * speed;
-      const nz =
-        camera.position.z + (forward.current.z * ahead + right.current.z * side) * speed;
-
-      // Inside a stairwell, collide at a much smaller radius. At full radius
-      // the player is pinned against the stair walls at the head of the run and
-      // simply cannot walk back down -- a stairwell is barely wider than the
-      // stair, and the walls around it are modelled from both levels at once.
-      const inZone = zoneAt(zones, nx, nz, camera.position.y - EYE_HEIGHT_FT, levelId) !== null;
-      const safe = resolveCollisions(nx, nz, barriers, inZone ? 0.3 : PLAYER_RADIUS_FT);
-      camera.position.x = safe.x;
-      camera.position.z = safe.z;
+      dx = (forward.current.x * ahead + right.current.x * side) * speed;
+      dz = (forward.current.z * ahead + right.current.z * side) * speed;
     }
 
-    // Stairs: ride the slope, and hand over to the other level near either end.
-    const hit = zoneAt(zones, camera.position.x, camera.position.z, camera.position.y - EYE_HEIGHT_FT, levelId);
-    if (hit) {
-      const { zone, t } = hit;
-      const clamped = Math.max(0, Math.min(1, t));
-      camera.position.y = zone.bottomY + (zone.topY - zone.bottomY) * clamped + EYE_HEIGHT_FT;
-
-      // Symmetric, and with room to spare at each end. Handing over only at the
-      // very last inch meant a player could climb to the top and never arrive.
-      // The thresholds do not overlap, so arriving does not immediately bounce
-      // the player back.
-      // Only at an end that IS a floor. The head of a lower flight is a
-      // landing, and arriving on it must not hand the player upstairs.
-      if (zone.arrivesAtTop && t > 0.85 && levelId === zone.fromLevel) {
-        onLevelChange(zone.toLevel);
-      } else if (zone.arrivesAtBottom && t < 0.15 && levelId === zone.toLevel) {
-        onLevelChange(zone.fromLevel);
-      }
-    } else {
-      // Off the stairs the player never leaves the floor.
-      camera.position.y = floorY + EYE_HEIGHT_FT;
+    const next = stepWalker(world, from, dx, dz);
+    me.current = next;
+    camera.position.x = next.x;
+    camera.position.z = next.z;
+    const eye = next.foot + EYE_HEIGHT_FT;
+    camera.position.y +=
+      (eye - camera.position.y) * (1 - Math.exp(-EYE_EASE_PER_S * Math.min(delta, 0.1)));
+    if (next.level !== levelId && next.level !== reported.current) {
+      reported.current = next.level;
+      onLevelChange(next.level);
     }
 
     // Which space is the player in? Prefer the flood-filled region containing

@@ -13,7 +13,9 @@
  * mesh raycasting would not be.
  */
 import type { HouseModel } from "../model/schema";
-import { frameToWorldXZ, planOffset } from "../geometry/coords";
+import { frameToWorldXZ, planOffset, planToWorldXZ } from "../geometry/coords";
+import { RAILING_HEIGHT_FT, drawnRailings } from "../geometry/buildFeatures";
+import { BODY_HEIGHT_FT, MAX_STEP_FT } from "./surfaces";
 
 export interface Barrier {
   ax: number;
@@ -22,7 +24,21 @@ export interface Barrier {
   bz: number;
   /** Half the wall thickness — the player must stay this far off the centreline. */
   half: number;
+  /**
+   * World Y of the barrier's base, sampled from a to b, and how tall it is.
+   * Omitted for a wall, which fills its storey. A rail stands on its stair and
+   * a raised sill is a wall only up to the sill, so either blocks only a
+   * walker whose body it reaches.
+   */
+  base?: readonly number[];
+  height?: number;
 }
+
+/** The wall over a door's head, as a barrier: taller than anything walks under it. */
+const STOREY_ABOVE_HEAD_FT = 100;
+
+/** Rails are thin; this is half a post. */
+const RAIL_HALF_FT = 0.06;
 
 /** Player radius in feet: roughly a shoulder width, so you cannot slip through jambs. */
 export const PLAYER_RADIUS_FT = 0.9;
@@ -39,6 +55,8 @@ export const EYE_HEIGHT_FT = 5.5;
 export function buildBarriers(model: HouseModel, levelId: string): Barrier[] {
   const off = planOffset(model);
   const out: Barrier[] = [];
+  const sills: Barrier[] = [];
+  const floorY = (model.levels.find((l) => l.id === levelId)?.elevation ?? 0) + off.y;
 
   for (const wall of model.walls) {
     if (wall.level !== levelId) continue;
@@ -55,11 +73,32 @@ export function buildBarriers(model: HouseModel, levelId: string): Barrier[] {
     for (const o of wall.openings) {
       const spec = model.openings[o.ref];
       if (!spec || spec.kind !== "door") continue;
-      // A door you cannot walk under is not a doorway. (Nothing in this set
-      // qualifies, but a transom light would.)
-      if (spec.sill !== null && spec.sill > 0.1) continue;
       const pad = PLAYER_RADIUS_FT * 0.35;
-      gaps.push([Math.max(0, o.offset - pad), Math.min(length, o.offset + spec.width + pad)]);
+      const span: [number, number] = [
+        Math.max(0, o.offset - pad),
+        Math.min(length, o.offset + spec.width + pad),
+      ];
+      gaps.push(span);
+      /*
+       * A door off its floor is wall below its sill and above its head.
+       * D101A opens 6.7 ft up the basement wall, onto the stair's landing:
+       * from the basement floor it is a wall, from the landing a doorway, and
+       * the same door placed on the main floor's wall is all header there.
+       * The placement's own sill, not the type's, which is 0 for every door.
+       */
+      const sill = o.sill ?? spec.sill ?? 0;
+      if (Math.abs(sill) > 0.1) {
+        const seg = {
+          ax: ax + ((bx - ax) * span[0]) / length,
+          az: az + ((bz - az) * span[0]) / length,
+          bx: ax + ((bx - ax) * span[1]) / length,
+          bz: az + ((bz - az) * span[1]) / length,
+          half: wall.thickness / 2,
+        };
+        if (sill > 0) sills.push({ ...seg, base: [floorY, floorY], height: sill });
+        const head = floorY + sill + spec.height;
+        sills.push({ ...seg, base: [head, head], height: STOREY_ABOVE_HEAD_FT });
+      }
     }
     gaps.sort((p, q) => p[0] - q[0]);
 
@@ -84,10 +123,40 @@ export function buildBarriers(model: HouseModel, levelId: string): Barrier[] {
     emit(cursor, length);
   }
 
-  return out;
+  // The railings the scene draws on this level, standing where it draws them.
+  for (const r of drawnRailings(model, levelId)) {
+    const [ax, az] = planToWorldXZ([r.a[0], r.a[1]], off);
+    const [bx, bz] = planToWorldXZ([r.b[0], r.b[1]], off);
+    out.push({
+      ax,
+      az,
+      bx,
+      bz,
+      half: RAIL_HALF_FT,
+      base: r.foot.map((y) => y + off.y),
+      height: RAILING_HEIGHT_FT,
+    });
+  }
+
+  return [...out, ...sills];
 }
 
-function closestOnSegment(px: number, pz: number, b: Barrier): { x: number; z: number; d: number } {
+/** Does a barrier with a base reach the body of a walker whose feet are at `foot`? */
+function reaches(b: Barrier, t: number, foot: number): boolean {
+  if (!b.base || b.height === undefined) return true;
+  const f = t * (b.base.length - 1);
+  const lo = Math.floor(f);
+  const hi = Math.min(b.base.length - 1, lo + 1);
+  const base = b.base[lo]! + (b.base[hi]! - b.base[lo]!) * (f - lo);
+  // Steppable over, or passing overhead, is not in the way.
+  return base + b.height > foot + MAX_STEP_FT && base < foot + BODY_HEIGHT_FT;
+}
+
+function closestOnSegment(
+  px: number,
+  pz: number,
+  b: Barrier,
+): { x: number; z: number; d: number; t: number } {
   const dx = b.bx - b.ax;
   const dz = b.bz - b.az;
   const l2 = dx * dx + dz * dz;
@@ -95,7 +164,7 @@ function closestOnSegment(px: number, pz: number, b: Barrier): { x: number; z: n
   t = Math.max(0, Math.min(1, t));
   const x = b.ax + t * dx;
   const z = b.az + t * dz;
-  return { x, z, d: Math.hypot(px - x, pz - z) };
+  return { x, z, d: Math.hypot(px - x, pz - z), t };
 }
 
 /**
@@ -110,6 +179,8 @@ export function resolveCollisions(
   barriers: Barrier[],
   radius = PLAYER_RADIUS_FT,
   iterations = 4,
+  /** World Y of the walker's feet. Omitted, every barrier is in the way. */
+  foot?: number,
 ): { x: number; z: number } {
   let px = x;
   let pz = z;
@@ -120,6 +191,7 @@ export function resolveCollisions(
       const need = radius + b.half;
       const c = closestOnSegment(px, pz, b);
       if (c.d >= need) continue;
+      if (foot !== undefined && !reaches(b, c.t, foot)) continue;
 
       if (c.d < 1e-6) {
         // Dead centre on the line: push along the segment's normal.

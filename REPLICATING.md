@@ -355,8 +355,9 @@ src/
                            stairHeight.ts
   scene/                   Scene.tsx, House.tsx, Lighting.tsx, Materials.ts, textures.ts,
                            themes.ts, cameraPresets.ts, backdrop.ts, Probe.tsx (?debug)
-  modes/                   WalkMode.tsx, stairZones.ts (walking up stairs)
-  physics/                 collide.ts (2D), reachability tests
+  modes/                   WalkMode.tsx
+  physics/                 collide.ts (2D, walls + drawn railings), surfaces.ts (what you
+                           stand on), walk.ts (one frame, pure), reachability tests
   furniture/               catalogue.ts, shapes.ts (parts), build.ts, Furniture3D.tsx,
                            edit.ts (pure maths), EditOverlay.tsx, useFloorDrag.ts
   state/                   scheme.ts (save format), history.ts (undo), defaultScheme.json
@@ -472,10 +473,14 @@ Work in phases. Don't start a phase until the previous one's checks pass.
 
 ### Phase 7: Walkthrough
 - PointerLockControls at eye height.
-- 2D circle-against-segment collision for each level.
-- Stair zones so walking up a stair changes the floor height and moves you to the next level.
+- 2D circle-against-segment collision against the walls of the storey your feet are in, plus
+  the railings the scene draws (with their heights, so you can pass under a rail overhead).
+- Stand on what is drawn: each step block, landing, pad and floor. Step up at most a riser,
+  fall to anything lower, and let the level follow the feet. Don't use invisible ramps per
+  flight: off the ramp you have no floor to stand on, which is where the bugs were.
 - Reveal the level you walk onto, and hide the roof while walking.
-- **Done when:** a test proves every labeled room is reachable on foot.
+- **Done when:** a test proves every labeled room is reachable on foot, and a test walks every
+  stair up and down one riser at a time.
 
 ### Phase 8: Finishes
 - A finish library drawn procedurally on canvas at true scale (a 4×8 ft panel, 8″ lap siding).
