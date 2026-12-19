@@ -316,7 +316,7 @@ function Viewer({ model }: { model: HouseModel }) {
          *
          * Leaving the roof behind would make the two entries meant to restore
          * a known state the only ones that do not: pick a theme, pick
-         * "Original", and the building would wear its own finishes under
+         * "Our Picks", and the building would wear its own finishes under
          * whatever roof the theme brought. "Unpainted" carries no finishes at
          * all, so for it the whole of this is a delete.
          */
