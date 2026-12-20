@@ -114,6 +114,10 @@ describe("the main stair's surroundings, as built (Rev C)", () => {
     expect(doors("W-L1-535x281-070")).toEqual([]);
   });
 
+  it("drops STOR. 215 from the rooms, so no label sits on the stair's top landing", () => {
+    expect(model.rooms.map((r) => r.num)).not.toContain("215");
+  });
+
   it("moved the coat closet's east wall 16 in west, door and all", () => {
     const [a, b] = ends("W-L1-535x283-070");
     const [c] = ends("W-L1-535x281-070");

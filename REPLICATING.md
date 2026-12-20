@@ -385,8 +385,8 @@ model is self-contained. The reference schema has these parts:
     them.
 - **rooms**: `num`, `name`, `level`, `polygon` (may be empty while not yet traced), `labelAt`,
   `ceilingHeight`, `floorFinish`.
-- **roof**, **railings**, **stairs** (runs with risers, treads and landings),
-  **stairConnections** (which stair links which levels), **pads** (site ground steps),
+- **roof**, **railings**, **stairs** (runs with risers, treads and landings), **pads**
+  (landings at a height that is neither floor, like the one outside the entry door),
   **dimensions** (the architect's own), **driveway**/paving.
 - **project**: a name only. No address.
 

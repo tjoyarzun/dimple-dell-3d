@@ -82,8 +82,9 @@ describe("roomSummaries", () => {
 
   it("falls back to the level's ceiling height, and says when it did", () => {
     const stated = rooms.filter((r) => !r.ceilingFromLevel);
-    // Five rooms carry their own tag off the reflected ceiling plans.
-    expect(stated).toHaveLength(5);
+    // Four rooms carry their own tag off the reflected ceiling plans. Five
+    // until Rev C took out STOR. 215 and its 9'-0" tag with it.
+    expect(stated).toHaveLength(4);
     for (const r of stated) {
       expect(r.ceilingFt).toBeGreaterThan(0);
       expect(model.rooms.find((x) => x.num === r.num)!.ceilingHeight).toBe(r.ceilingFt);
@@ -127,7 +128,8 @@ describe("areaCoverage", () => {
      * walk HUD as "21 of 37" and was wrong on both counts.
      */
     const c = areaCoverage(rooms);
-    expect(c.total).toBe(40);
+    // 40 on A501, less STOR. 215, which Rev C took out.
+    expect(c.total).toBe(39);
     expect(c.traced).toBe(25);
   });
 });

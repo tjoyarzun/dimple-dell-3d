@@ -437,8 +437,12 @@ describe("railings", () => {
      * reason: #3, the guard across the old west turn, now stands between the
      * two flights and is removed (2,052 vertices). The other Rev A rails taken
      * out with it were already dropped, so they change nothing here.
+     *
+     * 13,896 became 12,096 when #4, the stub across the gap between the Rev C
+     * flights, stood flat on the entrance landing instead of raking between
+     * the two flights' treads: 2,052 vertices raked, 252 flat.
      */
-    expect(built.railings["L1"]!.attributes.position!.count).toBe(13896);
+    expect(built.railings["L1"]!.attributes.position!.count).toBe(12096);
   });
 
   it("drops the two rails that cut through a flat wall's top edge", () => {
@@ -486,8 +490,9 @@ describe("railings", () => {
     // Two-sided, and the half that matters: eight rails are PARTLY covered,
     // between 1 and 5 samples of 11, and each is a real rail at the top of a
     // cheek wall. Dropping those would be a louder bug than the one fixed.
-    // (14,000 until Rev C took out rail #3's 2,052; those eight are unchanged.)
-    expect(built.railings["L1"]!.attributes.position!.count).toBeGreaterThan(13000);
+    // (14,000 until Rev C took out rail #3's 2,052, and 13,000 until #4 went
+    // flat on the landing, 1,800 fewer; those eight are unchanged.)
+    expect(built.railings["L1"]!.attributes.position!.count).toBeGreaterThan(12000);
   });
 
   it("drops, rather than flattens, a rail whose rake cannot be read", () => {

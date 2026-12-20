@@ -57,6 +57,8 @@ export interface AsBuilt {
     remove?: { level: string; near: [number, number] }[];
     add?: { level: string; a: [number, number]; b: [number, number] }[];
   };
+  /** Rooms of the A501 schedule that no longer exist, by number. */
+  removeRooms?: string[];
   /** Floor the moved corner adds, on each level: added to that level's slab. */
   floor?: { levels: string[]; outline: [number, number][] };
   /** Driveway paving added at the driveway's level, then trimmed off floor and deck like the rest. */
@@ -229,6 +231,8 @@ export const AS_BUILT: AsBuilt[] = [
         ],
       },
     },
+    // STOR. 215 is gone with its walls; its floor is now the top of the stair.
+    removeRooms: ["215"],
     railings: {
       remove: [
         { level: "L1", near: [-533.652, 282.409] }, // along the old bottom corner landing

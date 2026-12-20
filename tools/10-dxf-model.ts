@@ -1514,265 +1514,6 @@ for (const { ents } of loaded) {
 console.log(`   room label anchors: ${Object.keys(roomLabels).length} of ${ROOMS.length}`);
 
 /**
- * Pair each lower-level run with an upper-level run whose footprint overlaps
- * it: the same physical stair, drawn on both sheets. That pairing is what makes
- * an inter-level stairwell identifiable — no single extracted run spans the
- * 11 ft floor-to-floor, because the main stair is a switchback whose two
- * flights are separate runs either side of the landing.
- */
-
-/**
- * Where the player can move between levels.
- *
- * Derived directly now: a stair whose flights came from different sheets passes
- * through the floor, so it IS the connection. The old code paired an L1 "up"
- * run with any overlapping L2 run and then had to filter out deck stairs by
- * direction and reject un-climbable slopes — all of which the assembly step
- * settles first.
- */
-const stairConnections: {
-  id: string;
-  fromLevel: string;
-  toLevel: string;
-  bottom: [number, number];
-  top: [number, number];
-  bottomFt: number;
-  topFt: number;
-  arrivesAtBottom: boolean;
-  arrivesAtTop: boolean;
-  widthFt: number;
-}[] = [];
-
-{
-  const midOf = (t: [number, number, number, number]): [number, number] => [
-    (t[0] + t[2]) / 2,
-    (t[1] + t[3]) / 2,
-  ];
-  const byStair = new Map<string, typeof stairs>();
-  // And the east site stairs, which climb between the floors by way of the
-  // D101A landing rather than floor to floor: walked, not just looked at.
-  const siteFacts = new Set(STAIR_FACTS.filter((f) => !f.spansLevels).map((f) => f.stairId));
-  for (const f of stairs) {
-    if (!f.spansLevels && !siteFacts.has(f.stairId)) continue;
-    if (!byStair.has(f.stairId)) byStair.set(f.stairId, []);
-    byStair.get(f.stairId)!.push(f);
-  }
-  /*
-   * ONE RAMP PER FLIGHT, not one per stair.
-   *
-   * A stair's bottom and top are the ends of a walkable path, not of a straight
-   * line — and on a switchback the path doubles back, so those two ends are
-   * 4.18 ft apart in plan while the climb between them is a full storey.
-   * Interpolating height along that line is a lift, not a stair. Per flight,
-   * each ramp is genuinely straight, and its own rise is already known.
-   *
-   * `arrivesAtBottom` / `arrivesAtTop` mark the ends that are actually floors,
-   * so the walkthrough hands the player between levels there and nowhere else —
-   * the top of a lower flight is a landing, and arriving on it must not
-   * teleport anyone upstairs.
-   */
-  let n = 0;
-  const factIds = new Set(STAIR_FACTS.map((f) => f.stairId));
-  for (const flights of byStair.values()) {
-    const first = flights[0]!;
-    if (factIds.has(first.stairId)) {
-      /*
-       * A stair built from a fact knows its risers, so each flight ramps from
-       * half a tread BEFORE its first riser to half a tread PAST its last. That
-       * makes the ramp's pitch the stair's own (one riser per going) and puts
-       * its ends exactly at the floor or landing either side — and gives a
-       * one-tread turning step a real length, where tread centre to tread
-       * centre is zero. Each landing gets a flat strip down its middle, as
-       * wide as the landing, so walking across one does not drop the player to
-       * the floor below.
-       */
-      const floorFt = LEVELS.find((l) => l.id === first.level)?.elevation ?? 0;
-      const built = assembled.filter((a) => a.stairId === first.stairId);
-      const r3 = (v: number): number => Number(v.toFixed(3));
-      const len = (l: number[]): number => Math.hypot(l[2]! - l[0]!, l[3]! - l[1]!);
-      /*
-       * The floors it runs between, from its own heights rather than the level
-       * it is measured from: S5 is measured from L2 and climbs to it from the
-       * landing, so it runs L1 to L2 like the rest of the route. An end hands
-       * the player between floors only where it IS a floor — within a step.
-       */
-      const last = built[built.length - 1]!;
-      const ends = [
-        floorFt + built[0]!.baseOffsetFt,
-        floorFt + last.baseOffsetFt + last.risers!.length * last.riseFt,
-      ];
-      const isFloor = (ft: number): boolean =>
-        LEVELS.some((l) => Math.abs(l.elevation - ft) <= 0.75);
-      const byHeight = [...LEVELS].sort((a, b) => a.elevation - b.elevation);
-      const lower =
-        [...byHeight].reverse().find((l) => l.elevation <= ends[0]! + 0.75)?.id ?? first.level;
-      const upper = byHeight.find((l) => l.elevation >= ends[1]! - 0.75)?.id ?? first.level;
-      built.forEach((f, i) => {
-        const rs = f.risers!;
-        const top = f.baseOffsetFt + rs.length * f.riseFt;
-        const m0 = midOf(rs[0]!);
-        const m1 = midOf(rs[rs.length - 1]!);
-        const span = Math.hypot(m1[0] - m0[0], m1[1] - m0[1]);
-        const dir: [number, number] = [(m1[0] - m0[0]) / span, (m1[1] - m0[1]) / span];
-        const half = span / (rs.length - 1) / 2;
-        stairConnections.push({
-          id: `SC-${++n}`,
-          fromLevel: lower,
-          toLevel: upper,
-          bottom: [r3(m0[0] - dir[0] * half), r3(m0[1] - dir[1] * half)],
-          top: [r3(m1[0] + dir[0] * half), r3(m1[1] + dir[1] * half)],
-          bottomFt: r3(floorFt + f.baseOffsetFt),
-          topFt: r3(floorFt + top),
-          arrivesAtBottom: i === 0 && isFloor(ends[0]!),
-          arrivesAtTop: i === built.length - 1 && isFloor(ends[1]!),
-          widthFt: r3(len(rs[0]!)),
-        });
-        const next = built[i + 1];
-        if (!next) return;
-        // Straight on, as where the lower flight splits under the top landing:
-        // the two ramps already meet half a tread past the riser between them.
-        const nd = [midOf(next.risers![next.risers!.length - 1]!), midOf(next.risers![0]!)];
-        const nspan = Math.hypot(nd[0]![0] - nd[1]![0], nd[0]![1] - nd[1]![1]) || 1;
-        if (((nd[0]![0] - nd[1]![0]) * dir[0] + (nd[0]![1] - nd[1]![1]) * dir[1]) / nspan > 0.5)
-          return;
-        // A turn on a landing pad: the pad's own strip, added below, crosses it.
-        const padHere = PADS.some((pad) => {
-          const padFt = (LEVELS.find((l) => l.id === pad.level)?.elevation ?? NaN) + pad.offsetFt;
-          if (Math.abs(padFt - (floorFt + top)) > 0.01) return false;
-          let hit = false;
-          const q = pad.outline;
-          for (let a = 0, b = q.length - 1; a < q.length; b = a++) {
-            if (
-              q[a]![1] > m1[1] !== q[b]![1] > m1[1] &&
-              m1[0] <
-                ((q[b]![0] - q[a]![0]) * (m1[1] - q[a]![1])) / (q[b]![1] - q[a]![1]) + q[a]![0]
-            )
-              hit = !hit;
-          }
-          return hit;
-        });
-        if (padHere) return;
-        // The landing: the box the two riser lines either side of it span,
-        // in the lower flight's own axes, crossed down its longer middle.
-        const a = rs[rs.length - 1]!;
-        const b = next.risers![0]!;
-        const ux = (a[2] - a[0]) / len(a);
-        const uy = (a[3] - a[1]) / len(a);
-        const pts = [
-          [a[0], a[1]],
-          [a[2], a[3]],
-          [b[0], b[1]],
-          [b[2], b[3]],
-        ];
-        const us = pts.map(([x, y]) => x! * ux + y! * uy);
-        const vs = pts.map(([x, y]) => -x! * uy + y! * ux);
-        const [u0, u1, v0, v1] = [
-          Math.min(...us),
-          Math.max(...us),
-          Math.min(...vs),
-          Math.max(...vs),
-        ];
-        const at = (u: number, v: number): [number, number] => [
-          r3(u * ux - v * uy),
-          r3(u * uy + v * ux),
-        ];
-        const alongU = u1 - u0 >= v1 - v0;
-        const [p, q] = alongU
-          ? [at(u0, (v0 + v1) / 2), at(u1, (v0 + v1) / 2)]
-          : [at((u0 + u1) / 2, v0), at((u0 + u1) / 2, v1)];
-        stairConnections.push({
-          id: `SC-${++n}`,
-          fromLevel: lower,
-          toLevel: upper,
-          bottom: p,
-          top: q,
-          bottomFt: r3(floorFt + top),
-          topFt: r3(floorFt + top),
-          arrivesAtBottom: false,
-          arrivesAtTop: false,
-          widthFt: r3(alongU ? v1 - v0 : u1 - u0),
-        });
-      });
-      continue;
-    }
-    const upper = LEVELS.find((l) => l.id !== first.level)?.id ?? first.level;
-    const floorFt = LEVELS.find((l) => l.id === first.level)?.elevation ?? 0;
-    for (const [i, f] of flights.entries()) {
-      const bottom = midOf(f.treads[0]!);
-      const top = midOf(f.treads[f.treads.length - 1]!);
-      const w = f.treads[0]!;
-      // One riser per tread, plus the step onto the landing or floor above.
-      const riseFt = (f.treads.length + 1) * f.riseFt;
-      stairConnections.push({
-        id: `SC-${++n}`,
-        fromLevel: first.level,
-        toLevel: upper,
-        bottom: [Number(bottom[0].toFixed(3)), Number(bottom[1].toFixed(3))],
-        top: [Number(top[0].toFixed(3)), Number(top[1].toFixed(3))],
-        bottomFt: Number((floorFt + f.baseOffsetFt).toFixed(3)),
-        topFt: Number((floorFt + f.baseOffsetFt + riseFt).toFixed(3)),
-        arrivesAtBottom: i === 0,
-        arrivesAtTop: i === flights.length - 1,
-        widthFt: Number(Math.hypot(w[2] - w[0], w[3] - w[1]).toFixed(3)),
-      });
-    }
-  }
-
-  /*
-   * A flat strip across each landing pad, from every flight that arrives on it
-   * to every flight that leaves it — S2's head to S5's foot — or the walk drops
-   * to the floor below halfway across, as it did on the main stair's landings.
-   * Both ends must be on the pad: the main stair's upper landing is within a
-   * hundredth of a foot of the same height, on the far side of a wall.
-   */
-  for (const pad of PADS) {
-    const at = (LEVELS.find((l) => l.id === pad.level)?.elevation ?? 0) + pad.offsetFt;
-    const onPad = (q: [number, number]): boolean => {
-      let hit = false;
-      for (let i = 0, j = pad.outline.length - 1; i < pad.outline.length; j = i++) {
-        const [xi, yi] = pad.outline[i]!;
-        const [xj, yj] = pad.outline[j]!;
-        if (yi > q[1] !== yj > q[1] && q[0] < ((xj - xi) * (q[1] - yi)) / (yj - yi) + xi)
-          hit = !hit;
-      }
-      return hit;
-    };
-    const ramps = stairConnections.filter((c) => c.topFt !== c.bottomFt);
-    const heads = ramps.filter((c) => Math.abs(c.topFt - at) < 0.01 && onPad(c.top));
-    const feet = ramps.filter((c) => Math.abs(c.bottomFt - at) < 0.01 && onPad(c.bottom));
-    for (const h of heads) {
-      for (const f of feet) {
-        /*
-         * Shortened by its own overshoot. A zone reaches a fifth of its length
-         * past each end (see zoneAt), and the nearest height wins: a 10 ft strip
-         * ran 2 ft up S5 and held the player flat until S5 was a step above
-         * them, and they fell. This way the strip's reach ends where S2 ends and
-         * S5 begins, and the ramps' own reach, held at their end heights, meets it.
-         */
-        const k = 0.2 / 1.4;
-        const pull = (p: [number, number], q: [number, number]): [number, number] => [
-          Number((p[0] + (q[0] - p[0]) * k).toFixed(3)),
-          Number((p[1] + (q[1] - p[1]) * k).toFixed(3)),
-        ];
-        stairConnections.push({
-          id: `SC-${++n}`,
-          fromLevel: h.fromLevel,
-          toLevel: f.toLevel,
-          bottom: pull(h.top, f.bottom),
-          top: pull(f.bottom, h.top),
-          bottomFt: Number(at.toFixed(3)),
-          topFt: Number(at.toFixed(3)),
-          arrivesAtBottom: false,
-          arrivesAtTop: false,
-          widthFt: Math.min(h.widthFt, f.widthFt),
-        });
-      }
-    }
-  }
-}
-console.log(`   stair connections L1<->L2: ${stairConnections.length}`);
-
-/**
  * Room areas, by flooding from each room's label anchor with doorways sealed.
  *
  * Regions are stored once and referenced: several rooms legitimately share one
@@ -2647,6 +2388,10 @@ for (const change of AS_BUILT) {
   if (cut > 0.05) console.log(`   driveway: ${cut.toFixed(1)} SF trimmed off floor and deck`);
 }
 
+// The schedule's rooms, less any the contractor took out (as-built.ts).
+const REMOVED_ROOMS = new Set(AS_BUILT.flatMap((c) => c.removeRooms ?? []));
+const KEPT_ROOMS = ROOMS.filter((r) => !REMOVED_ROOMS.has(r.num));
+
 const model = {
   units: "feet",
   // Name only. The address and permit number are deliberately NOT emitted --
@@ -2672,7 +2417,7 @@ const model = {
   openings,
   walls,
   roomRegions,
-  rooms: ROOMS.map((r) => ({
+  rooms: KEPT_ROOMS.map((r) => ({
     num: r.num,
     name: r.name,
     level: r.num.startsWith("1") ? "L1" : "L2",
@@ -2686,7 +2431,6 @@ const model = {
   roof: roofPlanes,
   railings,
   stairs,
-  stairConnections,
   pads,
 };
 
@@ -2749,7 +2493,7 @@ console.log(
 console.log(
   `  openings: ${Object.keys(openings).length} types, ${walls.reduce((n, w) => n + w.openings.length, 0)} placed`,
 );
-console.log(`  rooms:    ${ROOMS.length} (polygons still to be authored)`);
+console.log(`  rooms:    ${KEPT_ROOMS.length} (polygons still to be authored)`);
 console.log(`  railings: ${railings.length}   stairs: ${stairs.length} runs`);
 
 /** The 3 in cells, on the slab's lattice, whose centres fall inside `outline`. */

@@ -1,7 +1,7 @@
 /**
  * What the walker is standing on.
  *
- * Walking used to ride invisible ramps, one per flight (`stairConnections`),
+ * Walking used to ride invisible ramps, one per flight (since removed),
  * and fall back to "the floor of whichever level you were last handed to"
  * anywhere off them. Every way that went wrong came from the second half:
  * stepping off a ramp put you on a floor that is not there, so on the Rev C

@@ -189,61 +189,7 @@ describe("the real house", () => {
   });
 });
 
-describe("stair connections", () => {
-  it("joins the two levels", () => {
-    const model = loadModel();
-    expect(model.stairConnections.length).toBeGreaterThan(0);
-    for (const c of model.stairConnections) {
-      expect(c.fromLevel).not.toBe(c.toLevel);
-      // A stairwell has real length in plan; a zero-length one cannot be walked.
-      // The shortest is a single turning step, which ramps across one tread
-      // plus half a tread either side: 1.67 ft on the main stair.
-      const run = Math.hypot(c.top[0] - c.bottom[0], c.top[1] - c.bottom[1]);
-      expect(run, c.id).toBeGreaterThan(1);
-      expect(c.widthFt, c.id).toBeGreaterThan(2);
-    }
-  });
-
-  it("connects only stairs that actually pass through the floor", () => {
-    // A deck stair goes to grade but is drawn on BOTH sheets, so overlap alone
-    // used to wire the yard steps into the upper level. A stair now spans the
-    // levels only when its flights came from different sheets AFTER duplicates
-    // are removed — a flight drawn twice is one exterior flight seen from both
-    // floors, not two.
-    const model = loadModel();
-    /*
-     * Except the east site stairs, which climb to and from the landing outside
-     * D101A that A201 states, and are walked as one route from the back yard to
-     * the L2 deck: they end on a pad, and yard steps do not.
-     */
-    const padTops = model.pads.map(
-      (p) => model.levels.find((l) => l.id === p.level)!.elevation + p.offsetFt,
-    );
-    const onPad = (s: (typeof model.stairs)[number]): boolean => {
-      const floor = model.levels.find((l) => l.id === s.level)!.elevation;
-      const ends = [
-        floor + s.baseOffsetFt,
-        floor + s.baseOffsetFt + (s.treads.length + 1) * s.riseFt,
-      ];
-      return ends.some((e) => padTops.some((t) => Math.abs(e - t) < 0.01));
-    };
-    const exterior = model.stairs.filter((s) => !s.spansLevels && !onPad(s));
-    expect(exterior.length, "expected some exterior steps").toBeGreaterThan(0);
-    const connected = new Set(model.stairConnections.map((c) => c.fromLevel + c.toLevel));
-    for (const c of model.stairConnections) expect(c.fromLevel).not.toBe(c.toLevel);
-    expect(connected.size).toBeGreaterThan(0);
-    for (const c of model.stairConnections) {
-      for (const d of exterior) {
-        const m0 = d.treads[0]!;
-        const dist = Math.hypot(
-          c.bottom[0] - (m0[0] + m0[2]) / 2,
-          c.bottom[1] - (m0[1] + m0[3]) / 2,
-        );
-        expect(dist, `${c.id} starts on exterior steps`).toBeGreaterThan(2);
-      }
-    }
-  });
-
+describe("level-spanning stairs", () => {
   it("gives a level-spanning stair enough risers to reach the floor above", () => {
     // The real defect: heighting each run from its own sheet meant the derived
     // riser never landed in range, every stair fell back to 7.5", and none of
@@ -334,62 +280,6 @@ describe("stair connections", () => {
     const upper = flights.find((f) => f !== lower)!;
     expect(lower.baseOffsetFt).toBe(0);
     expect(upper.baseOffsetFt).toBeCloseTo((lower.treads.length + 1) * lower.riseFt, 2);
-  });
-
-  it("gives every ramp a climbable slope rather than a lift", () => {
-    /*
-     * Each connection is ONE FLIGHT, so its plan run and its rise belong
-     * together and their ratio is the pitch.
-     *
-     * The failure this guards is specific: a connection spanning a whole
-     * switchback measured 4.18 ft in plan against an 11 ft rise — a ratio of
-     * 2.6, which raised the player like a lift, because a switchback returns
-     * to near where it started. That is a PITCH failure, so pitch is what is
-     * asserted; the plan run only has to be real. The main stair now ramps at
-     * its own pitch everywhere, 7.33" per 10" going — 0.733.
-     */
-    const model = loadModel();
-    expect(model.stairConnections.length).toBeGreaterThan(0);
-    for (const c of model.stairConnections) {
-      const run = Math.hypot(c.top[0] - c.bottom[0], c.top[1] - c.bottom[1]);
-      const rise = Math.abs(c.topFt - c.bottomFt);
-      expect(run, `${c.id} plan run`).toBeGreaterThan(1);
-      expect(rise / run, `${c.id} pitch`).toBeLessThan(1.2);
-    }
-  });
-
-  it("chains each stair's flights end to end, floor to floor", () => {
-    // A flight's head is the next flight's foot, and only the ends that are
-    // actually floors may hand the player between levels.
-    const model = loadModel();
-    const levels = model.levels.map((l) => l.elevation).sort((a, b) => a - b);
-    const bottoms = model.stairConnections.filter((c) => c.arrivesAtBottom);
-    const tops = model.stairConnections.filter((c) => c.arrivesAtTop);
-    expect(bottoms.length, "one ground-level foot per stair").toBe(tops.length);
-    // Within a step of the floor: S2's foot is grade, 6 in below L1, as A301
-    // Section 1 draws it, and the walkthrough steps down onto it.
-    for (const c of bottoms)
-      expect(Math.abs(c.bottomFt - levels[0]!), c.id).toBeLessThanOrEqual(0.5);
-    for (const c of tops) expect(c.topFt).toBeCloseTo(levels[levels.length - 1]!, 2);
-    // Every landing elevation is shared by exactly one head and one foot.
-    for (const c of model.stairConnections) {
-      if (c.arrivesAtTop) continue;
-      const next = model.stairConnections.find(
-        (o) => o !== c && Math.abs(o.bottomFt - c.topFt) < 0.01,
-      );
-      expect(next, `${c.id} head at ${c.topFt} has no flight above it`).toBeTruthy();
-    }
-  });
-
-  it("puts every connection inside the building", () => {
-    const model = loadModel();
-    const xs = model.walls.flatMap((w) => [w.start[0], w.end[0]]);
-    void xs;
-    for (const c of model.stairConnections) {
-      // Plan coordinates for this site are around x -583..-510, y 256..320.
-      expect(c.bottom[0], c.id).toBeLessThan(0);
-      expect(c.bottom[1], c.id).toBeGreaterThan(0);
-    }
   });
 });
 

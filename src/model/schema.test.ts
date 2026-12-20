@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { loadModel, parseModel, ModelError } from "./loadModel";
 import { DOORS, WINDOWS, ROOMS, parseFeetInches } from "../../tools/data/a501-schedules";
+import { AS_BUILT } from "../../tools/data/as-built";
 import { roofUndersideAt } from "../geometry/roofHeight";
 import { wallTop } from "../geometry/buildWalls";
 
@@ -104,10 +105,13 @@ describe("house.model.json", () => {
     expect(placed).toBeGreaterThanOrEqual(62);
   });
 
-  it("carries all 40 rooms from the finish schedule", () => {
+  it("carries every room from the finish schedule the contractor kept", () => {
+    // 40 on A501; Rev C took out STOR. 215 (tools/data/as-built.ts).
     const model = loadModel();
-    expect(model.rooms).toHaveLength(ROOMS.length);
-    expect(new Set(model.rooms.map((r) => r.num)).size).toBe(ROOMS.length);
+    const removed = new Set(AS_BUILT.flatMap((c) => c.removeRooms ?? []));
+    const kept = ROOMS.filter((r) => !removed.has(r.num)).map((r) => r.num);
+    expect(kept).toHaveLength(39);
+    expect(model.rooms.map((r) => r.num)).toEqual(kept);
   });
 
   it("states the conditioned areas printed on the sheets", () => {

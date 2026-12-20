@@ -11,7 +11,7 @@ import { describe, it, expect } from "vitest";
 import * as THREE from "three";
 import { loadModel } from "./loadModel";
 import { fromWire } from "../state/scheme";
-import { landingQuads, withoutDoorways } from "../geometry/buildFeatures";
+import { drawnRailings, landingQuads, withoutDoorways } from "../geometry/buildFeatures";
 import { buildGlazing } from "../geometry/buildGlazing";
 import { frameToPage } from "../geometry/coords";
 
@@ -143,5 +143,24 @@ describe("D101A, the east entrance off the upper landing", () => {
     const lower = box(glass["L1"]!);
     const upper = box(glass["L2"]!);
     expect((upper.min.y - lower.max.y) * 12, "inches of rail between the panes").toBeLessThan(0.5);
+  });
+});
+
+describe("the rail across the gap between the Rev C flights", () => {
+  it("stands flat on the entrance landing, not raked between the flights' treads", () => {
+    const pad = model.pads.find((p) => p.id === "PAD-S1")!;
+    const inside = ([x, y]: readonly [number, number]): boolean => {
+      let hit = false;
+      const q = pad.outline;
+      for (let i = 0, j = q.length - 1; i < q.length; j = i++) {
+        const [xi, yi] = q[i]!;
+        const [xj, yj] = q[j]!;
+        if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hit = !hit;
+      }
+      return hit;
+    };
+    const onLanding = drawnRailings(model, "L1").filter((r) => inside(r.a) && inside(r.b));
+    expect(onLanding).toHaveLength(1);
+    for (const y of onLanding[0]!.foot) expect(y).toBeCloseTo(L1 + 11 * R, 3);
   });
 });

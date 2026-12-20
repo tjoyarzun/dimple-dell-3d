@@ -1261,11 +1261,23 @@ export function drawnRailings(model: HouseModel, levelId: string): DrawnRailing[
       tops !== null &&
       runFt > 0.01 &&
       Math.abs(tops[tops.length - 1]! - tops[0]!) / runFt <= MAX_STAIR_RAKE;
-    if (onStair !== null && !readable) continue;
+    /*
+     * A rail standing on a pad is flat at the pad. Rail #4 closes the gap
+     * between the Rev C flights 3.6" onto the entrance landing, and raking it
+     * to the nearest treads tilted it 1.2 ft across 11".
+     */
+    const pad = model.pads.find(
+      (p) => p.level === levelId && insidePolygon(r.a, p.outline) && insidePolygon(r.b, p.outline),
+    );
+    if (!pad && onStair !== null && !readable) continue;
 
     // `rakedPanel` works in model elevations and adds off.y itself, so the
     // foot of a flat rail is the level's own elevation, not `floorY`.
-    const foot = readable ? tops! : [elevation, elevation];
+    const foot = pad
+      ? [elevation + pad.offsetFt, elevation + pad.offsetFt]
+      : readable
+        ? tops!
+        : [elevation, elevation];
 
     // A rail wholly inside a taller wall is that wall's guard drawn twice.
     if (buriedInWall(model, r.a, r.b, levelId, foot)) continue;
